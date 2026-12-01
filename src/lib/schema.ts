@@ -401,6 +401,15 @@ export type BookingStatus =
   | 'completed'        // experience delivered → eligible for payout
   | 'no_show'          // guest didn't show
 
+export interface ProposedTime {
+  at: TS
+  note?: string
+  status: 'open' | 'accepted' | 'declined'
+  proposedBy: string
+  proposedAt: TS
+  respondedAt?: TS | null
+}
+
 export interface Booking {
   id?: string
   // ── Anchors (immutable; drive rules + partner queries) ──
@@ -443,6 +452,10 @@ export interface Booking {
   guestCount: number
   // ── When ──
   scheduledFor: TS            // the reserved date/time of the experience
+  /** Suggest another time (Jordan, Dec 1): the partner offers a new slot on a
+   *  pending request; the member accepts (booking moves there and confirms)
+   *  or declines (stays pending). Written by the dashboard and the apps. */
+  proposedTime?: ProposedTime | null
   // ── Snapshot of the listing terms at booking time ──
   title: string
   provider: string            // company display name, frozen

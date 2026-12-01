@@ -165,6 +165,8 @@ export async function POST(req: NextRequest) {
       if (b.status !== 'pending' || isUnpaidCheckoutStub(b)) continue
       const created = b.createdAt?.toMillis?.() ?? 0
       if (!created || now - created < REMIND_AFTER_MS) continue
+      // The partner already answered with another time: the ball is with the guest.
+      if (b.proposedTime?.status === 'open') continue
       if (logs.has(`${id}_reminder`)) continue
       // Only bookings we actually told the partner about, by either path.
       const told = logs.get(id)?.kind === 'new_booking_pending' || logs.get(`${id}_created_partner`)?.kind === 'partner_new_pending'

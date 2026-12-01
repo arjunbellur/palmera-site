@@ -15,7 +15,7 @@ import {
   getCountFromServer,
 } from 'firebase/firestore'
 import { db } from './firebase'
-import { arrayUnion, increment } from 'firebase/firestore'
+import { arrayUnion, increment, Timestamp } from 'firebase/firestore'
 import { notifyDashboard } from './notify-client'
 import {
   COLLECTIONS, SUB, CONFIG_DOCS, type FeaturedConfig,
@@ -601,6 +601,21 @@ export const setBookingStatus = async (id: string, status: 'confirmed' | 'declin
     status,
     ...(status === 'confirmed' ? { confirmedAt: serverTimestamp() } : {}),
     ...(status === 'completed' ? { checkedInAt: serverTimestamp() } : {}),
+    updatedAt: serverTimestamp(),
+  })
+}
+
+/** Suggest another time on a pending request. The booking stays pending until
+ *  the member accepts (it then moves to this time and confirms) or declines. */
+export const proposeBookingTime = async (id: string, at: Date, note: string, uid: string) => {
+  await updateDoc(doc(db, COLLECTIONS.bookings, id), {
+    proposedTime: {
+      at: Timestamp.fromDate(at),
+      note: note.trim().slice(0, 300),
+      status: 'open',
+      proposedBy: uid,
+      proposedAt: serverTimestamp(),
+    },
     updatedAt: serverTimestamp(),
   })
 }

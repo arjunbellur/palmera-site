@@ -4,7 +4,7 @@ import { useEffect, useState, useMemo } from 'react'
 import { useEscape } from '@/lib/use-escape'
 import { usePartner } from '../PartnerContext'
 import { t } from '../i18n'
-import { setBookingStatus, checkInBookingGuest } from '@/lib/firestore'
+import { setBookingStatus, checkInBookingGuest, proposeBookingTime } from '@/lib/firestore'
 import type { Booking } from '@/lib/schema'
 import { toDate } from '@/lib/money'
 import { bookingPaymentLabel } from '@/lib/payments'
@@ -45,8 +45,10 @@ export default function ReservationsScreen() {
   useEscape(() => setDetail(null), !!detail)
   // Opening a different booking (or closing) resets the help composer —
   // otherwise booking B would show booking A's "✓ sent".
-  const setDetail = (b: Booking | null) => { setDetailRaw(b); setHelp({ open: false, text: '', sent: false, busy: false }) }
+  const setDetail = (b: Booking | null) => { setDetailRaw(b); setHelp({ open: false, text: '', sent: false, busy: false }); setSug({ open: false, at: '', note: '', busy: false, err: '' }) }
   const [busyId, setBusyId] = useState('')
+  // Suggest another time (Jordan, Dec 1): inline form in the detail drawer.
+  const [sug, setSug] = useState({ open: false, at: '', note: '', busy: false, err: '' })
   const [error, setError] = useState('')
   const [scanOpen, setScanOpen] = useState(false)
 
@@ -81,6 +83,36 @@ export default function ReservationsScreen() {
       })
       setHelp({ open: false, text: '', sent: true, busy: false })
     } catch (e) { console.error('support message failed:', e); setHelp(h => ({ ...h, busy: false })) }
+  }
+
+  // datetime-local value (local time, minutes) for a Date.
+  const localInput = (d: Date) => {
+    const p = (n: number) => String(n).padStart(2, '0')
+    return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`
+  }
+  const openSuggest = (b: Booking) => {
+    const base = toDate(b.proposedTime?.at) || toDate(b.scheduledFor) || new Date(Date.now() + 86400_000)
+    const start = base.getTime() > Date.now() ? base : new Date(Date.now() + 86400_000)
+    setSug({ open: true, at: localInput(start), note: '', busy: false, err: '' })
+  }
+  const sendSuggest = async (b: Booking) => {
+    if (!b.id || sug.busy) return
+    const at = new Date(sug.at)
+    if (!sug.at || isNaN(at.getTime()) || at.getTime() <= Date.now()) {
+      setSug(x => ({ ...x, err: L('sug_err_future') })); return
+    }
+    const old = toDate(b.scheduledFor)
+    if (old && Math.abs(old.getTime() - at.getTime()) < 60_000) {
+      setSug(x => ({ ...x, err: L('sug_err_same') })); return
+    }
+    setSug(x => ({ ...x, busy: true, err: '' }))
+    try {
+      await proposeBookingTime(b.id, at, sug.note, uid)
+      setDetail(null) // the live snapshot shows "suggestion sent" on the card
+    } catch (e) {
+      console.error('suggest time failed:', e)
+      setSug(x => ({ ...x, busy: false, err: L('sug_err') }))
+    }
   }
 
   const respond = async (b: Booking, status: 'confirmed' | 'declined' | 'no_show') => {
@@ -560,6 +592,44 @@ export default function ReservationsScreen() {
                 <p style={{ fontFamily: 'var(--font-sans)', fontSize: '11.5px', color: 'var(--pf-gold)', background: 'rgba(190,154,86,0.1)', border: '1px solid var(--pf-border-strong)', borderRadius: '10px', padding: '10px 12px', margin: '14px 0 0', lineHeight: 1.5 }}>
                   ◷ {L('await_pay_note')}
                 </p>
+              )}
+              {b.status === 'pending' && b.proposedTime && (b.proposedTime.status === 'open' || b.proposedTime.status === 'declined') && (() => {
+                const pa = toDate(b.proposedTime!.at)
+                const open = b.proposedTime!.status === 'open'
+                return (
+                  <p style={{ fontFamily: 'var(--font-sans)', fontSize: '11.5px', color: open ? 'var(--pf-gold)' : 'var(--pf-alert)', background: open ? 'rgba(190,154,86,0.1)' : 'transparent', border: '1px solid var(--pf-border-strong)', borderRadius: '10px', padding: '10px 12px', margin: '14px 0 0', lineHeight: 1.5 }}>
+                    {open ? '◷ ' + L('sug_waiting') : '✕ ' + L('sug_declined')}{pa ? ` · ${formatDate(pa)} · ${pa.toLocaleTimeString(locale === 'fr' ? 'fr-FR' : 'en-GB', { hour: '2-digit', minute: '2-digit' })}` : ''}
+                    {b.proposedTime!.note ? <><br /><span style={{ color: 'var(--pf-muted)' }}>“{b.proposedTime!.note}”</span></> : null}
+                  </p>
+                )
+              })()}
+              {needsAction(b) && !sug.open && (
+                <div style={{ marginTop: '14px' }}>
+                  <GhostButton onClick={() => openSuggest(b)}>
+                    <CalendarDays size={13} strokeWidth={1.75} style={{ marginRight: 6, verticalAlign: '-2px' }} />
+                    {b.proposedTime?.status === 'open' ? L('sug_change') : L('sug_btn')}
+                  </GhostButton>
+                </div>
+              )}
+              {needsAction(b) && sug.open && (
+                <div style={{ marginTop: '14px', padding: '12px', border: '1px solid var(--pf-border)', borderRadius: '12px' }}>
+                  <div style={{ ...eyebrow, marginBottom: '6px' }}>{L('sug_title')}</div>
+                  <p style={{ fontFamily: 'var(--font-sans)', fontSize: '11px', color: 'var(--pf-faint)', margin: '0 0 10px', lineHeight: 1.5 }}>{L('sug_intro')}</p>
+                  <input type="datetime-local" value={sug.at} min={localInput(new Date())}
+                    onChange={e => setSug(x => ({ ...x, at: e.target.value, err: '' }))}
+                    style={{ width: '100%', padding: '9px 11px', borderRadius: '10px', border: '1px solid var(--pf-border)', background: 'var(--pf-bg)', color: 'var(--pf-text)', fontFamily: 'var(--font-sans)', fontSize: '13px', marginBottom: '8px', colorScheme: 'dark light' }} />
+                  <textarea value={sug.note} maxLength={300} rows={2} placeholder={L('sug_note_ph')}
+                    onChange={e => setSug(x => ({ ...x, note: e.target.value }))}
+                    style={{ width: '100%', padding: '9px 11px', borderRadius: '10px', border: '1px solid var(--pf-border)', background: 'var(--pf-bg)', color: 'var(--pf-text)', fontFamily: 'var(--font-sans)', fontSize: '12.5px', resize: 'vertical', marginBottom: '8px' }} />
+                  {sug.err && <p style={{ fontFamily: 'var(--font-sans)', fontSize: '11.5px', color: 'var(--pf-alert)', margin: '0 0 8px' }}>{sug.err}</p>}
+                  <div style={{ display: 'flex', gap: '8px', justifyContent: 'flex-end' }}>
+                    <GhostButton onClick={() => setSug({ open: false, at: '', note: '', busy: false, err: '' })}>{L('sug_cancel')}</GhostButton>
+                    <button onClick={() => sendSuggest(b)} disabled={sug.busy}
+                      style={{ padding: '10px 16px', background: 'var(--pf-gold-deep)', border: 'none', borderRadius: '10px', color: '#ebe8db', fontFamily: 'var(--font-sans)', fontSize: '12.5px', cursor: 'pointer', opacity: sug.busy ? 0.6 : 1 }}>
+                      {sug.busy ? L('sug_sending') : L('sug_send')}
+                    </button>
+                  </div>
+                </div>
               )}
               {needsAction(b) && (
                 <div style={{ display: 'flex', gap: '8px', marginTop: '16px' }}>

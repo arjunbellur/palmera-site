@@ -201,6 +201,48 @@ service cloud.firestore {
                     && keep('commissionAmount') && keep('payoutAmount')
                     && keep('currency') && keep('scheduledFor') && keep('guestCount')
                     && keep('payment');
+      // Suggest another time (Jordan, Dec 1): the partner can't make the
+      // requested slot, so they offer a new one on THEIR OWN pending request.
+      // Only `proposedTime` (+ updatedAt) may change; the booking stays
+      // pending and every other field, money included, is untouched.
+      // proposedTime = { at, note, status: 'open', proposedBy, proposedAt }.
+      allow update: if signedIn()
+                    && resource.data.providerId == request.auth.uid
+                    && resource.data.status == 'pending'
+                    && resource.data.get('confirmationType', '') != 'instant'
+                    && request.resource.data.diff(resource.data).affectedKeys()
+                       .hasOnly(['proposedTime', 'updatedAt'])
+                    && request.resource.data.proposedTime.keys()
+                       .hasOnly(['at', 'note', 'status', 'proposedBy', 'proposedAt'])
+                    && request.resource.data.proposedTime.status == 'open'
+                    && request.resource.data.proposedTime.proposedBy == request.auth.uid
+                    && request.resource.data.proposedTime.at is timestamp
+                    && request.resource.data.proposedTime.at > request.time
+                    && request.resource.data.proposedTime.get('note', '') is string
+                    && request.resource.data.proposedTime.get('note', '').size() <= 300;
+      // …the member ACCEPTS it: the booking moves to exactly the suggested
+      // time and is confirmed (the partner already said yes to that slot).
+      // Money, anchors and party stay frozen.
+      allow update: if signedIn()
+                    && resource.data.customerId == request.auth.uid
+                    && resource.data.status == 'pending'
+                    && resource.data.proposedTime.status == 'open'
+                    && request.resource.data.status == 'confirmed'
+                    && request.resource.data.scheduledFor == resource.data.proposedTime.at
+                    && request.resource.data.proposedTime.status == 'accepted'
+                    && request.resource.data.proposedTime.at == resource.data.proposedTime.at
+                    && request.resource.data.diff(resource.data).affectedKeys()
+                       .hasOnly(['status', 'scheduledFor', 'proposedTime', 'confirmedAt', 'updatedAt']);
+      // …or DECLINES it: only the suggestion's status changes; the request
+      // stays pending so the partner can suggest another time or decline.
+      allow update: if signedIn()
+                    && resource.data.customerId == request.auth.uid
+                    && resource.data.status == 'pending'
+                    && resource.data.proposedTime.status == 'open'
+                    && request.resource.data.proposedTime.status == 'declined'
+                    && request.resource.data.proposedTime.at == resource.data.proposedTime.at
+                    && request.resource.data.diff(resource.data).affectedKeys()
+                       .hasOnly(['proposedTime', 'updatedAt']);
       // Door staff: read the company's bookings and record check-ins — the
       // scanner surface (/door) and nothing else. Same money freeze.
       allow read: if isDoorStaff(resource.data.companyId);
