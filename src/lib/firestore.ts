@@ -13,8 +13,10 @@ import {
   orderBy,
   onSnapshot,
   getCountFromServer,
+  writeBatch,
 } from 'firebase/firestore'
 import { db } from './firebase'
+import { planOptionWrites } from './listing-options'
 import { arrayUnion, increment, Timestamp } from 'firebase/firestore'
 import { notifyDashboard } from './notify-client'
 import {
@@ -608,6 +610,17 @@ export const setPayoutProfile = async (companyId: string, data: Omit<CompanyPayo
   })
 }
 
+/** Thrown when a listing was changed (by the partner, an admin or the AI
+ *  connector) after the editor loaded it, so saving would overwrite that. */
+export class ListingChangedError extends Error {
+  constructor() { super('listing-changed'); this.name = 'ListingChangedError' }
+}
+/** `updatedAt` of a loaded listing in ms — what the editor passes back as `loadedUpdatedAt`. */
+export const updatedAtMs = (e?: { updatedAt?: unknown } | null): number | null => {
+  const t = e?.updatedAt as { toMillis?: () => number } | undefined
+  return typeof t?.toMillis === 'function' ? t.toMillis() : null
+}
+
 /**
  * The ONE save path for the listing editor — both surfaces (onboarding company
  * page and /partner Listings) call this so the documents they write can never
@@ -619,8 +632,11 @@ export const saveExperienceWithOptions = async (args: {
   existingId?: string
   data: Partial<Experience>
   groups: (OptionGroup & { options: (Option & { _isNew?: boolean })[] })[]
+  /** `updatedAtMs()` of the listing as the editor loaded it. When given, the
+   *  save is refused if the listing has changed since. */
+  loadedUpdatedAt?: number | null
 }): Promise<{ id: string; status: Experience['status'] }> => {
-  const { companyName, existingId, data, groups } = args
+  const { companyName, existingId, data, groups, loadedUpdatedAt } = args
   const paidOption = groups.some((g) => g.options.some((o) => (o.price || 0) > 0))
   const isPaid = data.mode === 'paid'
   const finalData: Partial<Experience> = {
@@ -634,20 +650,28 @@ export const saveExperienceWithOptions = async (args: {
       ...(!data.mapsLink ? ['coords'] : []),
     ],
   }
-  let id = existingId
-  if (id) await updateExperience(id, finalData)
-  else { const ref = await addExperience(finalData); id = ref.id }
-
-  // Options: clear-and-recreate from form state. Fine at this scale.
-  const existing = await getOptions(id)
-  await Promise.all(existing.map((o: Option) => deleteOption(id!, o.id!)))
-  for (const g of groups) {
-    for (const o of g.options) {
-      const { id: _oid, ...rest } = o
-      delete (rest as { _isNew?: boolean })._isNew
-      await addOption(id, rest)
-    }
+  // Someone else (the partner, an admin, the AI connector) changed this
+  // listing after the editor loaded it: saving the editor's copy would
+  // silently drop their add-ons. Refuse, and let the editor say so.
+  if (existingId && loadedUpdatedAt != null) {
+    const now = updatedAtMs((await getDoc(doc(db, COLLECTIONS.experiences, existingId))).data())
+    if (now != null && now !== loadedUpdatedAt) throw new ListingChangedError()
   }
+
+  let id = existingId
+  if (!id) { const ref = await addExperience(finalData); id = ref.id }
+
+  // The listing and its options land in ONE batch: all of it saves or none
+  // of it does. (This used to delete every option and re-create them one by
+  // one, so an interrupted save lost whichever add-ons had not been
+  // re-created yet.) Options the editor loaded keep their document id.
+  const batch = writeBatch(db)
+  if (existingId) batch.update(doc(db, COLLECTIONS.experiences, id), { ...finalData, updatedAt: serverTimestamp() })
+  const optionsCol = collection(db, COLLECTIONS.experiences, id, SUB.options)
+  const plan = planOptionWrites(existingId ? await getOptions(id) : [], groups)
+  plan.sets.forEach((s) => batch.set(s.id ? doc(optionsCol, s.id) : doc(optionsCol), s.data))
+  plan.deletes.forEach((oid) => batch.delete(doc(optionsCol, oid)))
+  await batch.commit()
   return { id, status: (finalData.status || 'draft') as Experience['status'] }
 }
 

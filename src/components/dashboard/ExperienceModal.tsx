@@ -459,6 +459,7 @@ export default function ExperienceModal({ providerId, storageUid, companyId, com
   const [cities, setCities] = useState<Opt[]>([])
   const [tierHours, setTierHours] = useState<Partial<Record<CancellationTier, number>>>({})
   const [saving, setSaving] = useState(false)
+  const [saveError, setSaveError] = useState('')
   const [step, setStep] = useState(0)
   // Airbnb pattern: the wizard walks NEW listings question by question; EDITS
   // open on a section summary that jumps straight to the right screen.
@@ -587,7 +588,8 @@ export default function ExperienceModal({ providerId, storageUid, companyId, com
 
   const handleSave = async (mode: 'draft' | 'publish' | 'unpublish') => {
     if (!canSave || (mode === 'publish' && !canPublish)) return
-    setSaving(true)
+    setSaving(true); setSaveError('')
+    try {
     const optionGroups: OptionGroup[] = groups.map(({ options: _opts, ...g }) => g)
     const eventDate = isOneTime && eventDateStr
       ? (new Date(`${eventDateStr}T${eventTimeStr || '00:00'}`) as unknown as Experience['eventDate'])
@@ -622,6 +624,19 @@ export default function ExperienceModal({ providerId, storageUid, companyId, com
         cancelDeadlineHours: tierHours[form.cancellationPolicy?.tier || 'moderate'] ?? null },
       groups,
     )
+    } catch (e) {
+      // Nothing was saved (the save is all-or-nothing). Say why, and keep the
+      // editor open with the partner's work intact.
+      console.error('listing save failed:', e)
+      const changed = (e as Error)?.name === 'ListingChangedError'
+      setSaveError(changed
+        ? (locale === 'fr'
+          ? 'Cette expérience a été modifiée ailleurs pendant que vous l’aviez ouverte. Rien n’a été enregistré. Fermez cette fenêtre et rouvrez l’expérience pour voir la dernière version.'
+          : 'This listing was changed somewhere else while you had it open. Nothing was saved. Close this window and open the listing again to see the latest version.')
+        : (locale === 'fr'
+          ? 'L’enregistrement a échoué et rien n’a été modifié. Vérifiez votre connexion et réessayez.'
+          : 'This did not save, and nothing was changed. Check your connection and try again.'))
+    }
     setSaving(false)
   }
 
@@ -1237,6 +1252,7 @@ export default function ExperienceModal({ providerId, storageUid, companyId, com
             {T.toContinue} {missingBasics.join(', ')}
           </p>
         )}
+        {saveError && <p role="alert" style={{ margin: '0 0 0.75rem', fontSize: '0.8125rem', lineHeight: 1.5, color: 'var(--db-alert)', fontFamily: 'var(--font-sans)' }}>{saveError}</p>}
         <div style={{ display: 'flex', gap: '10px', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.875rem' }}>
             {/* Jordan: Back must step backward, not dump you at the summary —

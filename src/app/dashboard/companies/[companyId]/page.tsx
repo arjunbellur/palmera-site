@@ -4,7 +4,7 @@ import { useRouter } from 'next/navigation'
 import { onAuthChange } from '@/lib/auth'
 import {
   getCompany, updateCompany, getExperiencesByCompany, deleteExperience,
-  getOptions, getProvider, updateProvider, saveExperienceWithOptions,
+  getOptions, getExperience, getProvider, updateProvider, saveExperienceWithOptions, updatedAtMs,
 } from '@/lib/firestore'
 import GraduationModal from '@/components/dashboard/GraduationModal'
 import CompanyForm, { type CompanyFormValues } from '@/components/dashboard/CompanyForm'
@@ -148,8 +148,9 @@ export default function CompanyPage({ params }: { params: Promise<{ companyId: s
 
   const openNewExperience = () => { setEditingExp(undefined); setEditingOptions([]); setShowExpModal(true) }
   const openEditExperience = async (e: Experience) => {
-    setEditingExp(e)
-    setEditingOptions(await getOptions(e.id!))
+    const [fresh, opts] = await Promise.all([getExperience(e.id!), getOptions(e.id!)])
+    setEditingExp(fresh ?? e)
+    setEditingOptions(opts)
     setShowExpModal(true)
   }
 
@@ -158,7 +159,7 @@ export default function CompanyPage({ params }: { params: Promise<{ companyId: s
   // ONE save path shared with /partner Listings (saveExperienceWithOptions) —
   // the two surfaces can't drift.
   const handleSaveExperience = async (data: Partial<Experience>, groups: (OptionGroup & { options: Option[] })[]) => {
-    const { status } = await saveExperienceWithOptions({ companyName: company?.name || '', existingId: editingExp?.id, data, groups })
+    const { status } = await saveExperienceWithOptions({ companyName: company?.name || '', existingId: editingExp?.id, data, groups, loadedUpdatedAt: updatedAtMs(editingExp) })
     await loadExperiences(uid)
     setShowExpModal(false); setEditingExp(undefined)
     setToast(status === 'published' ? s.tLive : status === 'unpublished' ? s.tUnpub : s.tSaved)

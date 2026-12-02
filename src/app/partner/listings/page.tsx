@@ -4,7 +4,7 @@ import { useSWRLite } from '@/lib/swr-lite'
 import { usePartner } from '../PartnerContext'
 import { t } from '../i18n'
 import {
-  getExperiencesByCompany, getExperience, addExperience, deleteExperience, getOptions, addOption, saveExperienceWithOptions,
+  getExperiencesByCompany, getExperience, addExperience, deleteExperience, getOptions, addOption, saveExperienceWithOptions, updatedAtMs,
   getCompanyAdmin,
 } from '@/lib/firestore'
 import ConfirmDialog from '@/components/dashboard/ConfirmDialog'
@@ -46,7 +46,10 @@ export default function ListingsScreen() {
 
   const openNew = () => { setEditing(undefined); setEditingOptions([]); setShowModal(true) }
   const openEdit = async (e: Experience) => {
-    setEditing(e); setEditingOptions(await getOptions(e.id!)); setShowModal(true)
+    // Always the latest copy: the list on screen may be older than what an
+    // admin or the AI connector has since saved.
+    const [fresh, opts] = await Promise.all([getExperience(e.id!), getOptions(e.id!)])
+    setEditing(fresh ?? e); setEditingOptions(opts); setShowModal(true)
   }
 
   const [catFilter, setCatFilter] = useState<string>('all')
@@ -97,7 +100,7 @@ export default function ListingsScreen() {
   // — the two surfaces can't drift. Toast tells the partner what happened.
   const handleSave = async (data: Partial<Experience>, groups: (OptionGroup & { options: Option[] })[]) => {
     if (!company?.id) return
-    const { status } = await saveExperienceWithOptions({ companyName: company.name || '', existingId: editing?.id, data, groups })
+    const { status } = await saveExperienceWithOptions({ companyName: company.name || '', existingId: editing?.id, data, groups, loadedUpdatedAt: updatedAtMs(editing) })
     setShowModal(false); setEditing(undefined)
     await load()
     setToast(status === 'published' ? L('t_live') : status === 'unpublished' ? L('t_unpub') : L('t_saved'))

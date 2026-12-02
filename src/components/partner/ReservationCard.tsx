@@ -1,4 +1,5 @@
 'use client'
+import { useState } from 'react'
 import type { Booking, BookingStatus } from '@/lib/schema'
 import { formatAmount, formatDate, toDate } from '@/lib/money'
 import { t, type Locale } from '@/app/partner/i18n'
@@ -14,11 +15,13 @@ const STATUS: Record<BookingStatus, { key: string; tone: Tone }> = {
   no_show: { key: 'st_noshow', tone: 'alert' },
 }
 
-// Progressive disclosure (Airbnb): a card shows AT MOST one action — the
-// primary one for its state (pending → Confirm). Decline, no-show and
-// everything rarer live in the detail drawer, reached by tapping the card.
+// A request waiting on the partner shows all three answers on the card:
+// Confirm (primary), Suggest another time, and Decline. They used to sit
+// in the detail drawer behind "⋯", and partners could not find them (Jordan,
+// 2 Dec 2026). Decline asks once more before acting. No-show and everything
+// rarer still live in the drawer, reached by tapping the card.
 export default function ReservationCard({
-  booking: b, locale, compact = false, onAccept, onOpen, busy, duplicate,
+  booking: b, locale, compact = false, onAccept, onDecline, onSuggest, onOpen, busy, duplicate,
 }: {
   booking: Booking
   locale: Locale
@@ -26,6 +29,9 @@ export default function ReservationCard({
   /** Same guest/experience/slot as an earlier booking — the app wrote it twice. */
   duplicate?: boolean
   onAccept?: (b: Booking) => void
+  onDecline?: (b: Booking) => void
+  /** Open the "suggest another time" form for this request. */
+  onSuggest?: (b: Booking) => void
   /** Open the detail view. The info area becomes clickable; buttons still win. */
   onOpen?: (b: Booking) => void
   busy?: boolean
@@ -42,6 +48,9 @@ export default function ReservationCard({
   // them to approve what the checkout will confirm by itself.
   const awaitingPayment = b.status === 'pending' && b.confirmationType === 'instant'
   const showPrimary = b.status === 'pending' && !awaitingPayment && !!onAccept
+  const [declining, setDeclining] = useState(false)
+  const secondary: React.CSSProperties = { flex: '1 1 9rem', minHeight: '40px', padding: '9px 14px', background: 'transparent', border: '1px solid var(--pf-border-strong)', borderRadius: '10px', color: 'var(--pf-text)', fontFamily: 'var(--font-sans)', fontSize: '12.5px', cursor: busy ? 'default' : 'pointer', opacity: busy ? 0.6 : 1 }
+  const danger: React.CSSProperties = { ...secondary, border: '1px solid rgba(196,124,124,0.5)', color: 'var(--pf-alert)' }
 
   return (
     <div className="pf-glass" style={{ ...cardShape, padding: compact ? '14px 16px' : '16px 18px' }}>
@@ -98,16 +107,33 @@ export default function ReservationCard({
           </button>
         </div>
       )}
-      {showPrimary && (
-        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginTop: '12px' }}>
-          <button onClick={() => !busy && onAccept?.(b)} disabled={busy}
-            style={{ flex: 1, padding: '9px 16px', background: 'var(--pf-gold-deep)', border: 'none', borderRadius: '10px', color: '#ebe8db', fontFamily: 'var(--font-sans)', fontSize: '12.5px', letterSpacing: '0.04em', cursor: busy ? 'default' : 'pointer', opacity: busy ? 0.6 : 1, boxShadow: '0 0 18px rgba(190,154,86,0.28)' }}>
-            {L('accept')}
-          </button>
-          <button onClick={() => onOpen?.(b)} title={L('more_options')}
-            style={{ padding: '9px 13px', background: 'transparent', border: '1px solid var(--pf-border)', borderRadius: '10px', color: 'var(--pf-faint)', fontFamily: 'var(--font-sans)', fontSize: '12.5px', cursor: 'pointer' }}>
-            ⋯
-          </button>
+      {showPrimary && !declining && (
+        <div style={{ marginTop: '12px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+            <button onClick={() => !busy && onAccept?.(b)} disabled={busy}
+              style={{ flex: 1, minHeight: '40px', padding: '9px 16px', background: 'var(--pf-gold-deep)', border: 'none', borderRadius: '10px', color: '#ebe8db', fontFamily: 'var(--font-sans)', fontSize: '12.5px', letterSpacing: '0.04em', cursor: busy ? 'default' : 'pointer', opacity: busy ? 0.6 : 1, boxShadow: '0 0 18px rgba(190,154,86,0.28)' }}>
+              {L('accept')}
+            </button>
+            <button onClick={() => onOpen?.(b)} title={L('more_options')} aria-label={L('more_options')}
+              style={{ minHeight: '40px', padding: '9px 13px', background: 'transparent', border: '1px solid var(--pf-border)', borderRadius: '10px', color: 'var(--pf-faint)', fontFamily: 'var(--font-sans)', fontSize: '12.5px', cursor: 'pointer' }}>
+              ⋯
+            </button>
+          </div>
+          {(onSuggest || onDecline) && (
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginTop: '8px' }}>
+              {onSuggest && <button onClick={() => !busy && onSuggest(b)} disabled={busy} style={secondary}>{b.proposedTime?.status === 'open' ? L('sug_change') : L('sug_btn')}</button>}
+              {onDecline && <button onClick={() => !busy && setDeclining(true)} disabled={busy} style={danger}>{L('decline')}</button>}
+            </div>
+          )}
+        </div>
+      )}
+      {showPrimary && declining && (
+        <div role="alertdialog" aria-label={L('decline_yes')} style={{ marginTop: '12px', padding: '12px', border: '1px solid rgba(196,124,124,0.4)', borderRadius: '12px' }}>
+          <p style={{ fontFamily: 'var(--font-sans)', fontSize: '12.5px', color: 'var(--pf-text)', lineHeight: 1.5, margin: '0 0 10px' }}>{L('decline_q')}</p>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+            <button autoFocus onClick={() => setDeclining(false)} disabled={busy} style={secondary}>{L('decline_keep')}</button>
+            <button onClick={() => { if (!busy) { setDeclining(false); onDecline?.(b) } }} disabled={busy} style={{ ...danger, background: 'rgba(196,124,124,0.14)' }}>{L('decline_yes')}</button>
+          </div>
         </div>
       )}
     </div>

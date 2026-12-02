@@ -367,6 +367,8 @@ export default function ReservationsScreen() {
                       busy={busyId === b.id}
                       duplicate={dupIds.has(b.id!)}
                       onOpen={setDetail}
+                      onDecline={x => respond(x, 'declined')}
+                      onSuggest={x => { setDetail(x); openSuggest(x) }}
                       onAccept={x => respond(x, 'confirmed')} />
                   ))}
                 </div>
@@ -408,6 +410,8 @@ export default function ReservationsScreen() {
                     busy={busyId === b.id}
                     duplicate={dupIds.has(b.id!)}
                     onOpen={setDetail}
+                    onDecline={x => respond(x, 'declined')}
+                    onSuggest={x => { setDetail(x); openSuggest(x) }}
                     onAccept={x => respond(x, 'confirmed')} />
                 ))}
               </div>
@@ -615,7 +619,7 @@ export default function ReservationsScreen() {
                 <div style={{ marginTop: '14px', padding: '12px', border: '1px solid var(--pf-border)', borderRadius: '12px' }}>
                   <div style={{ ...eyebrow, marginBottom: '6px' }}>{L('sug_title')}</div>
                   <p style={{ fontFamily: 'var(--font-sans)', fontSize: '11px', color: 'var(--pf-faint)', margin: '0 0 10px', lineHeight: 1.5 }}>{L('sug_intro')}</p>
-                  <input type="datetime-local" value={sug.at} min={localInput(new Date())}
+                  <input type="datetime-local" autoFocus value={sug.at} min={localInput(new Date())}
                     onChange={e => setSug(x => ({ ...x, at: e.target.value, err: '' }))}
                     style={{ width: '100%', padding: '9px 11px', borderRadius: '10px', border: '1px solid var(--pf-border)', background: 'var(--pf-bg)', color: 'var(--pf-text)', fontFamily: 'var(--font-sans)', fontSize: '13px', marginBottom: '8px', colorScheme: 'dark light' }} />
                   <textarea value={sug.note} maxLength={300} rows={2} placeholder={L('sug_note_ph')}

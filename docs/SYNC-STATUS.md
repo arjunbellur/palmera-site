@@ -89,6 +89,16 @@ time-based mails (12h partner reminder, member day-before reminder).
 Every dashboard change that touches documents/rules/indexes the app consumes
 gets a line here, newest first. Pure-UI dashboard changes are never listed.
 
+- 2026-12-02 **No app change needed** — the listing editor now saves a
+  listing and its `experiences/{id}/options` in one write batch (it used to
+  delete every option and re-create them one by one, so an interrupted save
+  lost add-ons). Same document shapes. Two things the app may notice: an
+  option's document id now STAYS THE SAME across dashboard saves (before,
+  every save gave every option a new id), and the dashboard refuses to save
+  an editor copy that is older than the stored listing (`updatedAt` changed
+  since it was opened), so a save can no longer undo what the AI connector or
+  an admin wrote in the meantime. Also UI only: Decline and Suggest another
+  time are now on the pending reservation card, not only in its drawer.
 - 2026-12-01 **No app change needed** — admins can set a partner up on their
   behalf (Partners → Add partner, and `create_company` in the AI connector).
   No rule, index or collection change; writes go through the Admin SDK

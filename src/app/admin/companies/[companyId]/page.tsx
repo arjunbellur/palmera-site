@@ -11,7 +11,7 @@ import {
   activateCompany, updateCompanyAdminFields, updateCompany, setExperienceStatus, setExperienceTag,
   deleteCompanyCascade, deleteProviderAccountCascade, getCountersignature, setCountersignature, getCountersignatory, setCountersignatory,
   getProviderAdmin, setProviderStatus, getPayoutProfile,
-  getOptions, saveExperienceWithOptions, updateExperience,
+  getOptions, getExperience, saveExperienceWithOptions, updateExperience, updatedAtMs,
   type Countersignature, type Countersignatory,
 } from '@/lib/firestore'
 import dynamic from 'next/dynamic'
@@ -164,10 +164,13 @@ export default function AdminCompanyDetailPage({ params }: { params: Promise<{ c
   const [editingOptions, setEditingOptions] = useState<Option[]>([])
   const openNewExp = () => { setEditingExp(undefined); setEditingOptions([]); setShowExpModal(true) }
   const openEditExp = async (e: Experience) => {
-    setEditingExp(e); setEditingOptions(await getOptions(e.id!)); setShowExpModal(true)
+    // Always the latest copy: this page's list may be older than what the
+    // partner or the AI connector has since saved.
+    const [fresh, opts] = await Promise.all([getExperience(e.id!), getOptions(e.id!)])
+    setEditingExp(fresh ?? e); setEditingOptions(opts); setShowExpModal(true)
   }
   const handleSaveExp = async (data: Partial<Experience>, groups: (OptionGroup & { options: Option[] })[]) => {
-    await saveExperienceWithOptions({ companyName: company?.name || '', existingId: editingExp?.id, data, groups })
+    await saveExperienceWithOptions({ companyName: company?.name || '', existingId: editingExp?.id, data, groups, loadedUpdatedAt: updatedAtMs(editingExp) })
     setShowExpModal(false); setEditingExp(undefined)
     await load()
   }
