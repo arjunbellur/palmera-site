@@ -13,7 +13,8 @@ import {
 import { isAdminEmail } from '@/lib/admin'
 import ConfirmDialog from '@/components/dashboard/ConfirmDialog'
 import PartnersTabs from '@/components/admin/PartnersTabs'
-import { ScreenHeader, Chip, EmptyState, Skeleton, GhostButton, card, eyebrow } from '@/components/partner/ui'
+import { AddPartnerDialog } from '@/components/admin/PartnerSetup'
+import { ScreenHeader, Chip, EmptyState, Skeleton, GhostButton, PrimaryButton, eyebrow } from '@/components/partner/ui'
 import { CountTile, FilterChip, DangerButton, inputStyle, formatDate, glass } from '../ui'
 import type { Company, Provider } from '@/lib/schema'
 import { Users, GraduationCap, PenLine, Ban } from 'lucide-react'
@@ -61,6 +62,9 @@ function AdminDirectory() {
   const [deleteError, setDeleteError] = useState('')
   const [toDeleteProvider, setToDeleteProvider] = useState<Provider | null>(null)
   const [deletingProvider, setDeletingProvider] = useState(false)
+  // Admin sets a partner up on their behalf: `true` = a new partner, an
+  // object = another company under that existing partner.
+  const [adding, setAdding] = useState<true | { uid: string; name: string } | null>(null)
 
   // ── Live data ──
   useEffect(() => {
@@ -167,7 +171,10 @@ function AdminDirectory() {
     <div className="pf-in">
       <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '14px', flexWrap: 'wrap' }}>
         <ScreenHeader label="Partners" title="Businesses" intro="Every partner on Palmera — their companies live inside each row." />
-        <span style={{ marginTop: '4px' }}><Chip tone="green">● Live</Chip></span>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginTop: '4px' }}>
+          <Chip tone="green">● Live</Chip>
+          <PrimaryButton onClick={() => setAdding(true)}>+ Add partner</PrimaryButton>
+        </div>
       </div>
 
       {/* Composition: the directory list is the working column; the stat
@@ -203,7 +210,7 @@ function AdminDirectory() {
                   <div style={{ minWidth: 0, flex: '1 1 14rem' }}>
                     <div style={{ fontFamily: 'var(--font-serif)', fontSize: '14px', color: 'var(--pf-text)', marginBottom: '3px' }}>{p.fullName || p.email}</div>
                     <div style={{ fontFamily: 'var(--font-sans)', fontSize: '11px', color: 'var(--pf-faint)' }}>
-                      {p.email} · {cos.length} {cos.length === 1 ? 'company' : 'companies'}
+                      {p.email || 'no login yet'} · {cos.length} {cos.length === 1 ? 'company' : 'companies'}
                     </div>
                   </div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
@@ -248,7 +255,10 @@ function AdminDirectory() {
                       </div>
                     )}
 
-                    <DangerButton onClick={() => { setDeleteError(''); setToDeleteProvider(p) }}>Delete entire account</DangerButton>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', flexWrap: 'wrap' }}>
+                      <GhostButton tone="gold" onClick={() => setAdding({ uid: p.uid, name: p.fullName || p.email || 'this partner' })}>+ Add company</GhostButton>
+                      <DangerButton onClick={() => { setDeleteError(''); setToDeleteProvider(p) }}>Delete entire account</DangerButton>
+                    </div>
                   </div>
                 )}
               </div>
@@ -269,6 +279,10 @@ function AdminDirectory() {
       </div>
       </div>
 
+      {adding && (
+        <AddPartnerDialog owner={adding === true ? undefined : adding} onClose={() => setAdding(null)}
+          onCreated={(companyId) => router.push(`/admin/companies/${companyId}`)} />
+      )}
       {toDeleteProvider && (
         <ConfirmDialog
           locale="en"

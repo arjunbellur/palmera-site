@@ -9,9 +9,9 @@ import { useRouter } from 'next/navigation'
 import {
   getCompany, getProvider, getCompanyAdmin, getExperiencesByCompanyIdAdmin,
   activateCompany, updateCompanyAdminFields, updateCompany, setExperienceStatus, setExperienceTag,
-  deleteCompanyCascade, deleteProviderAccountCascade, duplicateCompanyDeep, getCountersignature, setCountersignature, getCountersignatory, setCountersignatory,
+  deleteCompanyCascade, deleteProviderAccountCascade, getCountersignature, setCountersignature, getCountersignatory, setCountersignatory,
   getProviderAdmin, setProviderStatus, getPayoutProfile,
-  getOptions, saveExperienceWithOptions,
+  getOptions, saveExperienceWithOptions, updateExperience,
   type Countersignature, type Countersignatory,
 } from '@/lib/firestore'
 import dynamic from 'next/dynamic'
@@ -23,6 +23,8 @@ import { getAgreement, formatAgreementDate, PALMERA_SIGNATORY, AGREEMENT_VERSION
 import { ScreenHeader, Chip, EmptyState, Skeleton, PrimaryButton, GhostButton, card, bodyText } from '@/components/partner/ui'
 import { Field, Grid, SectionHeading, DangerButton, inputStyle, formatDate } from '../../ui'
 import { useAdmin } from '../../AdminContext'
+import { PersonEditor, PayoutEditor } from '@/components/admin/PartnerSetup'
+import { adminApi } from '@/lib/admin-client'
 import { DEFAULT_COMMISSION_RATE } from '@/lib/money'
 import { notifyDashboard } from '@/lib/notify-client'
 import type { Company, Provider, CompanyPrivateAdmin, CompanyPayoutProfile, Experience, Option, OptionGroup } from '@/lib/schema'
@@ -118,6 +120,12 @@ export default function AdminCompanyDetailPage({ params }: { params: Promise<{ c
   const handleSaveProfile = async (values: CompanyFormValues) => {
     setSavingProfile(true)
     await updateCompany(companyId, values)
+    // Listings carry the business name; keep them in step on a rename.
+    const name = values.name.trim()
+    if (name && name !== company?.name) {
+      await Promise.all(experiences.map((e) => updateExperience(e.id!, { provider: name })))
+      setExperiences((prev) => prev.map((e) => ({ ...e, provider: name })))
+    }
     setCompany((c) => (c ? { ...c, ...values } : c))
     setSavingProfile(false); setSavedProfile(true); setTimeout(() => setSavedProfile(false), 2500)
   }
@@ -183,9 +191,25 @@ export default function AdminCompanyDetailPage({ params }: { params: Promise<{ c
     await setExperienceTag(id, tag || null)
     setExperiences((prev) => prev.map((e) => (e.id === id ? { ...e, tag: tag || null } : e)))
   }
+  // Take the business out of the app without deleting anything: every live
+  // listing goes to unpublished, and can be published again one by one.
+  const [confirmOffline, setConfirmOffline] = useState(false)
+  const [takingOffline, setTakingOffline] = useState(false)
+  const liveCount = experiences.filter((e) => e.status === 'published').length
+  const handleTakeOffline = async () => {
+    setTakingOffline(true); setDeleteError('')
+    try {
+      const live = experiences.filter((e) => e.status === 'published')
+      await Promise.all(live.map((e) => setExperienceStatus(e.id!, 'unpublished')))
+      setExperiences((prev) => prev.map((e) => (e.status === 'published' ? { ...e, status: 'unpublished', active: false } : e)))
+      setConfirmOffline(false)
+    } catch { setDeleteError('Some listings could not be taken offline. Reload and check the Experiences tab.') }
+    setTakingOffline(false)
+  }
   const handleDuplicate = async () => {
     setDuplicating(true); setDeleteError('')
-    try { const newId = await duplicateCompanyDeep(companyId); router.push(`/admin/companies/${newId}`) }
+    // Server-side: the rules only let a partner create a company under their own account.
+    try { const r = await adminApi<{ companyId: string }>('POST', '/api/admin/partners', { action: 'duplicate_company', companyId }); router.push(`/admin/companies/${r.companyId}`) }
     catch { setDeleteError('Could not duplicate this company. Please try again.'); setDuplicating(false) }
   }
   const handleDelete = async () => {
@@ -268,6 +292,13 @@ export default function AdminCompanyDetailPage({ params }: { params: Promise<{ c
           You&apos;re about to permanently delete <strong style={{ color: 'var(--db-text)' }}>{company.name}</strong> and {experiences.length} experience(s). This cannot be undone.
         </ConfirmDialog>
       )}
+      {confirmOffline && (
+        <ConfirmDialog locale="en" title="Take every listing offline?" note="Nothing is deleted. Bookings already made are not affected. Publish listings again from the Experiences tab."
+          error={deleteError} confirmLabel="Take offline" busyLabel="Working…" busy={takingOffline}
+          onConfirm={handleTakeOffline} onCancel={() => setConfirmOffline(false)}>
+          Members will stop seeing <strong style={{ color: 'var(--db-text)' }}>{liveCount} live listing(s)</strong> from <strong style={{ color: 'var(--db-text)' }}>{company.name || 'this company'}</strong> in the app straight away.
+        </ConfirmDialog>
+      )}
       {confirmDeleteAccount && (
         <ConfirmDialog title="Delete this entire partner account?" note="Removes ALL of this provider's companies, listings, payout details, countersignature, and the provider record. Their login is NOT deleted — signing in again starts a fresh, blank account."
           error={deleteError} confirmLabel="Delete entire account" busyLabel="Deleting…" busy={deletingAccount}
@@ -300,15 +331,16 @@ export default function AdminCompanyDetailPage({ params }: { params: Promise<{ c
           </p>
           <CompanyForm initial={company} submitLabel="Save company profile" saving={savingProfile} onSubmit={handleSaveProfile} />
           {savedProfile && <p style={{ fontSize: '13px', color: 'var(--pf-gold)', fontFamily: 'var(--font-sans)', marginTop: '12px' }}>✓ Saved</p>}
-          <SectionHeading>Provider (the person)</SectionHeading>
-          <Grid>
-            <Field label="Full name" value={provider?.fullName} />
-            <Field label="Role" value={provider?.role} />
-            <Field label="Email" value={provider?.email} />
-            <Field label="Phone" value={provider?.primaryPhone} />
-            <Field label="Country" value={provider?.country} />
-            <Field label="Onboarding stage" value={provider?.onboardingStage} />
-          </Grid>
+          <SectionHeading>Contact person and login</SectionHeading>
+          {provider ? (
+            <>
+              <p style={noteStyle}>The person who owns this account. One login covers every company they have.</p>
+              <PersonEditor provider={provider} onSaved={(patch) => setProvider((p) => (p ? { ...p, ...patch } : p))} />
+              <div style={{ marginTop: '18px' }}><Grid><Field label="Onboarding stage" value={provider.onboardingStage} /></Grid></div>
+            </>
+          ) : (
+            <p style={noteStyle}>This company has no owner account on record.</p>
+          )}
         </div>
       )}
 
@@ -464,17 +496,16 @@ export default function AdminCompanyDetailPage({ params }: { params: Promise<{ c
             )}
           </div>
           <SectionHeading>Partner payout details</SectionHeading>
-          {payoutProfile ? (
-            <p style={{ fontFamily: 'var(--font-sans)', fontSize: '13px', color: 'var(--pf-muted)', margin: 0 }}>
-              {payoutProfile.method === 'wave' ? 'Wave' : payoutProfile.method === 'orange_money' ? 'Orange Money' : 'Bank transfer'}
-              {' — '}{payoutProfile.accountName}
-              {' · '}{payoutProfile.method === 'bank_transfer' ? `${payoutProfile.bankName} · ${payoutProfile.accountRef}` : payoutProfile.phone}
-            </p>
-          ) : (
-            <p style={{ fontFamily: 'var(--font-sans)', fontSize: '13px', color: 'var(--pf-faint)', fontStyle: 'italic', margin: 0 }}>
-              Not provided yet — the partner adds this in their dashboard Settings. No payouts can be sent until it exists.
-            </p>
-          )}
+          <p style={noteStyle}>The partner can also enter these themselves in their dashboard Settings.</p>
+          <PayoutEditor companyId={companyId} profile={payoutProfile} onSaved={setPayoutProfile} />
+
+          <SectionHeading>Take offline</SectionHeading>
+          <p style={noteStyle}>
+            {liveCount > 0
+              ? `${liveCount} listing(s) from this company are live in the app. Taking them offline hides them from members without deleting anything.`
+              : 'This company has no live listings in the app.'}
+          </p>
+          {liveCount > 0 && <DangerButton onClick={() => { setDeleteError(''); setConfirmOffline(true) }}>Take all listings offline</DangerButton>}
 
           <SectionHeading>Danger zone</SectionHeading>
           <div style={{ ...card, borderColor: 'rgba(196,124,124,0.4)' }}>

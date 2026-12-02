@@ -10,7 +10,7 @@ import { ThemeProvider, useTheme } from '@/lib/theme'
 import { isAdminEmail } from '@/lib/admin'
 import { Chip, IconButton, Spinner } from '@/components/partner/ui'
 import { AdminContext } from './AdminContext'
-import { LayoutDashboard, Smartphone, CircleDollarSign, Building2, Tags, MessageSquare, Moon, Sun, LogOut, PanelLeftClose, PanelLeftOpen } from 'lucide-react'
+import { LayoutDashboard, Smartphone, CircleDollarSign, Building2, Tags, MessageSquare, Sparkles, Moon, Sun, LogOut, PanelLeftClose, PanelLeftOpen } from 'lucide-react'
 import { useSupportUnread } from '@/lib/support'
 
 const NAV = [
@@ -20,12 +20,13 @@ const NAV = [
   { href: '/admin/catalogue', icon: Tags, label: 'Catalogue' },
   { href: '/admin/app', icon: Smartphone, label: 'Members' },
   { href: '/admin/messages', icon: MessageSquare, label: 'Messages' },
+  { href: '/admin/ai', icon: Sparkles, label: 'AI' },
 ] as const
 /** Routes that live under a tab without being its href. */
 const UNDER: Record<string, string[]> = {
   '/admin/directory': ['/admin/companies', '/admin/suppliers'],
   '/admin/catalogue': ['/admin/categories'],
-  '/admin': ['/admin/emails', '/admin/ai'],
+  '/admin': ['/admin/emails'],
 }
 const tabActive = (href: string, pathname: string) =>
   href === '/admin' ? (pathname === '/admin' || (UNDER['/admin'] ?? []).some((p) => pathname.startsWith(p)))

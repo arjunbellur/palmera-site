@@ -1,8 +1,9 @@
 // The tools the AI connector exposes (server-only). Each has a scope:
 //   read    — look things up
-//   write   — create and edit listings that are NOT live (drafts, unpublished)
+//   write   — create and edit listings that are NOT live (drafts, unpublished),
+//             and set up a business that has nothing live yet
 //   publish — anything a member sees at once: publish/unpublish, editing a
-//             live listing, Featured tonight
+//             live listing or a business with live listings, Featured tonight
 // Listings are written with the Admin SDK in exactly the shape the partner
 // editor saves (see ./listing.ts). Members' contact details never leave here:
 // bookings come back with a first name only.
@@ -12,6 +13,7 @@ import type { CancellationTier, Experience, Option } from '@/lib/schema'
 import { MAIN_CATEGORIES, subcategoriesFor } from '@/lib/categories'
 import { buildListing, inputFromExisting, publishBlockers, DAYS, LISTING_LANGUAGES, TIERS, type ListingInput, type ListingRefs } from './listing'
 import { logAudit, type AiKeyCtx, type AiScope } from './keys'
+import { PartnerError, addCompany, createPartner, updateCompanyProfile, COMPANY_FIELDS } from '@/lib/admin-partners'
 
 type Doc = FirebaseFirestore.DocumentData
 type Json = Record<string, unknown>
@@ -110,6 +112,30 @@ const LISTING_PROPS: Json = {
         name: { type: 'string', maxLength: 80 }, price: { type: 'integer', minimum: 0, description: 'XOF added to the total. 0 = free.' },
         description: { type: 'string', maxLength: 300 }, maxQuantity: { type: 'integer', minimum: 1, maximum: 99 } } } } } } },
 }
+// ── business profile schema, shared by create_company and update_company ────
+const COMPANY_PROPS: Json = {
+  name: { type: 'string', maxLength: 120, description: 'Trading name, as guests know it. Shown in the app.' },
+  legalName: { type: 'string', maxLength: 160, description: 'Registered company name, used on the partner agreement. Never shown to guests.' },
+  businessType: { type: 'string', maxLength: 80, description: 'Legal form, e.g. SARL, sole proprietor.' },
+  category: { type: 'string', description: 'A business category id (see businessCategories in listing_options).' },
+  city: { type: 'string', description: 'Enabled market id (see listing_options).' },
+  categories: { type: 'array', items: { type: 'string', enum: MAIN_CATEGORIES.map((m) => m.id) }, description: 'Every app main category the business operates in. A hotel with a restaurant and a spa lists three.' },
+  address: { type: 'string', maxLength: 200 },
+  mapsLink: { type: ['string', 'null'], description: 'Google Maps https link.' },
+  websiteOrSocial: { type: ['string', 'null'], maxLength: 300 },
+  phone: { type: 'string', maxLength: 40, description: 'Business phone.' },
+  whatsapp: { type: 'string', maxLength: 40, description: 'Business WhatsApp for bookings.' },
+  email: { type: ['string', 'null'], description: 'Business contact email. This is not the login.' },
+  instagram: { type: ['string', 'null'], maxLength: 120 },
+  tiktok: { type: ['string', 'null'], maxLength: 120 },
+  description: { type: ['string', 'null'], maxLength: 400, description: 'Two or three sentences guests see on the business card.' },
+}
+const pickCompanyArgs = (a: Json): Json => Object.fromEntries(COMPANY_FIELDS.filter((k) => k in a).map((k) => [k, a[k]]))
+/** Validation problems from the shared partner code come back as tool errors. */
+const asTool = async <T>(run: () => Promise<T>): Promise<T> => {
+  try { return await run() } catch (e) { if (e instanceof PartnerError) throw new ToolError(e.message); throw e }
+}
+
 const pickListing = (a: Json): ListingInput => Object.fromEntries(Object.keys(LISTING_PROPS).filter((k) => k in a).map((k) => [k, a[k]])) as ListingInput
 
 async function writeOptions(ref: FirebaseFirestore.DocumentReference, groups: { options: Option[] }[]) {
@@ -149,14 +175,15 @@ export const TOOLS: ToolDef[] = [
   },
   {
     name: 'listing_options', title: 'Valid values for a listing', scope: 'read',
-    description: 'The values a listing may use: enabled cities, the six main categories with their subcategories, cancellation tiers with their hours, languages and weekdays. Call this before create_listing if unsure of an id.',
+    description: 'The values a listing or a business may use: enabled cities, business categories, the six main categories with their subcategories, cancellation tiers with their hours, languages and weekdays. Call this before create_listing or create_company if unsure of an id.',
     inputSchema: { type: 'object', additionalProperties: false, properties: {} },
     annotations: { readOnlyHint: true },
     run: async () => {
       const db = adminDb()
-      const [markets, policies] = await db.getAll(db.collection('config').doc('markets'), db.collection('config').doc('policies'))
+      const [markets, policies, bizCats] = await db.getAll(db.collection('config').doc('markets'), db.collection('config').doc('policies'), db.collection('config').doc('categories'))
       const tiers = (policies.data()?.tiers ?? {}) as Record<string, { cancelDeadlineHours?: unknown }>
       return {
+        businessCategories: ((bizCats.data()?.categories ?? []) as { id: string; name: string; enabled?: boolean }[]).filter((c) => c.enabled).map((c) => ({ id: c.id, name: c.name })),
         cities: ((markets.data()?.cities ?? []) as { id: string; name: string; enabled?: boolean }[]).filter((c) => c.enabled).map((c) => ({ id: String(c.id).toLowerCase(), name: c.name })),
         categories: MAIN_CATEGORIES.map((m) => ({ id: m.id, name: m.en, subcategories: subcategoriesFor(m.id).map((s) => ({ id: s.id, name: s.en })) })),
         cancellationTiers: TIERS.map((t) => ({ id: t, freeCancellationHoursBefore: Number(tiers[t]?.cancelDeadlineHours) || null })),
@@ -181,6 +208,57 @@ export const TOOLS: ToolDef[] = [
           // A signup that never filled in its profile: no name, cannot hold listings yet.
           ...(String(c.name || '').trim() ? {} : { profileIncomplete: true }) }))
         .sort((x, y) => Number(!x.name) - Number(!y.name) || x.name.localeCompare(y.name))
+    },
+  },
+  {
+    name: 'create_company', title: 'Set up a business', scope: 'write',
+    description: 'Set up a new business on Palmera on the partner\'s behalf. It starts inactive with no listings, so members see nothing until a listing is published. Give the contact person (contactName, and contactEmail if known: they will sign in with it) to create a new partner account, or sameOwnerAsCompanyId to add another business under a partner who already exists. Logo and photos are added in the dashboard, and the partner signs the agreement themselves. Set dryRun to true to validate without saving.',
+    inputSchema: { type: 'object', additionalProperties: false, required: ['name'], properties: {
+      ...COMPANY_PROPS,
+      contactName: { type: 'string', maxLength: 120, description: 'The owner or manager who will hold the account. Required for a new partner.' },
+      contactEmail: { type: 'string', description: 'Their login email. Optional: it can be added later in the dashboard.' },
+      contactPhone: { type: 'string', maxLength: 40 },
+      contactRole: { type: 'string', maxLength: 120, description: 'e.g. Owner, Manager.' },
+      sameOwnerAsCompanyId: { type: 'string', description: 'Add this business under the same partner account as an existing business (an id from list_companies). Do not combine with the contact fields.' },
+      dryRun: { type: 'boolean', description: 'Validate and return what would be created, without saving.' } } },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
+    run: async (a, key) => {
+      const by = `ai-connector:${key.name}`
+      const company = pickCompanyArgs(a)
+      const dryRun = a.dryRun === true
+      const next = (id: string | null) => id ? `Finish the profile, add a logo and listings here: https://www.palmeraexp.com/admin/companies/${id}` : undefined
+      if (a.sameOwnerAsCompanyId) {
+        if (a.contactName || a.contactEmail) throw new ToolError('send either sameOwnerAsCompanyId or the contact fields, not both')
+        const src = await adminDb().collection('companies').doc(idArg(a.sameOwnerAsCompanyId, 'sameOwnerAsCompanyId')).get()
+        const providerId = str(src.data()?.providerId, 128)
+        if (!src.exists || !providerId) throw new ToolError('that business was not found or has no owner account (call list_companies)')
+        const r = await asTool(() => addCompany({ providerId, company, by, via: 'ai_connector', dryRun }))
+        if (!r.saved) return { saved: false, dryRun: true, wouldCreate: r.company, underSameOwnerAs: src.data()?.name || src.id }
+        await logAudit(key, 'create_company', a, { ok: true, summary: `Set up "${r.company.name}" under the owner of ${src.data()?.name || src.id}`, targetId: r.companyId ?? undefined })
+        return { saved: true, companyId: r.companyId, name: r.company.name, next: next(r.companyId) }
+      }
+      const person = { fullName: a.contactName, email: a.contactEmail, primaryPhone: a.contactPhone, role: a.contactRole }
+      const r = await asTool(() => createPartner({ person, company, by, via: 'ai_connector', dryRun }))
+      if (!r.saved) return { saved: false, dryRun: true, wouldCreate: { business: r.company, contact: { name: r.person.fullName, hasLoginEmail: !!r.person.email } } }
+      await logAudit(key, 'create_company', a, { ok: true, summary: `Set up "${r.company.name}" with a new partner account for ${r.person.fullName}`, targetId: r.companyId ?? undefined })
+      return { saved: true, companyId: r.companyId, name: r.company.name, contact: r.person.fullName,
+        login: r.person.email ? 'The partner chooses a password from “Forgot password” on the sign-in page, or an admin emails them the link from the business page.' : 'No login email yet. Add one on the business page so the partner can sign in.',
+        next: next(r.companyId) }
+    },
+  },
+  {
+    name: 'update_company', title: 'Edit a business profile', scope: 'write',
+    description: 'Change profile fields on a business. Send only the fields to change; everything else is kept. If the business has LIVE listings, members see the change at once and it needs the publish permission. Logo and photos, the contact person, payout details and commission are changed in the dashboard, not here.',
+    inputSchema: { type: 'object', additionalProperties: false, required: ['companyId'], properties: { companyId: { type: 'string', description: 'From list_companies.' }, ...COMPANY_PROPS, dryRun: { type: 'boolean' } } },
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true },
+    run: async (a, key) => {
+      const companyId = idArg(a.companyId, 'companyId')
+      const live = await adminDb().collection('experiences').where('companyId', '==', companyId).where('status', '==', 'published').limit(1).get()
+      if (!live.empty) needScope(key, 'publish', 'edit a business that has live listings')
+      const r = await asTool(() => updateCompanyProfile({ companyId, patch: pickCompanyArgs(a), by: `ai-connector:${key.name}`, dryRun: a.dryRun === true }))
+      if (!r.saved) return { saved: false, dryRun: true, wouldChange: r.changed, values: r.patch }
+      await logAudit(key, 'update_company', a, { ok: true, summary: `Edited ${r.changed.join(', ')} on business ${r.patch.name || companyId}`, targetId: companyId })
+      return { saved: true, companyId, changed: r.changed }
     },
   },
   {

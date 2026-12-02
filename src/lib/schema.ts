@@ -75,6 +75,12 @@ export interface Provider {
   /** The portal's guided tour was finished or skipped (dashboard-only; the
    *  tour shows once until this is set). */
   tourCompletedAt?: TS | Date | null
+  /** Set when a Palmera admin created this partner on their behalf
+   *  (2026-12-01, additive): 'admin' from the dashboard, 'ai_connector' from
+   *  an assistant. Absent = the partner signed up themselves. `email` may be
+   *  '' on such a doc until an admin adds the login email. */
+  createdVia?: string
+  createdByEmail?: string
   createdAt: TS
   updatedAt: TS
 }
@@ -122,6 +128,8 @@ export interface Company {
   completeness: Partial<Record<CompletenessKey, boolean>>
   activatedAt: TS | null          // admin-only; starts THIS company's 12-mo 10% window
   active: boolean                 // admin-only kill switch
+  /** Set when an admin created this business for the partner (2026-12-01, additive). */
+  createdVia?: string
   createdAt: TS
   updatedAt: TS
 }

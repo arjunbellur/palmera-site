@@ -35,8 +35,8 @@ cut without touching the others and every change is attributed.
 | Permission | Lets the assistant | Risk |
 | --- | --- | --- |
 | `read` (always on) | See businesses, listings, bookings (guest first name only), Featured tonight, headline numbers | None to members |
-| `write` | Create listings as drafts; edit listings that are not live | Members see nothing until a person publishes |
-| `publish` | Publish and unpublish, edit live listings, set Featured tonight | Members see the change at once |
+| `write` | Create listings as drafts; edit listings that are not live; set up a new business and edit one that has nothing live | Members see nothing until a person publishes |
+| `publish` | Publish and unpublish, edit live listings or a business with live listings, set Featured tonight | Members see the change at once |
 
 The page connects with `read` + `write` by default. Ticking "Also let it
 publish and change what is live" adds `publish`; do that only for someone who
@@ -48,11 +48,13 @@ does: the server tells it to confirm first.
 | Tool | Permission | What it does |
 | --- | --- | --- |
 | `overview` | read | Counts: live listings by city, drafts, businesses, bookings by status, this month's delivered bookings and revenue |
-| `listing_options` | read | Valid cities, categories and subcategories, cancellation tiers, languages |
+| `listing_options` | read | Valid cities, business categories, categories and subcategories, cancellation tiers, languages |
 | `list_companies` | read | Businesses with ids (unfinished signups are flagged) |
 | `list_listings` / `get_listing` | read | Listings, their fields, and what each still needs before it can go live |
 | `list_bookings` | read | Recent bookings, filterable by status or business |
 | `get_featured` | read | Featured tonight per city |
+| `create_company` | write | Set up a new business with a new partner account for its contact person, or add a business under an existing partner; `dryRun` previews |
+| `update_company` | write (`publish` if the business has live listings) | Change business profile fields; `dryRun` previews |
 | `create_listing` | write | New draft listing for a business, with choices and extras; `dryRun` previews without saving |
 | `update_listing` | write (`publish` if the listing is live) | Change any fields; `dryRun` previews |
 | `set_listing_status` | publish | Publish, unpublish or return to draft; refuses to publish a listing with no photo, no map link or no price |
@@ -65,7 +67,13 @@ does: the server tells it to confirm first.
 - Delete anything.
 - Touch money: no refunds, payouts, commission rates or payment settings.
 - Show member contact details. Bookings carry the guest's first name only.
-- Create businesses or partner accounts.
+- Change a partner's login, contact person, payout details or agreement.
+  Those are done by a person on the business page in the dashboard.
+
+A business set up through the connector starts inactive with no listings and
+is marked `createdVia: 'ai_connector'`. Its contact person gets an account
+with no password; they choose one from "Forgot password" on the sign-in page,
+and sign the partner agreement themselves.
 
 Listings are built by the same code path the editor uses (categories,
 weekly availability, cancellation window, option groups), so an AI draft is
@@ -92,7 +100,7 @@ plugin. ChatGPT allows actions that change data only on Business, Enterprise
 and Edu workspaces; on Pro a custom server is limited to looking things up,
 so drafting listings will not work there.
 
-**Claude Code**:
+**Claude Code** (the page prints this with the key filled in):
 `claude mcp add --transport http palmera https://www.palmeraexp.com/api/mcp --header "Authorization: Bearer <key>"`
 
 Then ask in plain language, for example: "Draft a listing for Yuma Lodge: a

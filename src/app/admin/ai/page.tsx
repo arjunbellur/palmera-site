@@ -83,7 +83,7 @@ export default function AdminAiPage() {
   const active = keys.filter((k) => !k.revokedAt)
   const connect = async (client: Client) => {
     setBusy(client); setFormError('')
-    const product = client === 'other' ? 'Access key' : CLIENTS[client].label
+    const product = client === 'other' ? 'Claude Code' : CLIENTS[client].label
     const name = label.trim() ? `${label.trim()} · ${product}` : `${product} · ${new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}`
     try {
       const r = await api<{ key: string; url: string; headerUrl: string }>('POST', '/api/admin/ai-keys', { name, client, scopes: live ? ['read', 'write', 'publish'] : ['read', 'write'] })
@@ -100,14 +100,14 @@ export default function AdminAiPage() {
 
   return (
     <div className="pf-in">
-      <ScreenHeader label="Palmera HQ" title="AI access" intro="Connect your Claude or ChatGPT to Palmera. It can then look up listings and bookings and draft new listings for you, straight from a chat." />
+      <ScreenHeader label="Palmera HQ" title="AI access" intro="Connect your Claude or ChatGPT to Palmera. It can then look up listings and bookings, set up businesses and draft new listings for you, straight from a chat." />
       {error ? <p style={{ ...small, color: 'var(--pf-alert)' }}>Could not load connections: {error instanceof Error ? error.message : String(error)}</p> : null}
 
       {fresh ? (
         <div className="pf-glass pf-glass-gold" style={{ ...glass, marginBottom: '14px' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap', marginBottom: '4px' }}>
-            <Chip tone="gold">{guide ? `Connect ${guide.label}` : 'Access key'}</Chip>
-            <span style={{ ...serif, fontSize: '14px' }}>{guide ? 'Four short steps, about a minute.' : 'For tools that send a header, such as Claude Code.'}</span>
+            <Chip tone="gold">{guide ? `Connect ${guide.label}` : 'Connect Claude Code'}</Chip>
+            <span style={{ ...serif, fontSize: '14px' }}>{guide ? 'Four short steps, about a minute.' : 'Three short steps, in your terminal.'}</span>
           </div>
           {guide ? (
             <>
@@ -120,24 +120,36 @@ export default function AdminAiPage() {
               {guide.note && <p style={{ ...small, margin: '8px 0 0' }}>{guide.note}</p>}
             </>
           ) : (
-            <div style={{ display: 'grid', gap: '10px', marginTop: '10px' }}>
-              <CopyField label="Endpoint" value={fresh.headerUrl} />
-              <CopyField label="Authorization header" value={`Bearer ${fresh.key}`} />
-            </div>
+            <>
+              <Step n={1}>Copy this command. It is shown only this once.
+                <div style={{ marginTop: '8px' }}><CopyField label="" value={`claude mcp add --transport http palmera ${fresh.headerUrl} --header "Authorization: Bearer ${fresh.key}"`} /></div>
+              </Step>
+              <Step n={2}>Paste it into your terminal and press Enter.</Step>
+              <Step n={3}>Start Claude Code and ask: “Give me an overview of Palmera.”</Step>
+              <Disclosure id="ai.header" title="Using a different tool?" summary="endpoint and header">
+                <div style={{ display: 'grid', gap: '10px' }}>
+                  <CopyField label="Endpoint" value={fresh.headerUrl} />
+                  <CopyField label="Authorization header" value={`Bearer ${fresh.key}`} />
+                </div>
+              </Disclosure>
+            </>
           )}
-          <p style={{ ...small, margin: '10px 0 0' }}>This link is yours: keep it to yourself, like a password. If it ever gets shared, disconnect it below and connect again.</p>
+          <p style={{ ...small, margin: '10px 0 0' }}>{guide ? 'This link' : 'This command'} is yours: keep it to yourself, like a password. If it ever gets shared, disconnect it below and connect again.</p>
           <button type="button" onClick={() => setFresh(null)} className="pf-cap pf-cap-primary" style={{ ...btn(true), marginTop: '12px' }}>Done</button>
         </div>
       ) : (
         <>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 17rem), 1fr))', gap: '12px', marginBottom: '12px' }}>
-            {(['claude', 'chatgpt'] as const).map((c) => (
-              <div key={c} className="pf-glass" style={{ ...glass, display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                <span style={{ fontFamily: 'var(--font-display)', fontSize: '1.125rem', fontWeight: 600, color: 'var(--pf-head)', letterSpacing: '0.02em' }}>{CLIENTS[c].label}</span>
-                <span style={{ ...small, flex: 1 }}>{CLIENTS[c].blurb}</span>
-                <span><button type="button" disabled={busy !== null} onClick={() => connect(c)} className="pf-cap pf-cap-primary" style={btn(true)}>{busy === c ? 'Setting up…' : `Connect ${CLIENTS[c].label}`}</button></span>
-              </div>
-            ))}
+            {(['claude', 'chatgpt', 'other'] as const).map((c) => {
+              const name = c === 'other' ? 'Claude Code' : CLIENTS[c].label
+              return (
+                <div key={c} className="pf-glass" style={{ ...glass, display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                  <span style={{ fontFamily: 'var(--font-display)', fontSize: '1.125rem', fontWeight: 600, color: 'var(--pf-head)', letterSpacing: '0.02em' }}>{name}</span>
+                  <span style={{ ...small, flex: 1 }}>{c === 'other' ? 'In the terminal. One command to paste; also gives the endpoint for other tools.' : CLIENTS[c].blurb}</span>
+                  <span><button type="button" disabled={busy !== null} onClick={() => connect(c)} className="pf-cap pf-cap-primary" style={btn(true)}>{busy === c ? 'Setting up…' : `Connect ${name}`}</button></span>
+                </div>
+              )
+            })}
           </div>
           <div className="pf-glass" style={{ ...glass, marginBottom: '14px', display: 'flex', gap: '14px 22px', flexWrap: 'wrap', alignItems: 'center' }}>
             <input value={label} onChange={(e) => setLabel(e.target.value)} placeholder="Your name (optional), so we know whose it is" aria-label="Your name, to label the connection" maxLength={40} style={{ ...inputStyle, flex: '1 1 15rem' }} />
@@ -185,10 +197,6 @@ export default function AdminAiPage() {
         ))}
       </Disclosure>
 
-      <Disclosure id="ai.other" title="Other tools" summary="Claude Code, scripts">
-        <p style={{ ...small, margin: '0 0 10px' }}>For a tool that sends an Authorization header instead of taking a link. Uses the name and permission chosen above.</p>
-        <button type="button" disabled={busy !== null} onClick={() => connect('other')} className="pf-cap pf-cap-ghost" style={btn(false)}>{busy === 'other' ? 'Setting up…' : 'Create an access key'}</button>
-      </Disclosure>
     </div>
   )
 }

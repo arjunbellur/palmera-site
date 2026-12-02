@@ -89,6 +89,26 @@ time-based mails (12h partner reminder, member day-before reminder).
 Every dashboard change that touches documents/rules/indexes the app consumes
 gets a line here, newest first. Pure-UI dashboard changes are never listed.
 
+- 2026-12-01 **No app change needed** — admins can set a partner up on their
+  behalf (Partners → Add partner, and `create_company` in the AI connector).
+  No rule, index or collection change; writes go through the Admin SDK
+  (`/api/admin/partners`, `src/lib/admin-partners.ts`). What is new in shared
+  data:
+  - `providers/{uid}` and `companies/{id}` docs created by an admin have the
+    SAME shape as ones a partner creates, plus one additive field
+    `createdVia: 'admin' | 'ai_connector'` (providers also get
+    `createdByEmail`). The app can ignore both.
+  - Such a provider may have `email: ''` until an admin adds a login email,
+    and its Firebase Auth user has no password (and possibly no email) until
+    the partner sets one. There is no `profiles` doc for it. If the email
+    already belonged to an app member, that member's existing Auth uid is
+    reused, exactly as when a member signs up as a partner themselves.
+  - Renaming a business from the admin page now also updates
+    `experiences.provider` on its listings (the partner's own Settings page
+    already did this).
+  - Admin writes are logged in the dashboard-owned `admin_actions` collection
+    (`partner_created`, `company_created`, `company_duplicated`,
+    `partner_updated`, `company_updated`).
 - 2026-11-23 **No app change needed** — AI connector for the team
   (`/api/mcp`, docs/ai-connector.md). A teammate's Claude or ChatGPT can read
   the catalogue and draft listings through the Admin SDK, with a personal

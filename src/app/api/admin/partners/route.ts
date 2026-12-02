@@ -1,0 +1,66 @@
+// Admin: set a partner up on their behalf. The Firestore rules let a partner
+// write only their own provider and company docs, so these go through the
+// Admin SDK after checking the caller is a Palmera admin. Every write is
+// recorded in `admin_actions`.
+//
+//   GET  /api/admin/partners?uid=…   → the partner's login state
+//   POST /api/admin/partners { action: 'create', person, company }
+//                            { action: 'add_company', providerId, company }
+//                            { action: 'duplicate_company', companyId }
+//                            { action: 'update_person', uid, patch }
+import { NextRequest, NextResponse } from 'next/server'
+import { getAuth } from 'firebase-admin/auth'
+import { adminDb } from '@/lib/firebase-admin'
+import { ADMIN_EMAILS } from '@/lib/admin'
+import { PartnerError, addCompany, createPartner, duplicateCompany, loginStatus, updatePerson } from '@/lib/admin-partners'
+
+export const dynamic = 'force-dynamic'
+
+async function adminEmail(req: NextRequest): Promise<string | null> {
+  const token = (req.headers.get('authorization') || '').replace(/^Bearer /, '')
+  if (!token) return null
+  adminDb() // initializes the admin app
+  const decoded = await getAuth().verifyIdToken(token).catch(() => null)
+  return decoded?.email && decoded.email_verified && ADMIN_EMAILS.includes(decoded.email) ? decoded.email : null
+}
+const fail = (status: number, error: string) => NextResponse.json({ ok: false, error }, { status })
+const obj = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' && !Array.isArray(v) ? v as Record<string, unknown> : {})
+const caught = (e: unknown, what: string) => {
+  if (e instanceof PartnerError) return fail(e.status, e.message)
+  console.error(`admin/partners ${what} failed:`, e)
+  return fail(500, 'That did not save. Please try again.')
+}
+
+export async function GET(req: NextRequest) {
+  try {
+    if (!(await adminEmail(req))) return fail(401, 'unauthorized')
+    return NextResponse.json({ ok: true, login: await loginStatus(req.nextUrl.searchParams.get('uid') || '') })
+  } catch (e) { return caught(e, 'GET') }
+}
+
+export async function POST(req: NextRequest) {
+  let action = ''
+  try {
+    const by = await adminEmail(req)
+    if (!by) return fail(401, 'unauthorized')
+    const body = obj(await req.json().catch(() => null))
+    action = String(body.action ?? '')
+    if (action === 'create') {
+      const r = await createPartner({ person: obj(body.person), company: obj(body.company), by, via: 'admin' })
+      return NextResponse.json({ ok: true, uid: r.uid, companyId: r.companyId, reusedLogin: r.reusedLogin })
+    }
+    if (action === 'add_company') {
+      const r = await addCompany({ providerId: String(body.providerId ?? ''), company: obj(body.company), by, via: 'admin' })
+      return NextResponse.json({ ok: true, companyId: r.companyId })
+    }
+    if (action === 'duplicate_company') {
+      const r = await duplicateCompany({ companyId: String(body.companyId ?? ''), by })
+      return NextResponse.json({ ok: true, ...r })
+    }
+    if (action === 'update_person') {
+      const r = await updatePerson({ uid: String(body.uid ?? ''), patch: obj(body.patch), by })
+      return NextResponse.json({ ok: true, ...r })
+    }
+    return fail(400, 'unknown action')
+  } catch (e) { return caught(e, action || 'POST') }
+}
