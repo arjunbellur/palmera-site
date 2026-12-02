@@ -235,7 +235,7 @@ function AdminMoney() {
         </div>
       </Disclosure>
 
-      <Disclosure id="money.payouts" title="Payout readiness" defaultOpen={owed.length > 0}
+      <Disclosure id="money.payouts" title="Payout readiness" needsAction={owed.length > 0}
         summary={owed.length ? `${owed.length} partner(s) · ${fmt(owed.reduce((t, o) => t + o.amount, 0))} XOF owed · ${owed.filter((o) => !o.hasPayout).length} without payout details` : 'nothing owed yet'}>
       <p style={{ fontFamily: 'var(--font-sans)', fontSize: '11px', color: 'var(--pf-faint)', margin: '0 0 12px' }}>
         Net owed per partner on DELIVERED bookings (completed, or confirmed with the date passed). Guests paid Palmera in full; commission is already deducted here.
@@ -326,7 +326,7 @@ function AdminMoney() {
           <span style={{ fontFamily: 'var(--font-serif)', color: 'var(--pf-text)', fontSize: '13.5px', display: 'block', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{b.title} <span style={{ color: 'var(--pf-muted)' }}>· {coName.get(b.companyId) || '—'}</span></span>
         )
         return (
-          <Disclosure id="money.splits" title="Split payments" defaultOpen={pending > 0}
+          <Disclosure id="money.splits" title="Split payments" needsAction={pending > 0}
             summary={pending ? `${short.length ? `${short.length} short · ${fmt(uncovered)} XOF not covered` : ''}${short.length && copays.length ? ' · ' : ''}${copays.length ? `${copays.length} co-payer refund(s) need Palmera` : ''}` : `nothing pending · ${settled.length} settled`}>
             <p style={{ fontFamily: 'var(--font-sans)', fontSize: '11px', color: 'var(--pf-faint)', margin: '0 0 12px' }}>
               Group bookings paid in shares. When a guest is refunded or leaves after the others have paid, the money held falls short of the bill: the booking stays confirmed, the host is told, and the partner's payout is settled here on what was actually collected. A guest-share refund the processor rejected is sent by hand, then closed out here.
@@ -427,7 +427,7 @@ function AdminMoney() {
         }
         return (
           <>
-            <Disclosure id="money.refunds" title="Cancellations & refunds" defaultOpen={count('manual') > 0}
+            <Disclosure id="money.refunds" title="Cancellations & refunds" needsAction={count('manual') > 0}
               summary={`${fmt(sum('refunded'))} XOF refunded · ${count('manual') ? `${count('manual')} need Palmera` : 'nothing pending'} · ${fmt(sum('kept'))} XOF kept`}>
             <p style={{ fontFamily: 'var(--font-sans)', fontSize: '11px', color: 'var(--pf-faint)', margin: '0 0 12px' }}>
               Paid bookings that were cancelled or declined. Inside the free window the app refunds the guest (card at once, mobile money within minutes); after the cut-off the partner keeps the money. A mobile-money refund the processor rejected needs Palmera to send it by hand, then close it out here.

@@ -221,15 +221,21 @@ export function SectionTitle({ children, action }: { children: ReactNode; action
  *  sections, each with a one-line digest, that expand in place — so a dense
  *  block never buries the one below it. Open/closed state is remembered per
  *  section id in localStorage. `summary` stays visible when open, muted. */
-export function Disclosure({ id, title, summary, defaultOpen = false, action, children }: {
-  id: string; title: ReactNode; summary?: ReactNode; defaultOpen?: boolean; action?: ReactNode; children: ReactNode
+export function Disclosure({ id, title, summary, defaultOpen = false, needsAction = false, action, children }: {
+  id: string; title: ReactNode; summary?: ReactNode; defaultOpen?: boolean
+  /** Something inside is waiting on the person. The section then opens every
+   *  time, whatever was remembered: a section closed last week must not hide
+   *  this week's work. It can still be closed for the current visit. */
+  needsAction?: boolean
+  action?: ReactNode; children: ReactNode
 }) {
   const key = `palmera.section.${id}`
-  const [open, setOpen] = useState<boolean>(defaultOpen)
+  const [open, setOpen] = useState<boolean>(defaultOpen || needsAction)
   useEffect(() => {
+    if (needsAction) { setOpen(true); return }
     try { const v = localStorage.getItem(key); if (v === '1') setOpen(true); else if (v === '0') setOpen(false) } catch { /* private mode */ }
-  }, [key])
-  const toggle = () => { setOpen((o) => { try { localStorage.setItem(key, o ? '0' : '1') } catch { /* ignore */ } return !o }) }
+  }, [key, needsAction])
+  const toggle = () => { setOpen((o) => { if (!needsAction) { try { localStorage.setItem(key, o ? '0' : '1') } catch { /* ignore */ } } return !o }) }
   return (
     <section style={{ margin: '14px 0' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>

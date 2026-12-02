@@ -204,9 +204,8 @@ function AdminDirectory() {
             const isExp = expanded === p.uid
             const suspended = accountStatus[p.uid] === 'suspended'
             return (
-              <div key={p.uid} style={{ borderBottom: i < shown.length - 1 ? '1px solid var(--pf-border)' : 'none' }}>
-                <div onClick={() => setExpanded(isExp ? null : p.uid)}
-                  style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '14px', flexWrap: 'wrap', padding: '15px 20px', cursor: 'pointer', background: isExp ? 'var(--pf-card)' : 'transparent' }}>
+              <div key={p.uid} style={{ borderBottom: i < shown.length - 1 ? '1px solid var(--pf-border)' : 'none', padding: '15px 20px' }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '14px', flexWrap: 'wrap' }}>
                   <div style={{ minWidth: 0, flex: '1 1 14rem' }}>
                     <div style={{ fontFamily: 'var(--font-serif)', fontSize: '14px', color: 'var(--pf-text)', marginBottom: '3px' }}>{p.fullName || p.email}</div>
                     <div style={{ fontFamily: 'var(--font-sans)', fontSize: '11px', color: 'var(--pf-faint)' }}>
@@ -219,46 +218,48 @@ function AdminDirectory() {
                     {!metaLoaded && <Skeleton height="18px" style={{ width: '58px', borderRadius: '999px' }} />}
                     {suspended && <Chip tone="alert">Suspended</Chip>}
                     {cos.some((c) => c.activatedAt) && <Chip tone="green">Commission on</Chip>}
-                    <span style={{ color: 'var(--pf-faint)', fontSize: '12px', marginLeft: '4px' }}>{isExp ? '▾' : '▸'}</span>
                   </div>
                 </div>
 
+                {/* A partner's companies and their Manage button are always on
+                    screen. They used to appear only after clicking the row, and
+                    nobody found them (Arjun, 1 Dec 2026). */}
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginTop: '12px' }}>
+                  {cos.length === 0 && (
+                    <p style={{ fontFamily: 'var(--font-sans)', fontSize: '12px', color: 'var(--pf-faint)', fontStyle: 'italic', margin: 0 }}>No companies yet.</p>
+                  )}
+                  {cos.map((c) => (
+                    <div key={c.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', flexWrap: 'wrap', border: '1px solid var(--pf-border)', borderRadius: '12px', padding: '10px 14px', background: 'var(--pf-card-solid)' }}>
+                      <div style={{ minWidth: 0, flex: '1 1 12rem' }}>
+                        <div style={{ fontFamily: 'var(--font-serif)', fontSize: '13px', color: 'var(--pf-text)' }}>{c.name || 'Untitled company'}</div>
+                        <div style={{ fontFamily: 'var(--font-sans)', fontSize: '10.5px', color: 'var(--pf-faint)', textTransform: 'capitalize' }}>
+                          {[c.category, c.city].filter(Boolean).join(' · ') || '—'} · {expCounts[c.id!] || 0} experience(s)
+                          {c.activatedAt ? ` · commission since ${formatDate(c.activatedAt)}` : ' · not commission-activated'}
+                        </div>
+                      </div>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
+                        <Link href={`/admin/companies/${c.id}`} style={{ fontFamily: 'var(--font-sans)', fontSize: '12px', color: '#f4ecdb', background: 'var(--pf-gold-deep)', textDecoration: 'none', padding: '9px 16px', borderRadius: '10px', letterSpacing: '0.03em' }}>Manage company →</Link>
+                        <DangerButton onClick={() => { setDeleteError(''); setToDelete(c) }}>Delete</DangerButton>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '10px 16px', flexWrap: 'wrap', marginTop: '10px' }}>
+                  <GhostButton tone="gold" onClick={() => setAdding({ uid: p.uid, name: p.fullName || p.email || 'this partner' })}>+ Add company</GhostButton>
+                  <button type="button" aria-expanded={isExp} onClick={() => setExpanded(isExp ? null : p.uid)}
+                    style={{ background: 'transparent', border: 'none', padding: '8px 2px', minHeight: '36px', cursor: 'pointer', color: 'var(--pf-muted)', fontFamily: 'var(--font-sans)', fontSize: '12px', textDecoration: 'underline' }}>
+                    {isExp ? 'Hide contact and account' : 'Contact and account'}
+                  </button>
+                </div>
+
                 {isExp && (
-                  <div style={{ borderTop: '1px solid var(--pf-border)', background: 'var(--pf-card)', padding: '16px 20px' }}>
-                    {/* Provider facts */}
-                    <div style={{ display: 'flex', gap: '24px', flexWrap: 'wrap', fontFamily: 'var(--font-sans)', fontSize: '11px', color: 'var(--pf-muted)', marginBottom: cos.length > 0 ? '14px' : 0 }}>
-                      {p.primaryPhone && <span>📞 {p.primaryPhone}</span>}
+                  <div style={{ marginTop: '10px', paddingTop: '12px', borderTop: '1px solid var(--pf-border)' }}>
+                    <div style={{ display: 'flex', gap: '24px', flexWrap: 'wrap', fontFamily: 'var(--font-sans)', fontSize: '11px', color: 'var(--pf-muted)', marginBottom: '12px' }}>
+                      {p.primaryPhone && <span>Phone: {p.primaryPhone}</span>}
                       <span>{p.signoff ? `Agreement signed ${formatDate(p.signoff.signedAt)}` : 'Agreement not signed'}</span>
                       {p.role && <span style={{ textTransform: 'capitalize' }}>{p.role}</span>}
                     </div>
-
-                    {/* Nested companies */}
-                    {cos.length === 0 ? (
-                      <p style={{ fontFamily: 'var(--font-sans)', fontSize: '12px', color: 'var(--pf-faint)', fontStyle: 'italic', margin: '0 0 14px' }}>No companies yet.</p>
-                    ) : (
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginBottom: '14px' }}>
-                        {cos.map((c) => (
-                          <div key={c.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', flexWrap: 'wrap', border: '1px solid var(--pf-border)', borderRadius: '12px', padding: '10px 14px', background: 'var(--pf-card-solid)' }}>
-                            <div style={{ minWidth: 0 }}>
-                              <div style={{ fontFamily: 'var(--font-serif)', fontSize: '13px', color: 'var(--pf-text)' }}>{c.name || 'Untitled company'}</div>
-                              <div style={{ fontFamily: 'var(--font-sans)', fontSize: '10.5px', color: 'var(--pf-faint)', textTransform: 'capitalize' }}>
-                                {[c.category, c.city].filter(Boolean).join(' · ') || '—'} · {expCounts[c.id!] || 0} experience(s)
-                                {c.activatedAt ? ` · commission since ${formatDate(c.activatedAt)}` : ' · not commission-activated'}
-                              </div>
-                            </div>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
-                              <DangerButton onClick={() => { setDeleteError(''); setToDelete(c) }}>Delete</DangerButton>
-                              <Link href={`/admin/companies/${c.id}`} style={{ fontFamily: 'var(--font-sans)', fontSize: '11px', color: 'var(--pf-gold)', textDecoration: 'none', padding: '8px 14px', borderRadius: '10px', border: '1px solid var(--pf-border-strong)', letterSpacing: '0.03em' }}>Manage →</Link>
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', flexWrap: 'wrap' }}>
-                      <GhostButton tone="gold" onClick={() => setAdding({ uid: p.uid, name: p.fullName || p.email || 'this partner' })}>+ Add company</GhostButton>
-                      <DangerButton onClick={() => { setDeleteError(''); setToDeleteProvider(p) }}>Delete entire account</DangerButton>
-                    </div>
+                    <DangerButton onClick={() => { setDeleteError(''); setToDeleteProvider(p) }}>Delete entire account</DangerButton>
                   </div>
                 )}
               </div>

@@ -4,7 +4,7 @@ import { useSWRLite } from '@/lib/swr-lite'
 import { usePartner } from '../PartnerContext'
 import { t } from '../i18n'
 import {
-  getExperiencesByCompany, getExperience, addExperience, deleteExperience, getOptions, addOption, saveExperienceWithOptions, updatedAtMs,
+  getExperiencesByCompany, getExperience, addExperience, deleteExperience, getOptions, addOption, saveExperienceWithOptions, updatedAtMs, setExperienceStatus,
   getCompanyAdmin,
 } from '@/lib/firestore'
 import ConfirmDialog from '@/components/dashboard/ConfirmDialog'
@@ -72,6 +72,33 @@ export default function ListingsScreen() {
   // opens in the editor with the category picker on top, so "duplicate as
   // another category" (a hotel re-listing its restaurant under Dining) is
   // one click + one tile; a plain copy just closes the editor.
+  // Publish and unpublish from the card (they used to be reachable only at the
+  // bottom of the editor). Publishing needs the same three things the editor
+  // asks for; until they are there the button opens the editor instead.
+  const fr = locale === 'fr'
+  const publishNeeds = (e: Experience) => [
+    !e.img && (fr ? 'photo principale' : 'main photo'),
+    !e.mapsLink && (fr ? 'lien Google Maps' : 'Google Maps link'),
+    !e.cancellationPolicy?.tier && (fr ? 'conditions d’annulation' : 'cancellation policy'),
+  ].filter(Boolean) as string[]
+  const [statusBusyId, setStatusBusyId] = useState('')
+  const [confirmOffId, setConfirmOffId] = useState('')
+  const changeStatus = async (e: Experience, status: 'published' | 'unpublished') => {
+    if (!e.id || statusBusyId) return
+    setStatusBusyId(e.id)
+    try {
+      await setExperienceStatus(e.id, status)
+      await load()
+      setToast(status === 'published' ? L('t_live') : L('t_unpub'))
+    } catch (err) {
+      console.error('listing status change failed:', err)
+      setToast(fr ? 'La mise à jour a échoué. Réessayez.' : 'That did not update. Try again.')
+    }
+    setStatusBusyId(''); setConfirmOffId('')
+    setTimeout(() => setToast(''), 3000)
+  }
+  const cardBtn: React.CSSProperties = { minHeight: '36px', padding: '7px 8px', borderRadius: '9px', border: '1px solid var(--pf-border-strong)', background: 'transparent', color: 'var(--pf-text)', fontFamily: 'var(--font-sans)', fontSize: '11.5px', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '5px' }
+
   const [dupBusyId, setDupBusyId] = useState('')
   const duplicate = async (e: Experience) => {
     if (!e.id || dupBusyId) return
@@ -164,21 +191,6 @@ export default function ListingsScreen() {
             const s = STATUS[e.status] ?? STATUS.draft
             return (
               <div key={e.id} onClick={() => openEdit(e)} role="button" tabIndex={0} className="pf-glass" style={{ ...cardShape, textAlign: 'left', cursor: 'pointer', padding: 0, overflow: 'hidden', display: 'flex', flexDirection: 'column', position: 'relative' }}>
-                <div style={{ position: 'absolute', top: '8px', right: '8px', zIndex: 2, display: 'flex', gap: '6px' }}>
-                  {/* Jordan/ChatGPT #12: see exactly what guests see, without entering the editor. */}
-                  <button onClick={(ev) => { ev.stopPropagation(); setPreview(e) }} title={L('preview_guest')}
-                    style={{ padding: '4px 8px', borderRadius: '7px', border: '1px solid var(--pf-border-strong)', background: 'var(--pf-sheet)', color: 'var(--pf-gold)', cursor: 'pointer', display: 'grid', placeItems: 'center' }}>
-                    <Eye size={12} strokeWidth={1.75} />
-                  </button>
-                  <button onClick={(ev) => { ev.stopPropagation(); duplicate(e) }} title={L('dup')}
-                    style={{ padding: '4px 8px', borderRadius: '7px', border: '1px solid var(--pf-border-strong)', background: 'var(--pf-sheet)', color: 'var(--pf-gold)', fontFamily: 'var(--font-sans)', fontSize: '10px', cursor: 'pointer', opacity: dupBusyId === e.id ? 0.5 : 1, display: 'grid', placeItems: 'center' }}>
-                    {dupBusyId === e.id ? '…' : <Copy size={12} strokeWidth={1.75} />}
-                  </button>
-                  <button onClick={(ev) => { ev.stopPropagation(); setToDelete(e) }} title={L('del')}
-                    style={{ padding: '4px 8px', borderRadius: '7px', border: '1px solid rgba(196,124,124,0.4)', background: 'var(--pf-sheet)', color: 'var(--pf-alert)', cursor: 'pointer', display: 'grid', placeItems: 'center' }}>
-                    <X size={12} strokeWidth={1.75} />
-                  </button>
-                </div>
                 {/* Compact cover (Jordan: density over drama — the full
                     app-shaped preview lives in the editor). Landscape 16:9,
                     cover-fit so it still can't stretch. */}
@@ -201,8 +213,42 @@ export default function ListingsScreen() {
                   <div style={{ fontFamily: 'var(--font-sans)', fontSize: '10.5px', color: 'var(--pf-muted)' }}>
                     {e.price != null ? `${L('from')} ${formatAmount(e.price)} XOF` : (locale === 'fr' ? 'Sur réservation' : 'Reservation only')}
                   </div>
-                  {(e.needsReview?.length ?? 0) > 0 && (
-                    <div style={{ marginTop: '6px' }}><Chip tone="alert">{locale === 'fr' ? 'À compléter' : 'Needs'}</Chip></div>
+                  {e.status !== 'published' && publishNeeds(e).length > 0 && (
+                    <div style={{ marginTop: '6px', fontFamily: 'var(--font-sans)', fontSize: '10.5px', color: 'var(--pf-alert)', lineHeight: 1.4 }}>
+                      {fr ? 'Manque pour publier : ' : 'Missing to publish: '}{publishNeeds(e).join(', ')}
+                    </div>
+                  )}
+                </div>
+                {/* Every action is a labelled button on the card. They used to
+                    be three unlabelled icons, with Publish only inside the
+                    editor (Arjun, 2 Dec 2026). */}
+                <div onClick={(ev) => ev.stopPropagation()} style={{ padding: '0 12px 12px', display: 'grid', gap: '6px', cursor: 'default' }}>
+                  {confirmOffId === e.id ? (
+                    <>
+                      <p style={{ margin: 0, fontFamily: 'var(--font-sans)', fontSize: '11.5px', color: 'var(--pf-text)', lineHeight: 1.45 }}>
+                        {fr ? 'Retirer cette expérience de l’app ? Les clients ne la verront plus tout de suite.' : 'Take this listing out of the app? Guests stop seeing it straight away.'}
+                      </p>
+                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '6px' }}>
+                        <button autoFocus onClick={() => setConfirmOffId('')} style={cardBtn}>{fr ? 'La garder en ligne' : 'Keep it live'}</button>
+                        <button onClick={() => changeStatus(e, 'unpublished')} disabled={statusBusyId === e.id} style={{ ...cardBtn, border: '1px solid rgba(196,124,124,0.5)', color: 'var(--pf-alert)' }}>{statusBusyId === e.id ? '…' : (fr ? 'Retirer' : 'Unpublish')}</button>
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      {e.status === 'published' ? (
+                        <button onClick={() => setConfirmOffId(e.id!)} style={cardBtn}>{fr ? 'Retirer de l’app' : 'Unpublish'}</button>
+                      ) : (e.status === 'draft' || e.status === 'unpublished') && (publishNeeds(e).length > 0 ? (
+                        <button onClick={() => openEdit(e)} style={{ ...cardBtn, border: '1px solid var(--pf-gold)', color: 'var(--pf-gold)' }}>{fr ? 'Compléter pour publier' : 'Finish to publish'}</button>
+                      ) : (
+                        <button onClick={() => changeStatus(e, 'published')} disabled={statusBusyId === e.id} style={{ ...cardBtn, border: 'none', background: 'var(--pf-gold-deep)', color: '#ebe8db' }}>{statusBusyId === e.id ? '…' : (fr ? 'Publier' : 'Publish')}</button>
+                      ))}
+                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '6px' }}>
+                        <button onClick={() => openEdit(e)} style={cardBtn}>{fr ? 'Modifier' : 'Edit'}</button>
+                        <button onClick={() => setPreview(e)} style={cardBtn}><Eye size={12} strokeWidth={1.75} /> {fr ? 'Aperçu' : 'Preview'}</button>
+                        <button onClick={() => duplicate(e)} disabled={dupBusyId === e.id} style={{ ...cardBtn, opacity: dupBusyId === e.id ? 0.5 : 1 }}><Copy size={12} strokeWidth={1.75} /> {dupBusyId === e.id ? '…' : L('dup')}</button>
+                        <button onClick={() => setToDelete(e)} style={{ ...cardBtn, border: '1px solid rgba(196,124,124,0.4)', color: 'var(--pf-alert)' }}>{L('del')}</button>
+                      </div>
+                    </>
                   )}
                 </div>
               </div>

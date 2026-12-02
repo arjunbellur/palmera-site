@@ -21,7 +21,7 @@ const STATUS: Record<BookingStatus, { key: string; tone: Tone }> = {
 // 2 Dec 2026). Decline asks once more before acting. No-show and everything
 // rarer still live in the drawer, reached by tapping the card.
 export default function ReservationCard({
-  booking: b, locale, compact = false, onAccept, onDecline, onSuggest, onOpen, busy, duplicate,
+  booking: b, locale, compact = false, onAccept, onDecline, onSuggest, onNoShow, onHelp, onOpen, busy, duplicate,
 }: {
   booking: Booking
   locale: Locale
@@ -32,6 +32,10 @@ export default function ReservationCard({
   onDecline?: (b: Booking) => void
   /** Open the "suggest another time" form for this request. */
   onSuggest?: (b: Booking) => void
+  /** A confirmed booking whose time has passed: the guest never came. */
+  onNoShow?: (b: Booking) => void
+  /** Open "get help with this booking". */
+  onHelp?: (b: Booking) => void
   /** Open the detail view. The info area becomes clickable; buttons still win. */
   onOpen?: (b: Booking) => void
   busy?: boolean
@@ -48,7 +52,10 @@ export default function ReservationCard({
   // them to approve what the checkout will confirm by itself.
   const awaitingPayment = b.status === 'pending' && b.confirmationType === 'instant'
   const showPrimary = b.status === 'pending' && !awaitingPayment && !!onAccept
-  const [declining, setDeclining] = useState(false)
+  const canNoShow = b.status === 'confirmed' && past && !!onNoShow
+  // Decline and no-show ask once more before acting.
+  const [asking, setAsking] = useState<null | 'decline' | 'noshow'>(null)
+  const quiet: React.CSSProperties = { background: 'transparent', border: 'none', padding: '8px 2px', minHeight: '40px', cursor: 'pointer', color: 'var(--pf-muted)', fontFamily: 'var(--font-sans)', fontSize: '12px', textDecoration: 'underline' }
   const secondary: React.CSSProperties = { flex: '1 1 9rem', minHeight: '40px', padding: '9px 14px', background: 'transparent', border: '1px solid var(--pf-border-strong)', borderRadius: '10px', color: 'var(--pf-text)', fontFamily: 'var(--font-sans)', fontSize: '12.5px', cursor: busy ? 'default' : 'pointer', opacity: busy ? 0.6 : 1 }
   const danger: React.CSSProperties = { ...secondary, border: '1px solid rgba(196,124,124,0.5)', color: 'var(--pf-alert)' }
 
@@ -99,41 +106,40 @@ export default function ReservationCard({
       </div>
 
       {awaitingPayment && (
-        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginTop: '12px' }}>
-          <span style={{ flex: 1, fontFamily: 'var(--font-sans)', fontSize: '10.5px', color: 'var(--pf-faint)', lineHeight: 1.45 }}>{L('await_pay_note')}</span>
-          <button onClick={() => onOpen?.(b)} title={L('more_options')}
-            style={{ padding: '9px 13px', background: 'transparent', border: '1px solid var(--pf-border)', borderRadius: '10px', color: 'var(--pf-faint)', fontFamily: 'var(--font-sans)', fontSize: '12.5px', cursor: 'pointer', flexShrink: 0 }}>
-            ⋯
-          </button>
-        </div>
+        <p style={{ margin: '12px 0 0', fontFamily: 'var(--font-sans)', fontSize: '10.5px', color: 'var(--pf-faint)', lineHeight: 1.45 }}>{L('await_pay_note')}</p>
       )}
-      {showPrimary && !declining && (
+      {showPrimary && !asking && (
         <div style={{ marginTop: '12px' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-            <button onClick={() => !busy && onAccept?.(b)} disabled={busy}
-              style={{ flex: 1, minHeight: '40px', padding: '9px 16px', background: 'var(--pf-gold-deep)', border: 'none', borderRadius: '10px', color: '#ebe8db', fontFamily: 'var(--font-sans)', fontSize: '12.5px', letterSpacing: '0.04em', cursor: busy ? 'default' : 'pointer', opacity: busy ? 0.6 : 1, boxShadow: '0 0 18px rgba(190,154,86,0.28)' }}>
-              {L('accept')}
-            </button>
-            <button onClick={() => onOpen?.(b)} title={L('more_options')} aria-label={L('more_options')}
-              style={{ minHeight: '40px', padding: '9px 13px', background: 'transparent', border: '1px solid var(--pf-border)', borderRadius: '10px', color: 'var(--pf-faint)', fontFamily: 'var(--font-sans)', fontSize: '12.5px', cursor: 'pointer' }}>
-              ⋯
-            </button>
-          </div>
+          <button onClick={() => !busy && onAccept?.(b)} disabled={busy}
+            style={{ width: '100%', minHeight: '40px', padding: '9px 16px', background: 'var(--pf-gold-deep)', border: 'none', borderRadius: '10px', color: '#ebe8db', fontFamily: 'var(--font-sans)', fontSize: '12.5px', letterSpacing: '0.04em', cursor: busy ? 'default' : 'pointer', opacity: busy ? 0.6 : 1, boxShadow: '0 0 18px rgba(190,154,86,0.28)' }}>
+            {L('accept')}
+          </button>
           {(onSuggest || onDecline) && (
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginTop: '8px' }}>
               {onSuggest && <button onClick={() => !busy && onSuggest(b)} disabled={busy} style={secondary}>{b.proposedTime?.status === 'open' ? L('sug_change') : L('sug_btn')}</button>}
-              {onDecline && <button onClick={() => !busy && setDeclining(true)} disabled={busy} style={danger}>{L('decline')}</button>}
+              {onDecline && <button onClick={() => !busy && setAsking('decline')} disabled={busy} style={danger}>{L('decline')}</button>}
             </div>
           )}
         </div>
       )}
-      {showPrimary && declining && (
-        <div role="alertdialog" aria-label={L('decline_yes')} style={{ marginTop: '12px', padding: '12px', border: '1px solid rgba(196,124,124,0.4)', borderRadius: '12px' }}>
-          <p style={{ fontFamily: 'var(--font-sans)', fontSize: '12.5px', color: 'var(--pf-text)', lineHeight: 1.5, margin: '0 0 10px' }}>{L('decline_q')}</p>
+      {canNoShow && !asking && (
+        <div style={{ display: 'flex', marginTop: '12px' }}>
+          <button onClick={() => !busy && setAsking('noshow')} disabled={busy} style={danger}>{L('mark_noshow')}</button>
+        </div>
+      )}
+      {asking && (
+        <div role="alertdialog" aria-label={asking === 'decline' ? L('decline_yes') : L('mark_noshow')} style={{ marginTop: '12px', padding: '12px', border: '1px solid rgba(196,124,124,0.4)', borderRadius: '12px' }}>
+          <p style={{ fontFamily: 'var(--font-sans)', fontSize: '12.5px', color: 'var(--pf-text)', lineHeight: 1.5, margin: '0 0 10px' }}>{asking === 'decline' ? L('decline_q') : L('noshow_q')}</p>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
-            <button autoFocus onClick={() => setDeclining(false)} disabled={busy} style={secondary}>{L('decline_keep')}</button>
-            <button onClick={() => { if (!busy) { setDeclining(false); onDecline?.(b) } }} disabled={busy} style={{ ...danger, background: 'rgba(196,124,124,0.14)' }}>{L('decline_yes')}</button>
+            <button autoFocus onClick={() => setAsking(null)} disabled={busy} style={secondary}>{asking === 'decline' ? L('decline_keep') : L('cancel_short')}</button>
+            <button onClick={() => { if (busy) return; const what = asking; setAsking(null); if (what === 'decline') onDecline?.(b); else onNoShow?.(b) }} disabled={busy} style={{ ...danger, background: 'rgba(196,124,124,0.14)' }}>{asking === 'decline' ? L('decline_yes') : L('mark_noshow')}</button>
           </div>
+        </div>
+      )}
+      {!compact && (onOpen || onHelp) && (
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0 18px', marginTop: '6px' }}>
+          {onOpen && <button onClick={() => onOpen(b)} style={quiet}>{L('details')}</button>}
+          {onHelp && <button onClick={() => onHelp(b)} style={quiet}>{L('help_short')}</button>}
         </div>
       )}
     </div>

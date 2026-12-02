@@ -213,7 +213,7 @@ export default function AdminOverview() {
       <div style={{ height: '6px' }} />
 
       {/* Pending actions — open by default whenever there is something to do. */}
-      <Disclosure id="overview.actions" title="Needs attention" defaultOpen={actions.length > 0}
+      <Disclosure id="overview.actions" title="Needs attention" needsAction={actions.length > 0}
         summary={actions.length > 0 ? `${actions.length} item(s)` : 'nothing pending'}>
         {actions.length > 0 ? (
           <div className="pf-glass" style={{ ...glass, padding: '14px 16px' }}>

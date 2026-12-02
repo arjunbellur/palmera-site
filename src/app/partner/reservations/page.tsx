@@ -369,6 +369,8 @@ export default function ReservationsScreen() {
                       onOpen={setDetail}
                       onDecline={x => respond(x, 'declined')}
                       onSuggest={x => { setDetail(x); openSuggest(x) }}
+                      onNoShow={x => respond(x, 'no_show')}
+                      onHelp={x => { setDetail(x); setHelp(h => ({ ...h, open: true })) }}
                       onAccept={x => respond(x, 'confirmed')} />
                   ))}
                 </div>
@@ -412,6 +414,8 @@ export default function ReservationsScreen() {
                     onOpen={setDetail}
                     onDecline={x => respond(x, 'declined')}
                     onSuggest={x => { setDetail(x); openSuggest(x) }}
+                      onNoShow={x => respond(x, 'no_show')}
+                      onHelp={x => { setDetail(x); setHelp(h => ({ ...h, open: true })) }}
                     onAccept={x => respond(x, 'confirmed')} />
                 ))}
               </div>
