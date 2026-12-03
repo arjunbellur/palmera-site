@@ -88,7 +88,7 @@ const LISTING_PROPS: Json = {
   price: { type: ['integer', 'null'], minimum: 0, description: 'Base price in XOF, tax included. Required when paid.' },
   priceUnit: { type: 'string', enum: ['flat', 'per_person'], description: 'flat = for the whole group; per_person = multiplied by guests. Default flat.' },
   confirmationType: { type: 'string', enum: ['instant', 'provider_confirmed'], description: 'instant = confirmed on booking; provider_confirmed = the business accepts each request (default).' },
-  cancellationTier: { type: 'string', enum: TIERS, description: 'Free-cancellation window: flexible 24h, moderate 48h (default), strict 3 days, firm 5 days.' },
+  cancellationTier: { type: 'string', enum: TIERS, description: 'Free-cancellation window: flexible 24h, moderate 48h (default), strict 3 days, firm 5 days, week 7 days, two_weeks 14 days, month 30 days.' },
   minGuests: { type: 'integer', minimum: 1 },
   maxGuests: { type: 'integer', minimum: 0, description: '0 = no limit. Default 10.' },
   event: { type: ['object', 'null'], description: 'For a one-time dated event. Do not combine with hours.', additionalProperties: false, required: ['date'],

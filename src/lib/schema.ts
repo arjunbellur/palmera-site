@@ -175,7 +175,24 @@ export type ExperienceStatus = 'draft' | 'pending_review' | 'published' | 'unpub
 // (the business is paid in full, commission applies). Tier ids are stable
 // labels; the hours live in config/policies and are denormalized onto each
 // listing as cancelDeadlineHours.
-export type CancellationTier = 'flexible' | 'moderate' | 'strict' | 'firm'
+// Dec 3 (Jordan): hotels need longer windows — 7, 14 and 30 days added.
+export type CancellationTier = 'flexible' | 'moderate' | 'strict' | 'firm' | 'week' | 'two_weeks' | 'month'
+/** Free-cancellation hours per tier when config/policies has no entry for it. */
+export const DEFAULT_TIER_HOURS: Record<CancellationTier, number> = {
+  flexible: 24, moderate: 48, strict: 72, firm: 120, week: 168, two_weeks: 336, month: 720,
+}
+
+/** Seasonal pricing (Jordan, Dec 3): a yearly date range with its own price.
+ *  `start` / `end` are "MM-DD", both days included; a range may wrap the new
+ *  year (12-15 to 01-05). A night (or the day, for a non-stay) inside a range
+ *  costs `price` instead of the base price; the first matching range wins.
+ *  The apps and the payment server apply the same rule. */
+export interface SeasonalPrice {
+  name: string
+  start: string
+  end: string
+  price: number
+}
 
 export interface CancellationPolicy {
   tier: CancellationTier
@@ -219,6 +236,8 @@ export interface Experience {
   mode: ExperienceMode
   price: number | null            // BASE, tax-inclusive int; >0 iff paid; null iff reservation
   priceUnit: PriceUnit            // v3.2 — how BASE price applies
+  /** Seasonal pricing (Jordan, Dec 3) — see SeasonalPrice. */
+  seasonalPrices?: SeasonalPrice[] | null
   currency: string | null         // 'XOF' at launch; required if paid or any paid option
   confirmationType: ConfirmationType
   cancellationPolicy: CancellationPolicy

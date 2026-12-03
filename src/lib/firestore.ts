@@ -645,6 +645,12 @@ export const saveExperienceWithOptions = async (args: {
     currency: isPaid || paidOption ? 'XOF' : null,
     guests: data.minGuests != null && data.maxGuests != null ? `${data.minGuests}–${data.maxGuests}` : '',
     provider: companyName || '',
+    // Seasonal pricing (Jordan, Dec 3): keep only complete seasons, on paid listings.
+    seasonalPrices: isPaid
+      ? (data.seasonalPrices || [])
+          .filter((s) => /^\d{2}-\d{2}$/.test(s.start || '') && /^\d{2}-\d{2}$/.test(s.end || '') && Math.round(Number(s.price)) > 0)
+          .map((s) => ({ name: (s.name || '').trim().slice(0, 60), start: s.start, end: s.end, price: Math.round(Number(s.price)) }))
+      : [],
     needsReview: [
       ...(!data.img ? ['photos'] : []),
       ...(!data.mapsLink ? ['coords'] : []),

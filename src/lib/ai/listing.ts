@@ -6,12 +6,13 @@
 // `guests`, `currency`, `needsReview`. Photos are never set here: a listing
 // made through the connector stays a draft until a person adds them.
 import type { CancellationTier, Experience, Option, OptionGroup } from '@/lib/schema'
+import { DEFAULT_TIER_HOURS } from '@/lib/schema'
 import { availabilityFromSchedule } from '@/lib/availability'
 import { classifyListing, isMainCategoryId, isSubcategoryId, legacyCategoryFor, mainOfSub, type MainCategoryId } from '@/lib/categories'
 
 export const LISTING_LANGUAGES = ['French', 'English', 'Wolof', 'Arabic', 'Spanish'] as const
 export const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as const
-export const TIERS: CancellationTier[] = ['flexible', 'moderate', 'strict', 'firm']
+export const TIERS: CancellationTier[] = ['flexible', 'moderate', 'strict', 'firm', 'week', 'two_weeks', 'month']
 
 export interface OptionGroupInput {
   name: string
@@ -68,7 +69,6 @@ const clean = (v: unknown, max: number) => String(v ?? '').replace(/[\u0000-\u00
 const list = (v: unknown, maxItems: number, maxLen: number) => (Array.isArray(v) ? v.map((x) => clean(x, maxLen)).filter(Boolean).slice(0, maxItems) : [])
 /** A whole number, or NaN — 12.5 is rejected, never rounded (money and head counts). */
 const int = (v: unknown) => (typeof v === 'number' && Number.isInteger(v) ? v : NaN)
-const DEFAULT_TIER_HOURS: Record<CancellationTier, number> = { flexible: 24, moderate: 48, strict: 72, firm: 120 }
 
 /** Build the full document from a complete input. `existingGroups` keeps the
  *  current option groups (and their ids) when an update does not touch them;

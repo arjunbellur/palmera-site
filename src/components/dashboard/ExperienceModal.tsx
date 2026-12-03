@@ -21,12 +21,13 @@ import { useEscape } from '@/lib/use-escape'
 import PriceInput from './PriceInput'
 import { getEnabledCategories, getEnabledCities, getPolicies } from '@/lib/config'
 import { useLocale } from '@/lib/use-locale'
-import type { Experience, OptionGroup, Option, CancellationTier, ExperienceMode, PriceUnit, ConfirmationType, ScheduleType } from '@/lib/schema'
+import type { Experience, OptionGroup, Option, CancellationTier, ExperienceMode, PriceUnit, ConfirmationType, ScheduleType, SeasonalPrice } from '@/lib/schema'
+import { DEFAULT_TIER_HOURS } from '@/lib/schema'
 import { formatAmount } from '@/lib/money'
 
 type Opt = { id: string; name: string }
 
-const CANCELLATION_TIERS: CancellationTier[] = ['flexible', 'moderate', 'strict', 'firm']
+const CANCELLATION_TIERS: CancellationTier[] = ['flexible', 'moderate', 'strict', 'firm', 'week', 'two_weeks', 'month']
 
 /** Firestore Timestamp (client or admin SDK) -> separate date/time input strings. */
 function toDateTimeInputs(ts: unknown): { date: string; time: string } {
@@ -114,7 +115,10 @@ const M = {
     langLabels: { French: 'Français', English: 'Anglais', Wolof: 'Wolof', Arabic: 'Arabe', Spanish: 'Espagnol' } as Record<string, string>,
     whenBooks: 'Quand un groupe réserve', instant: 'Confirmé instantanément', approve: 'J’approuve chaque réservation',
     cancelPolicy: 'Politique d’annulation', confirmTier: '— à confirmer',
-    tierLabels: { flexible: '24 heures', moderate: '48 heures', strict: '3 jours', firm: '5 jours' } as Record<string, string>,
+    tierLabels: { flexible: '24 heures', moderate: '48 heures', strict: '3 jours', firm: '5 jours', week: '7 jours', two_weeks: '14 jours', month: '30 jours' } as Record<string, string>,
+    seasons: 'Prix saisonniers', seasonsHint: 'Facultatif. Un prix différent pour certaines dates, chaque année (haute saison, fêtes). Pour un hébergement, chaque nuit est comptée au prix de sa saison. En dehors de ces dates, le prix de base s’applique.',
+    seasonName: 'Nom (ex. Haute saison)', seasonFrom: 'Du', seasonTo: 'Au', seasonPrice: 'Prix (XOF)', seasonAdd: '+ Ajouter une saison', seasonRemove: 'Retirer',
+    seasonBad: 'Indiquez les deux dates et un prix pour chaque saison, sinon elle ne sera pas enregistrée.',
     notesPh: 'Autre chose à savoir pour les clients (facultatif)',
     addons: 'Choix & extras',
     ao_q: 'Les clients doivent-ils choisir ou ajouter quelque chose en réservant ?',
@@ -222,7 +226,10 @@ const M = {
     langLabels: { French: 'French', English: 'English', Wolof: 'Wolof', Arabic: 'Arabic', Spanish: 'Spanish' } as Record<string, string>,
     whenBooks: 'When a group books', instant: 'Confirmed instantly', approve: 'I approve each booking',
     cancelPolicy: 'Cancellation policy', confirmTier: '— please confirm',
-    tierLabels: { flexible: '24 hours', moderate: '48 hours', strict: '3 days', firm: '5 days' } as Record<string, string>,
+    tierLabels: { flexible: '24 hours', moderate: '48 hours', strict: '3 days', firm: '5 days', week: '7 days', two_weeks: '14 days', month: '30 days' } as Record<string, string>,
+    seasons: 'Seasonal prices', seasonsHint: 'Optional. A different price for certain dates, every year (high season, holidays). For a stay, each night is charged at its season’s price. Outside these dates the base price applies.',
+    seasonName: 'Name (e.g. High season)', seasonFrom: 'From', seasonTo: 'To', seasonPrice: 'Price (XOF)', seasonAdd: '+ Add a season', seasonRemove: 'Remove',
+    seasonBad: 'Give each season both dates and a price, or it will not be saved.',
     notesPh: 'Anything else guests should know (optional)',
     addons: 'Choices & extras',
     ao_q: 'Do guests need to choose or add anything when they book?',
@@ -503,7 +510,7 @@ export default function ExperienceModal({ providerId, storageUid, companyId, com
     getEnabledCities().then(setCities)
     getPolicies().then((p) => {
       if (!p) return
-      setTierHours(Object.fromEntries(CANCELLATION_TIERS.map((t) => [t, p.tiers[t]?.cancelDeadlineHours])))
+      setTierHours(Object.fromEntries(CANCELLATION_TIERS.map((t) => [t, p.tiers[t]?.cancelDeadlineHours ?? DEFAULT_TIER_HOURS[t]])))
     })
   }, [])
 
@@ -621,7 +628,7 @@ export default function ExperienceModal({ providerId, storageUid, companyId, com
         duration: '', durationValue: null, durationUnit: null, // no such concept (Jordan, 2026-08-23)
         // Samson reads this one number (Dashboard Time call): hours before the
         // experience during which a guest may still cancel for a refund.
-        cancelDeadlineHours: tierHours[form.cancellationPolicy?.tier || 'moderate'] ?? null },
+        cancelDeadlineHours: tierHours[form.cancellationPolicy?.tier || 'moderate'] ?? DEFAULT_TIER_HOURS[form.cancellationPolicy?.tier || 'moderate'] ?? null },
       groups,
     )
     } catch (e) {
@@ -748,6 +755,40 @@ export default function ExperienceModal({ providerId, storageUid, companyId, com
           </div>
         </div>
       )}
+
+      {/* Seasonal pricing (Jordan, Dec 3): hotels like Souimanga price by season. */}
+      {isPaid && (() => {
+        const seasons: SeasonalPrice[] = form.seasonalPrices || []
+        const setSeasons = (next: SeasonalPrice[]) => set('seasonalPrices', next)
+        const y = new Date().getFullYear()
+        const toInput = (md: string) => (/^\d{2}-\d{2}$/.test(md || '') ? `${y}-${md}` : '')
+        const fromInput = (v: string) => (/^\d{4}-\d{2}-\d{2}$/.test(v) ? v.slice(5) : '')
+        const incomplete = seasons.some((s) => !s.start || !s.end || !(s.price > 0))
+        const cell: React.CSSProperties = { ...inputStyle, marginBottom: 0 }
+        return (
+          <div style={{ marginBottom: '1.25rem' }}>
+            <label style={labelStyle}>{T.seasons}</label>
+            <p style={{ fontSize: '0.75rem', color: 'var(--db-text-muted)', fontFamily: 'var(--font-sans)', margin: '0 0 0.625rem', lineHeight: 1.5 }}>{T.seasonsHint}</p>
+            {seasons.map((s, i) => (
+              <div key={i} style={{ display: 'grid', gridTemplateColumns: 'minmax(120px,1.4fr) 1fr 1fr minmax(110px,1fr) auto', gap: '0.5rem', alignItems: 'end', marginBottom: '0.5rem' }}>
+                <div><span style={{ ...labelStyle, fontSize: '0.625rem' }}>{T.seasonName}</span>
+                  <input style={cell} value={s.name} maxLength={60} onChange={(e) => setSeasons(seasons.map((x, j) => j === i ? { ...x, name: e.target.value } : x))} /></div>
+                <div><span style={{ ...labelStyle, fontSize: '0.625rem' }}>{T.seasonFrom}</span>
+                  <input type="date" style={cell} value={toInput(s.start)} onChange={(e) => setSeasons(seasons.map((x, j) => j === i ? { ...x, start: fromInput(e.target.value) } : x))} /></div>
+                <div><span style={{ ...labelStyle, fontSize: '0.625rem' }}>{T.seasonTo}</span>
+                  <input type="date" style={cell} value={toInput(s.end)} onChange={(e) => setSeasons(seasons.map((x, j) => j === i ? { ...x, end: fromInput(e.target.value) } : x))} /></div>
+                <div><span style={{ ...labelStyle, fontSize: '0.625rem' }}>{T.seasonPrice}</span>
+                  <PriceInput compact value={s.price || 0} onChange={(v) => setSeasons(seasons.map((x, j) => j === i ? { ...x, price: v || 0 } : x))} /></div>
+                <button type="button" onClick={() => setSeasons(seasons.filter((_, j) => j !== i))}
+                  style={{ background: 'none', border: '1px solid var(--db-border)', borderRadius: '0.5rem', color: 'var(--db-text-muted)', fontFamily: 'var(--font-sans)', fontSize: '0.75rem', padding: '0.55rem 0.75rem', cursor: 'pointer' }}>{T.seasonRemove}</button>
+              </div>
+            ))}
+            {incomplete && <p style={{ fontSize: '0.75rem', color: 'var(--db-alert)', fontFamily: 'var(--font-sans)', margin: '0 0 0.5rem' }}>{T.seasonBad}</p>}
+            <button type="button" onClick={() => setSeasons([...seasons, { name: '', start: '', end: '', price: form.price || 0 }])}
+              style={{ background: 'none', border: '1px dashed var(--db-border-gold)', borderRadius: '0.5rem', color: 'var(--db-gold)', fontFamily: 'var(--font-sans)', fontSize: '0.8125rem', padding: '0.55rem 0.9rem', cursor: 'pointer' }}>{T.seasonAdd}</button>
+          </div>
+        )
+      })()}
 
       {/* What a group actually pays — the partner sees their pricing the way guests will. */}
       {isPaid && !!form.price && (
@@ -977,8 +1018,8 @@ export default function ExperienceModal({ providerId, storageUid, companyId, com
         <label style={labelStyle}>{T.cancelPolicy} {needsReview.includes('cancellationTier') && <span style={{ color: 'var(--db-alert)' }}>{T.confirmTier}</span>}</label>
         <div style={{ marginBottom: '0.625rem' }}>
           <ChoiceCards columns={2} value={form.cancellationPolicy?.tier} onChange={(t) => setCancelTier(t)} options={CANCELLATION_TIERS.map((t) => ({
-            v: t, icon: t === 'flexible' ? '◌' : t === 'moderate' ? '◑' : '●',
-            label: T.tierLabels[t], desc: T.cancelDesc(tierHours[t]),
+            v: t, icon: t === 'flexible' ? '◌' : t === 'moderate' ? '◑' : t === 'strict' || t === 'firm' ? '●' : '◆',
+            label: T.tierLabels[t], desc: T.cancelDesc(tierHours[t] ?? DEFAULT_TIER_HOURS[t]),
           }))} />
         </div>
         <input style={inputStyle} placeholder={T.notesPh} value={form.cancellationPolicy?.customNotes || ''}
