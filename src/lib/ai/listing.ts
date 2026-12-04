@@ -12,7 +12,7 @@ import { classifyListing, isMainCategoryId, isSubcategoryId, legacyCategoryFor, 
 
 export const LISTING_LANGUAGES = ['French', 'English', 'Wolof', 'Arabic', 'Spanish'] as const
 export const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as const
-export const TIERS: CancellationTier[] = ['flexible', 'moderate', 'strict', 'firm', 'week', 'two_weeks', 'month']
+export const TIERS: CancellationTier[] = ['flexible', 'moderate', 'strict', 'firm', 'week', 'two_weeks', 'month', 'non_refundable']
 
 export interface OptionGroupInput {
   name: string

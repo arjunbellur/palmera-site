@@ -20,8 +20,11 @@ export function planOptionWrites(existing: Option[], groups: EditorGroups): Opti
   const sets: OptionPlan['sets'] = []
   for (const g of groups) {
     for (const o of g.options) {
-      const { id, _isNew, ...data } = o
+      const { id, _isNew, ...raw } = o
       void _isNew
+      // Eric (Dec 4): never write undefined to Firestore.
+      const data = { ...raw, perNight: !!raw.perNight, availableUntil: raw.availableUntil ?? null,
+                     peopleIncluded: raw.peopleIncluded && raw.peopleIncluded > 0 ? raw.peopleIncluded : null }
       // An id the store does not have (a duplicated listing's copies, or an
       // id used twice) becomes a new document rather than being trusted.
       const keep = !!id && existingIds.has(id) && !kept.has(id)

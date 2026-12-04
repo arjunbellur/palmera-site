@@ -651,6 +651,16 @@ export const saveExperienceWithOptions = async (args: {
           .filter((s) => /^\d{2}-\d{2}$/.test(s.start || '') && /^\d{2}-\d{2}$/.test(s.end || '') && Math.round(Number(s.price)) > 0)
           .map((s) => ({ name: (s.name || '').trim().slice(0, 60), start: s.start, end: s.end, price: Math.round(Number(s.price)) }))
       : [],
+    // Eric (Dec 4): clean the new listing fields (never write undefined).
+    comingSoon: !!data.comingSoon,
+    priceOnRequest: !!data.priceOnRequest,
+    minAge: data.minAge && data.minAge > 0 ? Math.round(data.minAge) : null,
+    occupancyPrices: isPaid
+      ? (data.occupancyPrices || [])
+          .filter((r) => Math.round(Number(r.guests)) > 0 && Math.round(Number(r.price)) > 0)
+          .map((r) => ({ guests: Math.round(Number(r.guests)), price: Math.round(Number(r.price)) }))
+          .sort((a, b) => a.guests - b.guests)
+      : [],
     needsReview: [
       ...(!data.img ? ['photos'] : []),
       ...(!data.mapsLink ? ['coords'] : []),

@@ -6,8 +6,8 @@ import { useLocale } from '@/lib/use-locale'
 import { uploadErrorText } from '@/lib/upload-errors'
 
 const GSTR = {
-  fr: { uploading: 'Envoi de', add: 'Ajouter des photos', multi: 'Sélection multiple possible', reorder: 'Glissez les photos pour changer leur ordre — les premières comptent le plus' },
-  en: { uploading: 'Uploading', add: 'Add photos', multi: 'Select multiple at once', reorder: 'Drag photos to reorder — the first ones matter most' },
+  fr: { uploading: 'Envoi de', add: 'Ajouter des photos', addMedia: 'Photos ou vidéos', multi: 'Sélection multiple possible', reorder: 'Glissez les photos pour changer leur ordre — les premières comptent le plus', tooBig: 'Vidéo trop lourde (100 Mo max)' },
+  en: { uploading: 'Uploading', add: 'Add photos', addMedia: 'Photos or videos', multi: 'Select multiple at once', reorder: 'Drag photos to reorder — the first ones matter most', tooBig: 'Video too large (100 MB max)' },
 }
 
 interface GalleryUploadProps {
@@ -18,7 +18,13 @@ interface GalleryUploadProps {
   /** When given, each tile offers "make this the main photo" (Jordan #19). */
   onPromote?: (url: string) => void
   promoteLabel?: string
+  /** Eric (Dec 4): accept short videos too (listing galleries). They play
+   *  muted in the app; the apps recognise them by file type. */
+  allowVideo?: boolean
 }
+
+/** A video by its file type (the app uses the same test). */
+export const isVideoUrl = (url: string) => /\.(mp4|mov|m4v|webm)$/i.test(decodeURIComponent(url.split('?')[0]))
 
 /**
  * Multi-select gallery uploader. Lets a partner pick several photos at once,
@@ -26,7 +32,7 @@ interface GalleryUploadProps {
  * customer app's experiences.gallery). Drag a tile onto another to reorder —
  * the array order IS the order guests see (Jordan: first photos convert).
  */
-export default function GalleryUpload({ uid, value, onChange, max = 12, onPromote, promoteLabel }: GalleryUploadProps) {
+export default function GalleryUpload({ uid, value, onChange, max = 12, onPromote, promoteLabel, allowVideo }: GalleryUploadProps) {
   const locale = useLocale()
   const gs = GSTR[locale]
   const [error, setError] = useState('')
@@ -37,8 +43,11 @@ export default function GalleryUpload({ uid, value, onChange, max = 12, onPromot
 
   const uploadOne = (file: File) =>
     new Promise<string>((resolve, reject) => {
-      const storageRef = ref(storage, `partners/${uid}/gallery/${Date.now()}_${Math.random().toString(36).slice(2)}_${file.name}`)
-      const task = uploadBytesResumable(storageRef, file)
+      if (file.type.startsWith('video/') && file.size > 100 * 1024 * 1024) { reject(new Error(gs.tooBig)); return }
+      // Keep a lowercase extension on the name: the apps tell a video by it.
+      const safe = file.name.replace(/[^\w.\-]+/g, '_')
+      const storageRef = ref(storage, `partners/${uid}/gallery/${Date.now()}_${Math.random().toString(36).slice(2)}_${safe}`)
+      const task = uploadBytesResumable(storageRef, file, { contentType: file.type || undefined })
       task.on('state_changed', undefined, reject, async () => resolve(await getDownloadURL(task.snapshot.ref)))
     })
 
@@ -83,10 +92,12 @@ export default function GalleryUpload({ uid, value, onChange, max = 12, onPromot
               opacity: dragIdx === i ? 0.4 : 1,
               outline: overIdx === i && dragIdx !== null && dragIdx !== i ? '2px solid var(--db-gold, #be9a56)' : 'none', outlineOffset: '2px',
               transition: 'opacity 0.15s' }}>
-            <img loading="lazy" decoding="async" src={url} alt={`Gallery ${i + 1}`} draggable={false} style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block', pointerEvents: 'none' }} />
+            {isVideoUrl(url)
+              ? <video src={url} muted playsInline loop autoPlay preload="metadata" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block', pointerEvents: 'none' }} />
+              : <img loading="lazy" decoding="async" src={url} alt={`Gallery ${i + 1}`} draggable={false} style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block', pointerEvents: 'none' }} />}
             {/* Position badge — makes the order (what guests see first) explicit. */}
             <span style={{ position: 'absolute', top: '0.375rem', left: '0.375rem', minWidth: '1.25rem', height: '1.25rem', borderRadius: '0.375rem', background: 'rgba(0,0,0,0.55)', color: '#fff', fontSize: '0.6875rem', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '0 0.25rem', fontFamily: 'var(--font-sans)' }}>{i + 1}</span>
-            {onPromote && (
+            {onPromote && !isVideoUrl(url) && (
               <button onClick={() => onPromote(url)} title={promoteLabel || 'Main photo'}
                 style={{ position: 'absolute', bottom: '0.375rem', left: '0.375rem', padding: '0.2rem 0.5rem', borderRadius: '999px', border: 'none', background: 'rgba(0,0,0,0.6)', color: '#e9bc4f', fontSize: '0.625rem', fontFamily: 'var(--font-sans)', cursor: 'pointer' }}>
                 ★ {promoteLabel || 'Main'}
@@ -100,11 +111,11 @@ export default function GalleryUpload({ uid, value, onChange, max = 12, onPromot
           <button onClick={() => inputRef.current?.click()}
             style={{ ...tile, borderStyle: 'dashed', color: 'var(--db-text-faint)', cursor: 'pointer', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '0.25rem', fontFamily: 'var(--font-sans)', fontSize: '0.75rem' }}>
             <span style={{ fontSize: '1.375rem', lineHeight: 1 }}>＋</span>
-            {inFlight > 0 ? `${gs.uploading} ${inFlight}…` : gs.add}
+            {inFlight > 0 ? `${gs.uploading} ${inFlight}…` : (allowVideo ? gs.addMedia : gs.add)}
           </button>
         )}
       </div>
-      <input ref={inputRef} type="file" accept="image/*" multiple style={{ display: 'none' }}
+      <input ref={inputRef} type="file" accept={allowVideo ? 'image/*,video/mp4,video/quicktime,video/webm' : 'image/*'} multiple style={{ display: 'none' }}
         onChange={e => { handleFiles(e.target.files); e.target.value = '' }} />
       <p style={{ fontSize: '0.6875rem', color: 'var(--db-text-ghost)', fontFamily: 'var(--font-sans)', margin: '0.625rem 0 0' }}>
         {gs.multi}{value.length > 1 ? ` · ${gs.reorder}` : ''} · {value.length}/{max}

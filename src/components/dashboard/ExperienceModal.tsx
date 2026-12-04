@@ -21,13 +21,13 @@ import { useEscape } from '@/lib/use-escape'
 import PriceInput from './PriceInput'
 import { getEnabledCategories, getEnabledCities, getPolicies } from '@/lib/config'
 import { useLocale } from '@/lib/use-locale'
-import type { Experience, OptionGroup, Option, CancellationTier, ExperienceMode, PriceUnit, ConfirmationType, ScheduleType, SeasonalPrice } from '@/lib/schema'
+import type { Experience, OptionGroup, Option, CancellationTier, ExperienceMode, PriceUnit, ConfirmationType, ScheduleType, SeasonalPrice, OptionGroupKind } from '@/lib/schema'
 import { DEFAULT_TIER_HOURS } from '@/lib/schema'
 import { formatAmount } from '@/lib/money'
 
 type Opt = { id: string; name: string }
 
-const CANCELLATION_TIERS: CancellationTier[] = ['flexible', 'moderate', 'strict', 'firm', 'week', 'two_weeks', 'month']
+const CANCELLATION_TIERS: CancellationTier[] = ['flexible', 'moderate', 'strict', 'firm', 'week', 'two_weeks', 'month', 'non_refundable']
 
 /** Firestore Timestamp (client or admin SDK) -> separate date/time input strings. */
 function toDateTimeInputs(ts: unknown): { date: string; time: string } {
@@ -77,7 +77,7 @@ const M = {
     oneOffDesc: 'Une date unique — un événement.',
     instantDesc: 'Le client est confirmé immédiatement.',
     approveDesc: 'Vous acceptez ou refusez chaque demande — sous 24 h. Rappel par e-mail après 12 h sans réponse.',
-    cancelDesc: (h: number | undefined) => h != null ? `Remboursement intégral jusqu’à ${h >= 48 ? `${h / 24} jours` : `${h} h`} avant · aucun remboursement ensuite.` : '',
+    cancelDesc: (h: number | undefined) => h != null ? (h >= 87600 ? 'Aucun remboursement, à aucun moment (billets de soirée).' : `Remboursement intégral jusqu’à ${h >= 48 ? `${h / 24} jours` : `${h} h`} avant · aucun remboursement ensuite.`) : '',
     changeLater: 'Modifiable à tout moment',
     price: 'Prix (XOF) *', priceIs: 'Ce prix s’applique', perGroup: 'Au groupe entier', perPerson: 'Par personne',
     minGroup: 'Groupe minimum', maxGroup: 'Groupe maximum', noLimit: 'Sans limite', unlimited: 'Illimité',
@@ -115,7 +115,34 @@ const M = {
     langLabels: { French: 'Français', English: 'Anglais', Wolof: 'Wolof', Arabic: 'Arabe', Spanish: 'Espagnol' } as Record<string, string>,
     whenBooks: 'Quand un groupe réserve', instant: 'Confirmé instantanément', approve: 'J’approuve chaque réservation',
     cancelPolicy: 'Politique d’annulation', confirmTier: '— à confirmer',
-    tierLabels: { flexible: '24 heures', moderate: '48 heures', strict: '3 jours', firm: '5 jours', week: '7 jours', two_weeks: '14 jours', month: '30 jours' } as Record<string, string>,
+    tierLabels: { flexible: '24 heures', moderate: '48 heures', strict: '3 jours', firm: '5 jours', week: '7 jours', two_weeks: '14 jours', month: '30 jours', non_refundable: 'Non remboursable' } as Record<string, string>,
+    // Eric (Dec 4)
+    fromOptions: 'Le prix vient uniquement des options (billets, tables, types de chambre)',
+    fromOptionsHint: 'Laissez le prix de base à 0 : le client paie seulement ce qu’il choisit. Ajoutez les options à l’étape « Choix et extras ».',
+    needPricedOption: 'Ajoutez au moins une option avec un prix (un billet, une table…).',
+    listingState: 'Visibilité et accès',
+    comingSoon: 'Bientôt disponible',
+    comingSoonDesc: 'L’expérience est visible avec l’étiquette « Bientôt » mais la réservation est fermée.',
+    priceOnRequest: 'Prix sur demande',
+    priceOnRequestDesc: 'Pas de prix affiché. Le client envoie une demande ; vous lui répondez avec un prix.',
+    ageLimit: 'Âge minimum',
+    ageNone: 'Aucun',
+    ageHint: 'Badge « 18+ » sur l’expérience et confirmation de l’âge à la réservation.',
+    occupancy: 'Prix de la chambre selon le nombre de personnes',
+    occupancyHint: 'Optionnel. Prix par nuit pour 1, 2, 3… personnes (adultes et enfants). Une saison ajoute sa différence avec le prix de base.',
+    occGuests: 'Personnes',
+    occPrice: 'Prix par nuit',
+    occAdd: '+ Ajouter un nombre de personnes',
+    setType: 'Type de section',
+    typeStandard: 'Standard', typeTickets: 'Billets', typeTables: 'Tables VIP', typeBottles: 'Bouteilles', typeExtraGuests: 'Personnes en plus',
+    presetTickets: '+ Billets (early bird, standard)',
+    presetTables: '+ Tables VIP',
+    presetExtraGuests: '+ Personnes en plus par âge',
+    perNight: 'Par nuit',
+    peopleIncluded: 'Personnes incluses',
+    availableUntil: 'Disponible jusqu’au',
+    availableUntilHint: 'Vide = toujours. L’option disparaît de l’app à cette heure.',
+    videoHint: 'Photos et vidéos (MP4 ou MOV, 100 Mo max). Les vidéos se lancent sans le son dans l’app.',
     seasons: 'Prix saisonniers', seasonsHint: 'Facultatif. Un prix différent pour certaines dates, chaque année (haute saison, fêtes). Pour un hébergement, chaque nuit est comptée au prix de sa saison. En dehors de ces dates, le prix de base s’applique.',
     seasonName: 'Nom (ex. Haute saison)', seasonFrom: 'Du', seasonTo: 'Au', seasonPrice: 'Prix (XOF)', seasonAdd: '+ Ajouter une saison', seasonRemove: 'Retirer',
     seasonBad: 'Indiquez les deux dates et un prix pour chaque saison, sinon elle ne sera pas enregistrée.',
@@ -188,7 +215,7 @@ const M = {
     oneOffDesc: 'A single date — an event.',
     instantDesc: 'The guest is confirmed immediately.',
     approveDesc: 'You accept or decline each request — within 24h. Email reminder after 12h without a response.',
-    cancelDesc: (h: number | undefined) => h != null ? `Full refund up to ${h >= 48 ? `${h / 24} days` : `${h}h`} before · no refund after that.` : '',
+    cancelDesc: (h: number | undefined) => h != null ? (h >= 87600 ? 'No refund at any time (party tickets).' : `Full refund up to ${h >= 48 ? `${h / 24} days` : `${h}h`} before · no refund after that.`) : '',
     changeLater: 'You can change this later',
     price: 'Price (XOF) *', priceIs: 'This price is', perGroup: 'For the whole group', perPerson: 'Per person',
     minGroup: 'Smallest group', maxGroup: 'Largest group', noLimit: 'No limit', unlimited: 'Unlimited',
@@ -226,7 +253,34 @@ const M = {
     langLabels: { French: 'French', English: 'English', Wolof: 'Wolof', Arabic: 'Arabic', Spanish: 'Spanish' } as Record<string, string>,
     whenBooks: 'When a group books', instant: 'Confirmed instantly', approve: 'I approve each booking',
     cancelPolicy: 'Cancellation policy', confirmTier: '— please confirm',
-    tierLabels: { flexible: '24 hours', moderate: '48 hours', strict: '3 days', firm: '5 days', week: '7 days', two_weeks: '14 days', month: '30 days' } as Record<string, string>,
+    tierLabels: { flexible: '24 hours', moderate: '48 hours', strict: '3 days', firm: '5 days', week: '7 days', two_weeks: '14 days', month: '30 days', non_refundable: 'Non-refundable' } as Record<string, string>,
+    // Eric (Dec 4)
+    fromOptions: 'The price comes only from the options (tickets, tables, room types)',
+    fromOptionsHint: 'Leave the base price at 0: guests pay only for what they pick. Add the options in the Choices and extras step.',
+    needPricedOption: 'Add at least one option with a price (a ticket, a table…).',
+    listingState: 'Visibility and access',
+    comingSoon: 'Coming soon',
+    comingSoonDesc: 'The listing shows with a "Coming soon" label but booking is off.',
+    priceOnRequest: 'Price on request',
+    priceOnRequestDesc: 'No price shown. The guest sends a request and you reply with a price.',
+    ageLimit: 'Minimum age',
+    ageNone: 'None',
+    ageHint: 'An "18+" badge on the listing and an age confirmation at booking.',
+    occupancy: 'Room price by number of guests',
+    occupancyHint: 'Optional. Price per night for 1, 2, 3… people (adults and children). A season adds its difference from the base price.',
+    occGuests: 'Guests',
+    occPrice: 'Price per night',
+    occAdd: '+ Add a party size',
+    setType: 'Section type',
+    typeStandard: 'Standard', typeTickets: 'Tickets', typeTables: 'VIP tables', typeBottles: 'Bottles', typeExtraGuests: 'Extra guests',
+    presetTickets: '+ Ticket tiers (early bird, standard)',
+    presetTables: '+ VIP tables',
+    presetExtraGuests: '+ Extra guests by age',
+    perNight: 'Per night',
+    peopleIncluded: 'People included',
+    availableUntil: 'Available until',
+    availableUntilHint: 'Empty = always. The option disappears from the app at this time.',
+    videoHint: 'Photos and videos (MP4 or MOV, 100 MB max). Videos play muted in the app.',
     seasons: 'Seasonal prices', seasonsHint: 'Optional. A different price for certain dates, every year (high season, holidays). For a stay, each night is charged at its season’s price. Outside these dates the base price applies.',
     seasonName: 'Name (e.g. High season)', seasonFrom: 'From', seasonTo: 'To', seasonPrice: 'Price (XOF)', seasonAdd: '+ Add a season', seasonRemove: 'Remove',
     seasonBad: 'Give each season both dates and a price, or it will not be saved.',
@@ -552,7 +606,13 @@ export default function ExperienceModal({ providerId, storageUid, companyId, com
 
   const isPaid = form.mode === 'paid'
   const isOneTime = form.scheduleType === 'one_time'
-  const canSave = !!form.title && !!form.category && !!form.mainCategory && !!form.city && (!isPaid || !!form.price)
+  // Eric (Dec 4) P1-6: a paid listing priced only by its options (tickets,
+  // tables, room types): base price 0, the guest pays what they pick.
+  const [priceFromOptions, setPriceFromOptions] = useState<boolean>(() => experience?.mode === 'paid' && !experience?.price)
+  const pricedOption = groups.some((g) => g.options.some((o) => (o.price || 0) > 0))
+  const stayListing = form.mainCategory ? form.mainCategory === 'stay' : (form.category === 'hotels' || form.category === 'villas')
+  const canSave = !!form.title && !!form.category && !!form.mainCategory && !!form.city
+    && (!isPaid || !!form.price || (priceFromOptions && pricedOption))
 
   // Order matters — it's the order guests see in the app. Drag a set by its
   // handle instead of deleting and rebuilding it.
@@ -570,7 +630,30 @@ export default function ExperienceModal({ providerId, storageUid, companyId, com
     ng.options = [emptyOption(ng.id), emptyOption(ng.id)]
     return [...g, ng]
   })
-  const setKind = (id: string, kind: SetKind) => updateGroup(id, KIND_FLAGS[kind])
+  const setKind = (id: string, kind: SetKind) => updateGroup(id, { ...KIND_FLAGS[kind], ...(kind === 'choice' ? { kind: null } : {}) })
+  // Eric (Dec 4): ready-made sections for party brands and hotels.
+  const addPreset = (kind: OptionGroupKind) => setGroups((g) => {
+    const fr = locale === 'fr'
+    const ng = { ...emptyGroup('extras'), kind }
+    const opt = (name: string, extra: Partial<Option> = {}) => ({ ...emptyOption(ng.id), name, ...extra })
+    if (kind === 'tickets') {
+      ng.name = fr ? 'Billets' : 'Tickets'
+      ng.options = [opt('Early bird', { maxQuantityPerBooking: 10 }), opt('Standard', { maxQuantityPerBooking: 10 })]
+    } else if (kind === 'tables') {
+      ng.name = fr ? 'Tables VIP' : 'VIP tables'
+      ng.options = [opt(fr ? 'Table 4 personnes' : 'Table for 4', { peopleIncluded: 4 }),
+                    opt(fr ? 'Table ladies 5 personnes' : 'Ladies table for 5', { peopleIncluded: 5 })]
+    } else if (kind === 'extra_guests') {
+      ng.name = fr ? 'Personnes en plus' : 'Extra guests'
+      ng.options = [opt(fr ? '13 ans et plus' : 'Ages 13 and over', { perNight: true, maxQuantityPerBooking: 6 }),
+                    opt(fr ? '4 à 12 ans' : 'Ages 4 to 12', { perNight: true, maxQuantityPerBooking: 6 }),
+                    opt(fr ? 'Moins de 4 ans' : 'Under 4', { perNight: true, maxQuantityPerBooking: 6 })]
+    } else {
+      ng.name = fr ? 'Bouteilles' : 'Bottles'
+      ng.options = [opt(''), opt('')]
+    }
+    return [...g, ng]
+  })
   const removeGroup = (id: string) => setGroups((g) => g.filter((x) => x.id !== id))
   const updateGroup = (id: string, patch: Partial<OptionGroup>) => setGroups((g) => g.map((x) => (x.id === id ? { ...x, ...patch } : x)))
   const addOption = (groupId: string) => setGroups((g) => g.map((x) => (x.id === groupId ? { ...x, options: [...x.options, emptyOption(groupId)] } : x)))
@@ -597,12 +680,19 @@ export default function ExperienceModal({ providerId, storageUid, companyId, com
     if (!canSave || (mode === 'publish' && !canPublish)) return
     setSaving(true); setSaveError('')
     try {
-    const optionGroups: OptionGroup[] = groups.map(({ options: _opts, ...g }) => g)
+    const optionGroups: OptionGroup[] = groups.map(({ options: _opts, ...g }) => ({ ...g, kind: g.kind ?? null }))
     const eventDate = isOneTime && eventDateStr
       ? (new Date(`${eventDateStr}T${eventTimeStr || '00:00'}`) as unknown as Experience['eventDate'])
       : null
+    // Eric (Dec 4) P3-2: an end at or before the start is the NEXT day
+    // (a party from 11 pm to 5 am).
     const eventEnd = isOneTime && eventDateStr
-      ? (new Date(`${eventDateStr}T${eventEndStr || '23:59'}`) as unknown as Experience['eventEnd'])
+      ? (() => {
+          const start = new Date(`${eventDateStr}T${eventTimeStr || '00:00'}`)
+          const end = new Date(`${eventDateStr}T${eventEndStr || '23:59'}`)
+          if (end.getTime() <= start.getTime()) end.setDate(end.getDate() + 1)
+          return end as unknown as Experience['eventEnd']
+        })()
       : null
     // Regular listings: days + bookable hours. No timeSlots, no duration —
     // ever. Legacy 'scheduled' collapses into 'ongoing'.
@@ -650,7 +740,7 @@ export default function ExperienceModal({ providerId, storageUid, companyId, com
   // What still blocks leaving THIS step — named, not just a dead button.
   const missingBasics = (
     step === 0 ? [!form.title && T.fName, !form.category && T.fCategory, !form.city && T.fCity]
-    : step === 1 ? [isPaid && !form.price && T.fPrice]
+    : step === 1 ? [isPaid && !form.price && !priceFromOptions && T.fPrice]
     : []
   ).filter(Boolean) as string[]
   const groupInverted = form.maxGuests !== 0 && (form.maxGuests ?? 0) < (form.minGuests ?? 1)
@@ -740,7 +830,47 @@ export default function ExperienceModal({ providerId, storageUid, companyId, com
         ]} />
       </div>
 
+      {/* Eric (Dec 4): coming soon, price on request, age limit. */}
+      <div style={{ marginBottom: '1.25rem' }}>
+        <label style={labelStyle}>{T.listingState}</label>
+        {([
+          ['comingSoon', T.comingSoon, T.comingSoonDesc],
+          ['priceOnRequest', T.priceOnRequest, T.priceOnRequestDesc],
+        ] as ['comingSoon' | 'priceOnRequest', string, string][]).map(([k, label, desc]) => (
+          <label key={k} style={{ display: 'flex', gap: '0.625rem', alignItems: 'flex-start', marginBottom: '0.5rem', cursor: 'pointer', fontFamily: 'var(--font-sans)' }}>
+            <input type="checkbox" checked={!!form[k]} style={{ marginTop: '0.2rem', accentColor: 'var(--db-gold)' }}
+              onChange={(e) => setForm((p) => ({ ...p, [k]: e.target.checked,
+                // A price request has nothing to pay up front.
+                ...(k === 'priceOnRequest' && e.target.checked ? { mode: 'reservation' as ExperienceMode } : {}) }))} />
+            <span><span style={{ fontSize: '0.8125rem', color: 'var(--db-text)' }}>{label}</span><br />
+              <span style={{ fontSize: '0.6875rem', color: 'var(--db-text-muted)' }}>{desc}</span></span>
+          </label>
+        ))}
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.625rem', marginTop: '0.5rem', flexWrap: 'wrap' }}>
+          <span style={{ ...labelStyle, margin: 0 }}>{T.ageLimit}</span>
+          {[0, 16, 18, 21].map((a) => (
+            <button key={a} type="button" onClick={() => set('minAge', a || null)}
+              style={{ padding: '0.3rem 0.75rem', borderRadius: '999px', fontFamily: 'var(--font-sans)', fontSize: '0.75rem', cursor: 'pointer',
+                border: '1px solid var(--db-border-gold)', background: (form.minAge || 0) === a ? 'var(--db-gold)' : 'transparent',
+                color: (form.minAge || 0) === a ? '#111' : 'var(--db-gold)' }}>{a ? `${a}+` : T.ageNone}</button>
+          ))}
+        </div>
+        <p style={{ ...hintStyle, margin: '0.375rem 0 0' }}>{T.ageHint}</p>
+      </div>
+
       {isPaid && (
+        <label style={{ display: 'flex', gap: '0.625rem', alignItems: 'flex-start', marginBottom: '0.75rem', cursor: 'pointer', fontFamily: 'var(--font-sans)' }}>
+          <input type="checkbox" checked={priceFromOptions} style={{ marginTop: '0.2rem', accentColor: 'var(--db-gold)' }}
+            onChange={(e) => { setPriceFromOptions(e.target.checked); if (e.target.checked) set('price', 0) }} />
+          <span><span style={{ fontSize: '0.8125rem', color: 'var(--db-text)' }}>{T.fromOptions}</span><br />
+            <span style={{ fontSize: '0.6875rem', color: 'var(--db-text-muted)' }}>{T.fromOptionsHint}</span></span>
+        </label>
+      )}
+      {isPaid && priceFromOptions && !pricedOption && (
+        <p style={{ fontSize: '0.75rem', color: 'var(--db-alert)', fontFamily: 'var(--font-sans)', margin: '0 0 0.75rem' }}>{T.needPricedOption}</p>
+      )}
+
+      {isPaid && !priceFromOptions && (
         <div style={rowStyle}>
           <div>
             <label style={labelStyle}>{T.price}</label>
@@ -786,6 +916,31 @@ export default function ExperienceModal({ providerId, storageUid, companyId, com
             {incomplete && <p style={{ fontSize: '0.75rem', color: 'var(--db-alert)', fontFamily: 'var(--font-sans)', margin: '0 0 0.5rem' }}>{T.seasonBad}</p>}
             <button type="button" onClick={() => setSeasons([...seasons, { name: '', start: '', end: '', price: form.price || 0 }])}
               style={{ background: 'none', border: '1px dashed var(--db-border-gold)', borderRadius: '0.5rem', color: 'var(--db-gold)', fontFamily: 'var(--font-sans)', fontSize: '0.8125rem', padding: '0.55rem 0.9rem', cursor: 'pointer' }}>{T.seasonAdd}</button>
+          </div>
+        )
+      })()}
+
+      {/* Eric (Dec 4) P3-6: room price by number of guests, stays only. */}
+      {isPaid && !priceFromOptions && stayListing && (() => {
+        const rows = form.occupancyPrices || []
+        const setRows = (next: { guests: number; price: number }[]) => set('occupancyPrices', next)
+        const cell: React.CSSProperties = { ...inputStyle, marginBottom: 0 }
+        return (
+          <div style={{ marginBottom: '1.25rem' }}>
+            <label style={labelStyle}>{T.occupancy}</label>
+            <p style={{ fontSize: '0.75rem', color: 'var(--db-text-muted)', fontFamily: 'var(--font-sans)', margin: '0 0 0.625rem', lineHeight: 1.5 }}>{T.occupancyHint}</p>
+            {rows.map((r, i) => (
+              <div key={i} style={{ display: 'grid', gridTemplateColumns: '6rem minmax(110px,1fr) auto', gap: '0.5rem', alignItems: 'end', marginBottom: '0.5rem' }}>
+                <div><span style={{ ...labelStyle, fontSize: '0.625rem' }}>{T.occGuests}</span>
+                  <input type="number" min={1} style={cell} value={r.guests || ''} onChange={(e) => setRows(rows.map((x, j) => j === i ? { ...x, guests: Math.max(1, parseInt(e.target.value) || 1) } : x))} /></div>
+                <div><span style={{ ...labelStyle, fontSize: '0.625rem' }}>{T.occPrice}</span>
+                  <PriceInput compact value={r.price || 0} onChange={(v) => setRows(rows.map((x, j) => j === i ? { ...x, price: v || 0 } : x))} /></div>
+                <button type="button" onClick={() => setRows(rows.filter((_, j) => j !== i))}
+                  style={{ background: 'none', border: '1px solid var(--db-border)', borderRadius: '0.5rem', color: 'var(--db-text-muted)', fontFamily: 'var(--font-sans)', fontSize: '0.75rem', padding: '0.55rem 0.75rem', cursor: 'pointer' }}>{T.seasonRemove}</button>
+              </div>
+            ))}
+            <button type="button" onClick={() => setRows([...rows, { guests: (rows[rows.length - 1]?.guests || 0) + 1, price: form.price || 0 }])}
+              style={{ background: 'none', border: '1px dashed var(--db-border-gold)', borderRadius: '0.5rem', color: 'var(--db-gold)', fontFamily: 'var(--font-sans)', fontSize: '0.8125rem', padding: '0.55rem 0.9rem', cursor: 'pointer' }}>{T.occAdd}</button>
           </div>
         )
       })()}
@@ -959,7 +1114,8 @@ export default function ExperienceModal({ providerId, storageUid, companyId, com
       </div>
       <div style={{ marginBottom: '1.25rem' }}>
         <label style={labelStyle}>{T.morePhotos}</label>
-        <GalleryUpload uid={uploadUid} value={form.gallery || []} onChange={(urls) => set('gallery', urls)}
+        <p style={{ ...hintStyle, margin: '0 0 0.5rem' }}>{T.videoHint}</p>
+        <GalleryUpload allowVideo uid={uploadUid} value={form.gallery || []} onChange={(urls) => set('gallery', urls)}
           promoteLabel={T.makeMain}
           onPromote={(url) => setForm((f) => ({
             // Swap: the chosen gallery photo becomes the hero; the old hero
@@ -1064,6 +1220,11 @@ export default function ExperienceModal({ providerId, storageUid, companyId, com
                 </button>
               ))}
             </div>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem', marginBottom: '1.125rem' }}>
+              <button onClick={() => addPreset('tickets')} style={addSetBtn}>{T.presetTickets}</button>
+              <button onClick={() => addPreset('tables')} style={addSetBtn}>{T.presetTables}</button>
+              {stayListing && <button onClick={() => addPreset('extra_guests')} style={addSetBtn}>{T.presetExtraGuests}</button>}
+            </div>
             <p style={hintStyle}>{T.ao_optional}</p>
           </>
         ) : (
@@ -1099,6 +1260,19 @@ export default function ExperienceModal({ providerId, storageUid, companyId, com
                     { v: 'extras' as SetKind, icon: '✚', label: T.ao_card_extras_t, desc: T.ao_kind_extras_d },
                   ]} />
                 </div>
+                {kind === 'extras' && (
+                  <div style={{ marginBottom: '0.75rem' }}>
+                    <label style={labelStyle}>{T.setType}</label>
+                    <select style={{ ...inputStyle, appearance: 'none' }} value={g.kind || ''}
+                      onChange={(e) => updateGroup(g.id, { kind: (e.target.value || null) as OptionGroupKind | null })}>
+                      <option value="">{T.typeStandard}</option>
+                      <option value="tickets">{T.typeTickets}</option>
+                      <option value="tables">{T.typeTables}</option>
+                      <option value="bottles">{T.typeBottles}</option>
+                      <option value="extra_guests">{T.typeExtraGuests}</option>
+                    </select>
+                  </div>
+                )}
                 <div style={{ marginBottom: '0.75rem' }}>
                   <label style={labelStyle}>{kind === 'choice' ? T.setNameChoice : T.setNameExtras}</label>
                   <input style={inputStyle} placeholder={kind === 'choice' ? T.setNameChoicePh : T.setNameExtrasPh} value={g.name} onChange={(e) => updateGroup(g.id, { name: e.target.value })} />
@@ -1130,6 +1304,33 @@ export default function ExperienceModal({ providerId, storageUid, companyId, com
                       <button onClick={() => removeOption(g.id, i)} style={{ background: 'transparent', border: 'none', color: 'var(--db-alert)', fontSize: '1rem', cursor: 'pointer', padding: '0 0.5rem 0.625rem' }}>×</button>
                     </div>
                     <input style={{ ...inputStyle, marginTop: '0.5rem' }} placeholder={T.optDescPh} value={o.description || ''} onChange={(e) => updateOptionAt(g.id, i, { description: e.target.value })} />
+                    {/* Eric (Dec 4): per night, people included, cut-off time. */}
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.75rem', alignItems: 'flex-end', marginTop: '0.5rem' }}>
+                      {(stayListing || g.kind === 'extra_guests') && (
+                        <label style={{ display: 'flex', gap: '0.375rem', alignItems: 'center', fontFamily: 'var(--font-sans)', fontSize: '0.75rem', color: 'var(--db-text)', cursor: 'pointer' }}>
+                          <input type="checkbox" checked={!!o.perNight} style={{ accentColor: 'var(--db-gold)' }}
+                            onChange={(e) => updateOptionAt(g.id, i, { perNight: e.target.checked })} />{T.perNight}
+                        </label>
+                      )}
+                      {g.kind === 'tables' && (
+                        <div style={{ flex: '0 1 7rem' }}>
+                          <label style={miniLabel}>{T.peopleIncluded}</label>
+                          <input style={inputStyle} type="number" min="1" value={o.peopleIncluded ?? ''}
+                            onChange={(e) => updateOptionAt(g.id, i, { peopleIncluded: parseInt(e.target.value) || null })} />
+                        </div>
+                      )}
+                      {kind === 'extras' && (() => {
+                        const v = toDateTimeInputs(o.availableUntil)
+                        const val = v.date ? `${v.date}T${v.time || '00:00'}` : ''
+                        return (
+                          <div style={{ flex: '1 1 12rem' }}>
+                            <label style={miniLabel} title={T.availableUntilHint}>{T.availableUntil}</label>
+                            <input style={inputStyle} type="datetime-local" value={val}
+                              onChange={(e) => updateOptionAt(g.id, i, { availableUntil: e.target.value ? (new Date(e.target.value) as unknown as Option['availableUntil']) : null })} />
+                          </div>
+                        )
+                      })()}
+                    </div>
                     {/* Photos are the exception, not the rule (room types yes, drink
                         packages no) — keep them folded until asked for. */}
                     {(o.img || (o.gallery?.length ?? 0) > 0 || photoOpen[optKey]) ? (
@@ -1184,7 +1385,7 @@ export default function ExperienceModal({ providerId, storageUid, companyId, com
                         {o.name}
                       </span>
                       <span style={{ color: APP_PREV.gold, fontFamily: 'var(--font-sans)', fontSize: '0.6875rem', whiteSpace: 'nowrap' }}>
-                        {o.price ? `+ ${fmt(o.price)} XOF` : (kind === 'choice' ? T.ao_included : T.ao_free)}
+                        {o.price ? `${priceFromOptions ? '' : '+ '}${fmt(o.price)} XOF${o.perNight ? (locale === 'fr' ? ' / nuit' : ' / night') : ''}` : (kind === 'choice' ? T.ao_included : T.ao_free)}
                       </span>
                     </div>
                   ))}
@@ -1194,6 +1395,9 @@ export default function ExperienceModal({ providerId, storageUid, companyId, com
             <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
               <button onClick={() => addGroupNamed('choice', '')} style={addSetBtn}>{T.addChoiceSet}</button>
               <button onClick={() => addGroupNamed('extras', '')} style={addSetBtn}>{T.addExtrasSet}</button>
+              <button onClick={() => addPreset('tickets')} style={addSetBtn}>{T.presetTickets}</button>
+              <button onClick={() => addPreset('tables')} style={addSetBtn}>{T.presetTables}</button>
+              {stayListing && <button onClick={() => addPreset('extra_guests')} style={addSetBtn}>{T.presetExtraGuests}</button>}
             </div>
           </>
         )}

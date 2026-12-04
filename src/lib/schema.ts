@@ -176,10 +176,13 @@ export type ExperienceStatus = 'draft' | 'pending_review' | 'published' | 'unpub
 // labels; the hours live in config/policies and are denormalized onto each
 // listing as cancelDeadlineHours.
 // Dec 3 (Jordan): hotels need longer windows — 7, 14 and 30 days added.
-export type CancellationTier = 'flexible' | 'moderate' | 'strict' | 'firm' | 'week' | 'two_weeks' | 'month'
+// Dec 4 (Eric): 'non_refundable' — never refunded (party tickets). Its window
+// is 876000 h (100 years) so every app build and the payment server, which
+// all compare hours before the start, refuse a refund.
+export type CancellationTier = 'flexible' | 'moderate' | 'strict' | 'firm' | 'week' | 'two_weeks' | 'month' | 'non_refundable'
 /** Free-cancellation hours per tier when config/policies has no entry for it. */
 export const DEFAULT_TIER_HOURS: Record<CancellationTier, number> = {
-  flexible: 24, moderate: 48, strict: 72, firm: 120, week: 168, two_weeks: 336, month: 720,
+  flexible: 24, moderate: 48, strict: 72, firm: 120, week: 168, two_weeks: 336, month: 720, non_refundable: 876000,
 }
 
 /** Seasonal pricing (Jordan, Dec 3): a yearly date range with its own price.
@@ -219,6 +222,14 @@ export interface Schedule {
   advanceBookingDays?: string
 }
 
+/** Eric (Dec 4): what an option set is. The apps give each its own section:
+ *  'tickets' — ticket types, each with a quantity; the tickets bought are the party.
+ *  'tables'  — VIP tables, entry included for `peopleIncluded` people each.
+ *  'bottles' — bottle packages (ordinary extras with their own heading).
+ *  'extra_guests' — extra people by age band, usually `perNight` on a stay.
+ *  null — an ordinary choice / extras set. */
+export type OptionGroupKind = 'tickets' | 'tables' | 'bottles' | 'extra_guests'
+
 export interface OptionGroup {
   id: string
   name: string
@@ -227,6 +238,7 @@ export interface OptionGroup {
   maxSelect: number
   allowQuantity: boolean
   sortOrder: number
+  kind?: OptionGroupKind | null
 }
 
 export interface Experience {
@@ -238,6 +250,18 @@ export interface Experience {
   priceUnit: PriceUnit            // v3.2 — how BASE price applies
   /** Seasonal pricing (Jordan, Dec 3) — see SeasonalPrice. */
   seasonalPrices?: SeasonalPrice[] | null
+  // ── Eric, Dec 4 (all optional; the apps ignore what is absent) ──
+  /** P1-5: listed with a "Coming soon" label; booking is off. */
+  comingSoon?: boolean | null
+  /** P3-3: minimum age (18 → "18+" badge and a confirm step in the app). */
+  minAge?: number | null
+  /** P3-5: no public price. mode is 'reservation'; the guest's booking is a
+   *  price request the partner answers ("priceRequest: true" on the booking). */
+  priceOnRequest?: boolean | null
+  /** P3-6: nightly room price by number of guests (adults and children),
+   *  replacing `price` for that party size. A season adds its difference
+   *  from `price` on top. */
+  occupancyPrices?: { guests: number; price: number }[] | null
   currency: string | null         // 'XOF' at launch; required if paid or any paid option
   confirmationType: ConfirmationType
   cancellationPolicy: CancellationPolicy
@@ -326,6 +350,13 @@ export interface Option {
   maxQuantityPerBooking: number   // default 1
   active: boolean
   sortOrder: number
+  /** Eric (Dec 4) P1-7: charged once per night of a stay (× nights), not once per booking. */
+  perNight?: boolean | null
+  /** Eric (Dec 4) P1-2: the option disappears from the app at this moment
+   *  (an early bird ticket). The payment server refuses it after. */
+  availableUntil?: TS | null
+  /** Eric (Dec 4) P1-3: people a table includes (entry included). */
+  peopleIncluded?: number | null
 }
 
 // ══════════════════════════════════════════════════════════════════════════
@@ -483,6 +514,10 @@ export interface Booking {
    *  pending request; the member accepts (booking moves there and confirms)
    *  or declines (stays pending). Written by the dashboard and the apps. */
   proposedTime?: ProposedTime | null
+  /** Eric (Dec 4) P3-5: the guest asked for a price (the listing has none). */
+  priceRequest?: boolean | null
+  /** Eric (Dec 4) P3-3: the guest confirmed everyone meets this minimum age. */
+  ageConfirmed?: number | null
   // ── Snapshot of the listing terms at booking time ──
   title: string
   provider: string            // company display name, frozen

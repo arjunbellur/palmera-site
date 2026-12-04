@@ -14,7 +14,10 @@
 //   subcategory   one of SUBCATEGORY_IDS             (optional; implies its main)
 //   category      one of the 13 legacy config ids    (KEPT — Android 3.3 places by it alone)
 
-export const MAIN_CATEGORY_IDS = ['dining', 'experiences', 'entertainment', 'sports_wellness', 'stay', 'rentals'] as const
+// 'music' (Eric, Dec 4): DJ events and parties, live music and jazz,
+// concerts, music studios by the hour. Older app builds that don't know it
+// file these listings by `category` ('entertainment'), so they still show.
+export const MAIN_CATEGORY_IDS = ['dining', 'experiences', 'entertainment', 'sports_wellness', 'stay', 'rentals', 'music'] as const
 export type MainCategoryId = (typeof MAIN_CATEGORY_IDS)[number]
 
 /** Product order. Labels EN / FR. */
@@ -25,6 +28,7 @@ export const MAIN_CATEGORIES: { id: MainCategoryId; en: string; fr: string }[] =
   { id: 'sports_wellness', en: 'Sports & Wellness', fr: 'Sport & Bien-être' },
   { id: 'stay', en: 'Stay', fr: 'Séjours' },
   { id: 'rentals', en: 'Rentals', fr: 'Locations' },
+  { id: 'music', en: 'Music', fr: 'Musique' },
 ]
 
 /** Product order within each main. `legacy` = the config/categories id the
@@ -45,7 +49,6 @@ export const SUBCATEGORIES: { id: string; main: MainCategoryId; en: string; fr: 
   { id: 'beach_day_passes', main: 'experiences', en: 'Beach club day passes', fr: 'Day pass beach club', legacy: 'activities' },
   { id: 'nightclubs', main: 'entertainment', en: 'Nightclubs', fr: 'Boîtes de nuit', legacy: 'nightlife' },
   { id: 'lounges', main: 'entertainment', en: 'Lounges', fr: 'Lounges', legacy: 'nightlife' },
-  { id: 'concerts', main: 'entertainment', en: 'Concerts', fr: 'Concerts', legacy: 'entertainment' },
   { id: 'festivals', main: 'entertainment', en: 'Festivals', fr: 'Festivals', legacy: 'entertainment' },
   { id: 'sporting_events', main: 'entertainment', en: 'Sporting events', fr: 'Événements sportifs', legacy: 'entertainment' },
   { id: 'live_performances', main: 'entertainment', en: 'Live performances', fr: 'Spectacles live', legacy: 'entertainment' },
@@ -73,6 +76,11 @@ export const SUBCATEGORIES: { id: string; main: MainCategoryId; en: string; fr: 
   { id: 'boats', main: 'rentals', en: 'Boats', fr: 'Bateaux', legacy: 'yachts' },
   { id: 'transportation', main: 'rentals', en: 'Transport', fr: 'Transport', legacy: 'rentals' },
   { id: 'equipment', main: 'rentals', en: 'Equipment rentals', fr: 'Location de matériel', legacy: 'rentals' },
+  // Music (Eric, Dec 4), in his order. Concerts moved here from Entertainment.
+  { id: 'dj_parties', main: 'music', en: 'DJ events and parties', fr: 'Soirées DJ', legacy: 'nightlife' },
+  { id: 'live_music', main: 'music', en: 'Live music and jazz nights', fr: 'Musique live et jazz', legacy: 'entertainment' },
+  { id: 'concerts', main: 'music', en: 'Concerts', fr: 'Concerts', legacy: 'entertainment' },
+  { id: 'studio_rental', main: 'music', en: 'Music studio rental', fr: 'Location de studio', legacy: 'entertainment' },
 ]
 export const SUBCATEGORY_IDS = SUBCATEGORIES.map((s) => s.id)
 export type SubcategoryId = (typeof SUBCATEGORIES)[number]['id']
@@ -97,6 +105,7 @@ export function legacyCategoryFor(main: MainCategoryId | null | undefined, sub: 
     case 'sports_wellness': return 'sports'
     case 'stay': return 'hotels'
     case 'rentals': return 'rentals'
+    case 'music': return 'entertainment'
     default: return 'activities'
   }
 }
@@ -118,6 +127,8 @@ const BEACH_CLUB = ['beach club*', 'beachclub*']
 const RULES: [boolean, string[][], string][] = [
   // Cross-main rows (product's explicit rules)
   [true, [['concert*']], 'concerts'],
+  [true, [['jazz*', 'live music', 'musique live', 'live band*', 'open mic', 'acoustic*']], 'live_music'],
+  [true, [['studio*'], ['music*', 'musique', 'recording', 'enregistrement', 'rehearsal*', 'repetition*']], 'studio_rental'],
   [true, [['festival*']], 'festivals'],
   [true, [['match', 'matchs']], 'sporting_events'],
   [true, [['ticket*', 'billet*'], SPORT_WORDS], 'sporting_events'],
@@ -127,6 +138,7 @@ const RULES: [boolean, string[][], string][] = [
   [true, [BEACH_CLUB, ['brunch*']], 'brunch'],
   [true, [BEACH_CLUB, ['lunch', 'dinner', 'diner', 'dejeuner', 'restaurant*', 'reservation*', 'table']], 'beach_clubs'],
   [true, [BEACH_CLUB], 'beach_clubs'],
+  [true, [['dj set*', 'dj night*', 'dj event*', 'soiree dj']], 'dj_parties'],
   [true, [['ticket*', 'billet*', 'gala', 'galas']], 'shows'],
   [true, [['yacht*']], 'yachts'],
   [true, [['island*'], ['boat*', 'excursion*', 'trip*', 'tour*', 'crossing', 'ferry',

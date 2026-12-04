@@ -69,6 +69,13 @@ service firebase.storage {
              && (request.resource.contentType.matches('image/.*')
                  || request.resource.contentType == 'application/pdf');
     }
+    // Eric (Dec 4): listing galleries take short videos (party reels), up to
+    // 100 MB, in the gallery folder only.
+    function validGalleryVideo(folder) {
+      return folder == 'gallery'
+             && request.resource.size < 100 * 1024 * 1024
+             && request.resource.contentType.matches('video/(mp4|quicktime|webm)');
+    }
     // KYC documents (ID copies, business registration, bank statements) —
     // NEVER public. Owner and admin only. Declared BEFORE the media match so
     // the more specific path wins for both get and list.
@@ -85,7 +92,8 @@ service firebase.storage {
     match /partners/{uid}/{folder}/{fileName} {
       allow get: if folder != 'documents';
       allow list: if folder != 'documents' && signedIn() && (request.auth.uid == uid || isAdmin());
-      allow write: if folder != 'documents' && signedIn() && request.auth.uid == uid && validDashboardUpload();
+      allow write: if folder != 'documents' && signedIn() && request.auth.uid == uid
+                    && (validDashboardUpload() || validGalleryVideo(folder));
       allow delete: if folder != 'documents' && signedIn() && request.auth.uid == uid;
     }
 

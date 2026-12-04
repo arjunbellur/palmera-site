@@ -388,6 +388,21 @@ service cloud.firestore {
       allow create: if signedIn() && request.resource.data.user_id == request.auth.uid;
       allow delete: if signedIn() && resource.data.user_id == request.auth.uid;
     }
+    // live_locations/{uid} — Eric (Dec 4): "Friends on the map", opt in,
+    // off by default. Only the owner writes (and deletes it to stop sharing);
+    // only the uids the owner listed in `viewers` can read it. The app lists
+    // its friends there. No other field is allowed, and the position may be
+    // at most ~100 m precise by convention (the app rounds it).
+    match /live_locations/{uid} {
+      allow read: if signedIn() && (request.auth.uid == uid
+                                    || request.auth.uid in resource.data.get('viewers', []));
+      allow create, update: if signedIn() && request.auth.uid == uid
+                    && request.resource.data.uid == uid
+                    && request.resource.data.keys().hasOnly(['uid', 'lat', 'lng', 'at', 'viewers'])
+                    && request.resource.data.lat is number && request.resource.data.lng is number
+                    && request.resource.data.viewers is list && request.resource.data.viewers.size() <= 500;
+      allow delete: if signedIn() && request.auth.uid == uid;
+    }
     // friends/{me}_{friend} — either side may update/delete: unfriending
     // removes BOTH directions of the edge (app deletes "<them>_<me>" too).
     match /friends/{edge} {
