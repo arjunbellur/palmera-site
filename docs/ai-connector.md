@@ -51,19 +51,24 @@ does: the server tells it to confirm first.
 | `listing_options` | read | Valid cities, business categories, categories and subcategories, cancellation tiers, languages |
 | `list_companies` | read | Businesses with ids (unfinished signups are flagged) |
 | `list_listings` / `get_listing` | read | Listings, their fields, and what each still needs before it can go live |
-| `list_bookings` | read | Recent bookings, filterable by status or business |
+| `list_bookings` | read | Recent bookings with nights, the options and extras chosen, and totals; filterable by status or business |
+| `get_partner_form` | read | The answers a business gave in the partner form (prices, check-in and check-out, extra guests, cancellation, WhatsApp, photos) |
+| `find_place` | read | Candidates with coordinates for a venue name, to choose a map pin from |
+| `find_photos_on_page` | read | The photo addresses on a web page |
+| `create_partner_form_link` | write | The link to send a business so it fills in the partner form itself |
 | `get_featured` | read | Featured tonight per city |
 | `create_company` | write | Set up a new business with a new partner account for its contact person, or add a business under an existing partner; `dryRun` previews |
 | `update_company` | write (`publish` if the business has live listings) | Change business profile fields; `dryRun` previews |
-| `create_listing` | write | New draft listing for a business, with choices and extras; `dryRun` previews without saving |
-| `update_listing` | write (`publish` if the listing is live) | Change any fields; `dryRun` previews |
+| `create_listing` | write | New draft listing for a business, with every field the dashboard editor has (ticket and table sets, per-night extras, cut-off times, seasons, prices by guests, coming soon, minimum age, price on request, map pin); `dryRun` previews without saving |
+| `update_listing` | write (`publish` if the listing is live) | Change any fields; `dryRun` previews. A live listing also needs `confirmLive: true`, sent only after the person approved the change in the chat |
+| `set_listing_media` | write (`publish` if the listing is live) | Main photo and gallery from links, gallery order, removing photos |
 | `set_listing_status` | publish | Publish, unpublish or return to draft; refuses to publish a listing with no photo, no map link or no price |
 | `set_featured` | publish | Set or clear Featured tonight for a city |
 
 ## What the connector will not do
 
-- Upload photos. Every AI-drafted listing needs a person to add photos in the
-  dashboard, which is also the review step before publishing.
+- Upload a file from a chat, or add videos. Photos come in from links
+  (`set_listing_media`); videos are uploaded in the dashboard.
 - Delete anything.
 - Touch money: no refunds, payouts, commission rates or payment settings.
 - Show member contact details. Bookings carry the guest's first name only.

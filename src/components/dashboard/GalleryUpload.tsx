@@ -115,7 +115,7 @@ export default function GalleryUpload({ uid, value, onChange, max = 12, onPromot
           </button>
         )}
       </div>
-      <input ref={inputRef} type="file" accept={allowVideo ? 'image/*,video/mp4,video/quicktime,video/webm' : 'image/*'} multiple style={{ display: 'none' }}
+      <input ref={inputRef} type="file" accept={allowVideo ? 'image/*,video/mp4,video/quicktime' : 'image/*'} multiple style={{ display: 'none' }}
         onChange={e => { handleFiles(e.target.files); e.target.value = '' }} />
       <p style={{ fontSize: '0.6875rem', color: 'var(--db-text-ghost)', fontFamily: 'var(--font-sans)', margin: '0.625rem 0 0' }}>
         {gs.multi}{value.length > 1 ? ` · ${gs.reorder}` : ''} · {value.length}/{max}

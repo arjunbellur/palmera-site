@@ -17,6 +17,7 @@ import {
 } from 'firebase/firestore'
 import { db } from './firebase'
 import { planOptionWrites } from './listing-options'
+import { whatsappNumber } from './contact'
 import { arrayUnion, increment, Timestamp } from 'firebase/firestore'
 import { notifyDashboard } from './notify-client'
 import {
@@ -157,6 +158,14 @@ export const updateCompany = async (companyId: string, data: Partial<Company>) =
     ...(typeof data.name === 'string' ? { nameLower: data.name.trim().toLowerCase() } : {}),
     updatedAt: serverTimestamp(),
   })
+}
+
+/** Copy a company's booking WhatsApp onto each of its listings (the apps read
+ *  it from the listing). Call after the company's number changes. */
+export const syncListingWhatsapp = async (companyId: string, listings: { id?: string }[], whatsapp: string | null | undefined) => {
+  const value = whatsappNumber(whatsapp) || null
+  await Promise.all(listings.filter((e) => e.id).map((e) => updateDoc(doc(db, COLLECTIONS.experiences, e.id!), { whatsapp: value })))
+  return value
 }
 
 
@@ -370,6 +379,12 @@ export const setProviderStatus = async (uid: string, status: ProviderPrivateAdmi
 /** Admin-only: publish/unpublish an experience and set its curation tag. */
 export const setExperienceStatus = async (id: string, status: Experience['status']) => {
   await updateDoc(doc(db, COLLECTIONS.experiences, id), { status, active: status === 'published', updatedAt: serverTimestamp() })
+}
+
+/** "Coming soon" from a listing card (Eric, Dec 4): the listing goes out with
+ *  the label and booking off. Turning it off leaves the listing published. */
+export const setExperienceComingSoon = async (id: string, on: boolean) => {
+  await updateDoc(doc(db, COLLECTIONS.experiences, id), { comingSoon: on, ...(on ? { status: 'published', active: true } : {}), updatedAt: serverTimestamp() })
 }
 
 export const setExperienceTag = async (id: string, tag: string | null) => {
@@ -639,8 +654,12 @@ export const saveExperienceWithOptions = async (args: {
   const { companyName, existingId, data, groups, loadedUpdatedAt } = args
   const paidOption = groups.some((g) => g.options.some((o) => (o.price || 0) > 0))
   const isPaid = data.mode === 'paid'
+  // The apps' Message button opens WhatsApp from the number on the LISTING,
+  // so the company's booking WhatsApp rides along on every save.
+  const company = data.companyId ? await getCompany(data.companyId).catch(() => null) : null
   const finalData: Partial<Experience> = {
     ...data,
+    ...(company ? { whatsapp: whatsappNumber(company.whatsapp) || null } : {}),
     price: isPaid ? (data.price ?? null) : null,
     currency: isPaid || paidOption ? 'XOF' : null,
     guests: data.minGuests != null && data.maxGuests != null ? `${data.minGuests}–${data.maxGuests}` : '',

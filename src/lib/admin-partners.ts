@@ -16,6 +16,7 @@ import { FieldValue } from 'firebase-admin/firestore'
 import { adminDb } from '@/lib/firebase-admin'
 import { ADMIN_EMAILS } from '@/lib/admin'
 import { MAIN_CATEGORIES } from '@/lib/categories'
+import { whatsappNumber } from '@/lib/contact'
 
 export class PartnerError extends Error {
   constructor(message: string, public status = 400) { super(message) }
@@ -160,6 +161,17 @@ export async function createPartner(args: { person: Raw; company: Raw; by: strin
   return { saved: true, uid: user.uid, companyId: companyRef.id, reusedLogin: !!existing, person: personDoc, company }
 }
 
+/** The partner who signs in with this email, if there is one. */
+export async function partnerByEmail(emailRaw: unknown): Promise<{ uid: string; name: string } | null> {
+  const db = adminDb()
+  const email = normEmail(emailRaw)
+  if (!email) return null
+  const user = await userByEmail(email)
+  if (!user) return null
+  const snap = await db.collection('providers').doc(user.uid).get()
+  return snap.exists ? { uid: user.uid, name: clean(snap.data()?.fullName, 120) || email } : null
+}
+
 // ── add a business under an existing partner ────────────────────────────────
 export async function addCompany(args: { providerId: string; company: Raw; by: string; via: 'admin' | 'ai_connector'; dryRun?: boolean }) {
   const db = adminDb()
@@ -213,11 +225,14 @@ export async function updateCompanyProfile(args: { companyId: string; patch: Raw
   if (changed.length === 0) throw new PartnerError('nothing to change: send at least one business field')
   if (args.dryRun) return { saved: false, changed, patch }
   await ref.update({ ...patch, updatedAt: FieldValue.serverTimestamp() })
-  // Listings carry the business name; keep them in step on a rename.
-  if (patch.name && patch.name !== snap.data()?.name) {
+  // Listings carry the business name and its booking WhatsApp (the apps read
+  // both from the listing); keep them in step.
+  const renamed = patch.name && patch.name !== snap.data()?.name
+  const newNumber = 'whatsapp' in patch && (patch.whatsapp || '') !== (snap.data()?.whatsapp || '')
+  if (renamed || newNumber) {
     const exps = await db.collection('experiences').where('companyId', '==', companyId).get()
     const batch = db.batch()
-    exps.docs.forEach((e) => batch.update(e.ref, { provider: patch.name }))
+    exps.docs.forEach((e) => batch.update(e.ref, { ...(renamed ? { provider: patch.name } : {}), ...(newNumber ? { whatsapp: whatsappNumber(patch.whatsapp) || null } : {}) }))
     if (!exps.empty) await batch.commit()
   }
   await audit('company_updated', args.by, { companyId, changed })

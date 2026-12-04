@@ -11,7 +11,7 @@ import {
   activateCompany, updateCompanyAdminFields, updateCompany, setExperienceStatus, setExperienceTag,
   deleteCompanyCascade, deleteProviderAccountCascade, getCountersignature, setCountersignature, getCountersignatory, setCountersignatory,
   getProviderAdmin, setProviderStatus, getPayoutProfile,
-  getOptions, getExperience, saveExperienceWithOptions, updateExperience, updatedAtMs,
+  getOptions, getExperience, saveExperienceWithOptions, updateExperience, updatedAtMs, syncListingWhatsapp, setExperienceComingSoon,
   type Countersignature, type Countersignatory,
 } from '@/lib/firestore'
 import dynamic from 'next/dynamic'
@@ -24,12 +24,13 @@ import { ScreenHeader, Chip, EmptyState, Skeleton, PrimaryButton, GhostButton, c
 import { Field, Grid, SectionHeading, DangerButton, inputStyle, formatDate } from '../../ui'
 import { useAdmin } from '../../AdminContext'
 import { PersonEditor, PayoutEditor } from '@/components/admin/PartnerSetup'
+import PartnerFormPanel from '@/components/admin/PartnerFormPanel'
 import { adminApi } from '@/lib/admin-client'
 import { DEFAULT_COMMISSION_RATE } from '@/lib/money'
 import { notifyDashboard } from '@/lib/notify-client'
 import type { Company, Provider, CompanyPrivateAdmin, CompanyPayoutProfile, Experience, Option, OptionGroup } from '@/lib/schema'
 
-type Tab = 'overview' | 'experiences' | 'signoff' | 'admin'
+type Tab = 'overview' | 'experiences' | 'form' | 'signoff' | 'admin'
 
 /** 0.118 → "11.8" (no rounding, no trailing zeros). Jordan sets rates like
  *  11.8% — Math.round was showing them as 12%. */
@@ -126,6 +127,8 @@ export default function AdminCompanyDetailPage({ params }: { params: Promise<{ c
       await Promise.all(experiences.map((e) => updateExperience(e.id!, { provider: name })))
       setExperiences((prev) => prev.map((e) => ({ ...e, provider: name })))
     }
+    // The apps read the booking WhatsApp from each listing, not the company.
+    if ((values.whatsapp || '') !== (company?.whatsapp || '')) await syncListingWhatsapp(companyId, experiences, values.whatsapp)
     setCompany((c) => (c ? { ...c, ...values } : c))
     setSavingProfile(false); setSavedProfile(true); setTimeout(() => setSavedProfile(false), 2500)
   }
@@ -189,6 +192,13 @@ export default function AdminCompanyDetailPage({ params }: { params: Promise<{ c
     }
     await setExperienceStatus(id, status)
     setExperiences((prev) => prev.map((e) => (e.id === id ? { ...e, status, active: status === 'published' } : e)))
+  }
+  const handleComingSoon = async (e: Experience, on: boolean) => {
+    setPublishError('')
+    if (on && !e.img) { setPublishError(`“${e.title}” needs a main photo before it can show as coming soon.`); return }
+    if (!on && publishBlockers(e).length) { setPublishError(`Can’t open bookings on “${e.title}” yet. It still needs: ${publishBlockers(e).join(', ')}.`); return }
+    await setExperienceComingSoon(e.id!, on)
+    setExperiences((prev) => prev.map((x) => (x.id === e.id ? { ...x, comingSoon: on, ...(on ? { status: 'published' as const, active: true } : {}) } : x)))
   }
   const handleTag = async (id: string, tag: string) => {
     await setExperienceTag(id, tag || null)
@@ -263,6 +273,7 @@ export default function AdminCompanyDetailPage({ params }: { params: Promise<{ c
   const TABS: { key: Tab; label: string }[] = [
     { key: 'overview', label: 'Overview' },
     { key: 'experiences', label: `Experiences (${experiences.length})` },
+    { key: 'form', label: 'Partner form' },
     { key: 'signoff', label: 'Sign-off' },
     { key: 'admin', label: 'Admin controls' },
   ]
@@ -361,6 +372,7 @@ export default function AdminCompanyDetailPage({ params }: { params: Promise<{ c
               <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '12px', flexWrap: 'wrap' }}>
                 <p style={{ fontFamily: 'var(--font-serif)', color: 'var(--pf-text)', fontSize: '15px', margin: 0 }}>{e.title || 'Untitled'}</p>
                 <Chip tone={e.status === 'published' ? 'green' : 'neutral'}>{e.status}</Chip>
+                {e.comingSoon && <Chip tone="gold">Coming soon · booking off</Chip>}
                 {(e.needsReview?.length ?? 0) > 0 && (
                   <Chip tone="alert">Needs review: {e.needsReview!.join(', ')}</Chip>
                 )}
@@ -373,6 +385,9 @@ export default function AdminCompanyDetailPage({ params }: { params: Promise<{ c
               </Grid>
               <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginTop: '12px', flexWrap: 'wrap' }}>
                 <GhostButton onClick={() => openEditExp(e)}>Edit</GhostButton>
+                {e.comingSoon
+                  ? <GhostButton tone="gold" onClick={() => handleComingSoon(e, false)}>Open bookings</GhostButton>
+                  : e.status !== 'published' && <GhostButton onClick={() => handleComingSoon(e, true)}>Show as coming soon</GhostButton>}
                 {e.status === 'published' ? (
                   <GhostButton onClick={() => handlePublish(e.id!, 'unpublished')}>Unpublish</GhostButton>
                 ) : (() => {
@@ -396,6 +411,8 @@ export default function AdminCompanyDetailPage({ params }: { params: Promise<{ c
           ))}
         </div>
       )}
+
+      {tab === 'form' && <PartnerFormPanel companyId={companyId} />}
 
       {tab === 'signoff' && (
         <div>

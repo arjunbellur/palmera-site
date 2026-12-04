@@ -69,6 +69,15 @@ day) is the backstop keyed on missing `notified.*` stamps, and sends the
 time-based mails (12h partner reminder, member day-before reminder).
 
 ## Rules sync log
+- 2026-12-04 **Dashboard side of Eric's Dec 4 list (Arjun).** Checked against iOS 1.81 (`release/ios`) and Android 3.18 (`p5/release`). No rule or index change. What changes in shared data:
+  - `experiences.whatsapp` ("+221…", digits with country code): the company's booking WhatsApp, copied onto each of its listings on every save and whenever the company's number changes. Both apps read the contact from the LISTING (`phone`, then `whatsapp`) and never from the company, so this is what makes the Message button work. Existing listings get it when they are next saved (a one-off backfill is pending Arjun's go-ahead).
+  - `experiences.lat` / `lng`: now also set from the editor's new map pin picker, from a `maps.app.goo.gl` short link (resolved server side), and from the AI connector's `pin`. Both apps place a listing on the map from these two numbers only; `mapsLink` is not read by either app. A pin placed by hand writes `mapsLink` as `https://www.google.com/maps/search/?api=1&query=<lat>,<lng>`.
+  - Options: `sortOrder` is rewritten cheapest first inside each set on every dashboard and connector save (the apps already sort by price; ties use `sortOrder`).
+  - A `comingSoon` listing can now be published with only a main photo, so a published doc may have no `mapsLink`, no cancellation tier, and `price: null` with `mode: 'paid'`.
+  - `cancellationPolicy.customNotes` can now also be set through the AI connector.
+  - Gallery videos: the dashboard now accepts MP4 and MOV only (WebM was removed from the picker).
+  - New Admin-SDK-only collection `partner_intake` (the partner intake form) and Storage folder `partners/{uid}/intake/`. The app does not need either.
+  - Open points for the apps, none blocking: (1) there is no per-tier stock field for tickets or tables anywhere, so the dashboard has no "quantity available" control yet; a field and its server check need to be agreed first. (2) `customNotes` is displayed on Android but not on iOS. (3) a video cover is read from `media[].poster` on iOS only; the dashboard does not write `media`. (4) the friends-on-the-map switch is stored on the device only, so the dashboard has nothing to show or control. (5) a price request has no field for the partner's quoted price. (6) the `bottles` set type has no effect in either app.
 - 2026-12-04: **Eric's "Palmera App Updates for Samson" (Dec 4; Samson).** All fields optional and additive; apps iOS 1.81 / Android 3.18 read them, older builds ignore them.
   - `experiences.comingSoon` (bool): listed with a "Coming soon" label in the New badge spot; booking off.
   - `experiences.minAge` (int, e.g. 18): "18+" badge and a confirm step at booking; the booking gets `ageConfirmed: 18`.

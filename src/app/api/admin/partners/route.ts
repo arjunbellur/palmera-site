@@ -8,11 +8,14 @@
 //                            { action: 'add_company', providerId, company }
 //                            { action: 'duplicate_company', companyId }
 //                            { action: 'update_person', uid, patch }
+//                            { action: 'intake_link', companyId, lang }   → the partner form link (shown once)
+//   GET  /api/admin/partners?intake=<companyId>   → the partner form's answers
 import { NextRequest, NextResponse } from 'next/server'
 import { getAuth } from 'firebase-admin/auth'
 import { adminDb } from '@/lib/firebase-admin'
 import { ADMIN_EMAILS } from '@/lib/admin'
-import { PartnerError, addCompany, createPartner, duplicateCompany, loginStatus, updatePerson } from '@/lib/admin-partners'
+import { PartnerError, addCompany, createPartner, duplicateCompany, loginStatus, partnerId, updatePerson } from '@/lib/admin-partners'
+import { IntakeError, createIntakeLink, intakeForCompany } from '@/lib/partner-intake'
 
 export const dynamic = 'force-dynamic'
 
@@ -26,7 +29,7 @@ async function adminEmail(req: NextRequest): Promise<string | null> {
 const fail = (status: number, error: string) => NextResponse.json({ ok: false, error }, { status })
 const obj = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' && !Array.isArray(v) ? v as Record<string, unknown> : {})
 const caught = (e: unknown, what: string) => {
-  if (e instanceof PartnerError) return fail(e.status, e.message)
+  if (e instanceof PartnerError || e instanceof IntakeError) return fail(e.status, e.message)
   console.error(`admin/partners ${what} failed:`, e)
   return fail(500, 'That did not save. Please try again.')
 }
@@ -34,6 +37,8 @@ const caught = (e: unknown, what: string) => {
 export async function GET(req: NextRequest) {
   try {
     if (!(await adminEmail(req))) return fail(401, 'unauthorized')
+    const intake = req.nextUrl.searchParams.get('intake')
+    if (intake) return NextResponse.json({ ok: true, form: await intakeForCompany(partnerId(intake, 'companyId')) })
     return NextResponse.json({ ok: true, login: await loginStatus(req.nextUrl.searchParams.get('uid') || '') })
   } catch (e) { return caught(e, 'GET') }
 }
@@ -59,6 +64,10 @@ export async function POST(req: NextRequest) {
     }
     if (action === 'update_person') {
       const r = await updatePerson({ uid: String(body.uid ?? ''), patch: obj(body.patch), by })
+      return NextResponse.json({ ok: true, ...r })
+    }
+    if (action === 'intake_link') {
+      const r = await createIntakeLink({ companyId: partnerId(body.companyId, 'companyId'), by, origin: req.nextUrl.origin, lang: body.lang === 'en' ? 'en' : 'fr' })
       return NextResponse.json({ ok: true, ...r })
     }
     return fail(400, 'unknown action')

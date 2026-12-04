@@ -4,6 +4,7 @@
 //
 //   GET    /api/admin/ai-keys            → { keys, audit }
 //   POST   /api/admin/ai-keys            { name, client, scopes } → { key, url } (the key is shown ONCE)
+//   PATCH  /api/admin/ai-keys?id=<id>    { live: boolean } → allow or stop live changes
 //   DELETE /api/admin/ai-keys?id=<id>    → revoke
 import { NextRequest, NextResponse } from 'next/server'
 import { FieldValue } from 'firebase-admin/firestore'
@@ -53,6 +54,27 @@ export async function POST(req: NextRequest) {
     const origin = req.nextUrl.origin
     return NextResponse.json({ ok: true, id, key: raw, url: `${origin}/api/mcp/${raw}`, headerUrl: `${origin}/api/mcp` })
   } catch (e) { console.error('ai-keys POST failed', e); return fail(500, 'could not create the key') }
+}
+
+/** Switch "can change what is live" on or off for one connection, so nobody
+ *  has to disconnect and connect again to change it. */
+export async function PATCH(req: NextRequest) {
+  try {
+    const email = await adminEmail(req)
+    if (!email) return fail(401, 'unauthorized')
+    const id = req.nextUrl.searchParams.get('id') || ''
+    if (!/^[a-f0-9]{64}$/.test(id)) return fail(400, 'bad id')
+    const body = await req.json().catch(() => null) as { live?: unknown } | null
+    if (typeof body?.live !== 'boolean') return fail(400, 'live must be true or false')
+    const ref = adminDb().collection('ai_keys').doc(id)
+    const snap = await ref.get()
+    if (!snap.exists) return fail(404, 'not found')
+    if (snap.data()?.revokedAt) return fail(400, 'this connection is disconnected')
+    const scopes: AiScope[] = body.live ? ['read', 'write', 'publish'] : ['read', 'write']
+    await ref.set({ scopes, scopesChangedBy: email, scopesChangedAt: FieldValue.serverTimestamp() }, { merge: true })
+    await adminDb().collection('admin_actions').add({ kind: body.live ? 'ai_key_live_on' : 'ai_key_live_off', keyId: id, keyName: snap.data()?.name ?? null, by: email, at: new Date() })
+    return NextResponse.json({ ok: true, scopes })
+  } catch (e) { console.error('ai-keys PATCH failed', e); return fail(500, 'could not change the permission') }
 }
 
 export async function DELETE(req: NextRequest) {

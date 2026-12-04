@@ -11,9 +11,13 @@ import { FieldValue } from 'firebase-admin/firestore'
 import { adminDb } from '@/lib/firebase-admin'
 import type { CancellationTier, Experience, Option } from '@/lib/schema'
 import { MAIN_CATEGORIES, subcategoriesFor } from '@/lib/categories'
-import { buildListing, inputFromExisting, publishBlockers, DAYS, LISTING_LANGUAGES, TIERS, type ListingInput, type ListingRefs } from './listing'
+import { buildListing, inputFromExisting, publishBlockers, DAYS, LISTING_LANGUAGES, SET_TYPES, TIERS, type ListingInput, type ListingRefs } from './listing'
 import { logAudit, type AiKeyCtx, type AiScope } from './keys'
-import { PartnerError, addCompany, createPartner, updateCompanyProfile, COMPANY_FIELDS } from '@/lib/admin-partners'
+import { IntakeError, createIntakeLink, intakeForCompany } from '@/lib/partner-intake'
+import { MediaError, importPhoto, isOwnMedia, photosOnPage } from '@/lib/media-import'
+import { findPlace, resolveMapsLink } from '@/lib/maps-resolve'
+import { parseMapsLink } from '@/lib/maps-link'
+import { PartnerError, addCompany, createPartner, partnerByEmail, updateCompanyProfile, COMPANY_FIELDS } from '@/lib/admin-partners'
 
 type Doc = FirebaseFirestore.DocumentData
 type Json = Record<string, unknown>
@@ -51,14 +55,14 @@ async function refsFor(companyId: string): Promise<ListingRefs> {
   const tiers = (policies.data()?.tiers ?? {}) as Record<string, { cancelDeadlineHours?: unknown }>
   const tierHours: Partial<Record<CancellationTier, number>> = {}
   for (const t of TIERS) { const n = Number(tiers[t]?.cancelDeadlineHours); if (Number.isFinite(n)) tierHours[t] = n }
-  return { company: { id: co.id, name: str(c.name), providerId: str(c.providerId, 128), city: str(c.city, 60) }, enabledCities, tierHours }
+  return { company: { id: co.id, name: str(c.name), providerId: str(c.providerId, 128), city: str(c.city, 60), whatsapp: str(c.whatsapp, 40) }, enabledCities, tierHours }
 }
 
 const listingRow = (id: string, e: Doc) => ({
   id, title: e.title || '', company: e.provider || '', companyId: e.companyId || '', city: e.city || '', status: e.status || 'draft',
   mainCategory: e.mainCategory ?? null, subcategory: e.subcategory ?? null,
   mode: e.mode || null, price: e.price ?? null, priceUnit: e.priceUnit ?? null,
-  hasPhoto: !!e.img, missingToPublish: publishBlockers(e as Partial<Experience>),
+  hasPhoto: !!e.img, onMap: typeof e.lat === 'number' && typeof e.lng === 'number', missingToPublish: publishBlockers(e as Partial<Experience>),
   dashboardUrl: `https://www.palmeraexp.com/admin/companies/${e.companyId || ''}`,
 })
 
@@ -71,8 +75,16 @@ async function loadListing(id: string) {
 }
 
 const needScope = (key: AiKeyCtx, scope: AiScope, why: string) => {
-  if (!key.scopes.includes(scope)) throw new ToolError(`this access key lacks the "${scope}" permission, which is needed to ${why}. An admin can issue a key with it at /admin/ai.`)
+  if (!key.scopes.includes(scope)) throw new ToolError(`this connection is not allowed to ${why}. An admin can switch that on for it at https://www.palmeraexp.com/admin/ai ("Allow live changes" next to the connection); there is no need to connect again.`)
 }
+/** Changing something members can see needs the person's yes in the chat
+ *  first: the assistant shows what will change, asks, and only then repeats
+ *  the call with `confirmLive: true` (Eric, Dec 4). */
+const needLiveConfirm = (a: Json, what: string, changes: string[]) => {
+  if (a.confirmLive === true || a.dryRun === true) return
+  throw new ToolError(`${what} is LIVE, so members see this change at once. Nothing was changed. Show the user exactly what will change (${changes.join(', ')}) and ask them to approve it in the chat. When they say yes, call again with the same values and confirmLive: true.`)
+}
+const CONFIRM_LIVE = { type: 'boolean', description: 'Only for something that is live. Send true after the user has seen the change and approved it in the chat.' }
 
 // ── listing input schema, shared by create and update ───────────────────────
 const TIME = { type: 'string', pattern: '^([01]\\d|2[0-3]):[0-5]\\d$', description: '24h HH:MM, Dakar time' }
@@ -83,15 +95,25 @@ const LISTING_PROPS: Json = {
   subcategory: { type: ['string', 'null'], description: 'A subcategory id under mainCategory (see listing_options). Omit to let the app classifier pick from the title.' },
   city: { type: 'string', description: 'Enabled market id, lowercase (see listing_options). Defaults to the company\'s city.' },
   location: { type: 'string', maxLength: 200, description: 'Neighbourhood or address line shown on the listing.' },
-  mapsLink: { type: ['string', 'null'], description: 'Google Maps https link. Required before publishing.' },
+  mapsLink: { type: ['string', 'null'], description: 'Google Maps https link. Required before publishing. A link with coordinates in it, or a maps.app.goo.gl short link, also places the map pin. A search link (…/maps/search/?api=1&query=Some+Place) does NOT: send pin as well.' },
+  pin: { type: ['object', 'null'], additionalProperties: false, required: ['lat', 'lng'], description: 'Where the listing sits on the app\'s map. Without it the listing is not on the map. Get candidates from find_place and confirm the right one with the user; never guess coordinates. With a pin and no mapsLink, a Maps link is written from the pin.',
+    properties: { lat: { type: 'number', minimum: -90, maximum: 90 }, lng: { type: 'number', minimum: -180, maximum: 180 } } },
   mode: { type: 'string', enum: ['paid', 'reservation'], description: 'paid = members pay in the app; reservation = free booking. Defaults from price.' },
-  price: { type: ['integer', 'null'], minimum: 0, description: 'Base price in XOF, tax included. Required when paid.' },
+  price: { type: ['integer', 'null'], minimum: 0, description: 'Base price in XOF, tax included. Required when paid, with one exception: when the options carry the whole price (ticket tiers, tables), send mode "paid" and price 0.' },
+  priceOnRequest: { type: 'boolean', description: 'No public price: the guest sends a request and the business answers with a price. Do not combine with price or mode "paid".' },
+  seasonalPrices: { type: 'array', maxItems: 12, description: 'Paid listings: yearly seasons with their own price. Dates are inclusive and may wrap the new year; the first match wins. Giving this on an update replaces all seasons.',
+    items: { type: 'object', additionalProperties: false, required: ['start', 'end', 'price'], properties: { name: { type: 'string', maxLength: 60 }, start: { type: 'string', pattern: '^\\d{2}-\\d{2}$', description: 'MM-DD' }, end: { type: 'string', pattern: '^\\d{2}-\\d{2}$', description: 'MM-DD' }, price: { type: 'integer', minimum: 1 } } } },
+  occupancyPrices: { type: 'array', maxItems: 20, description: 'Stays: nightly price by number of guests, replacing price for that party size. Giving this on an update replaces the list.',
+    items: { type: 'object', additionalProperties: false, required: ['guests', 'price'], properties: { guests: { type: 'integer', minimum: 1 }, price: { type: 'integer', minimum: 1 } } } },
+  comingSoon: { type: 'boolean', description: 'Show the listing with a "Coming soon" label and switch booking off.' },
+  minAge: { type: ['integer', 'null'], minimum: 0, maximum: 99, description: 'Minimum age, for example 18. Guests confirm it when they book.' },
   priceUnit: { type: 'string', enum: ['flat', 'per_person'], description: 'flat = for the whole group; per_person = multiplied by guests. Default flat.' },
   confirmationType: { type: 'string', enum: ['instant', 'provider_confirmed'], description: 'instant = confirmed on booking; provider_confirmed = the business accepts each request (default).' },
-  cancellationTier: { type: 'string', enum: TIERS, description: 'Free-cancellation window: flexible 24h, moderate 48h (default), strict 3 days, firm 5 days, week 7 days, two_weeks 14 days, month 30 days.' },
+  cancellationTier: { type: 'string', enum: TIERS, description: 'Free-cancellation window: flexible 24h, moderate 48h (default), strict 3 days, firm 5 days, week 7 days, two_weeks 14 days, month 30 days, non_refundable never refunded (party tickets). The same list as the dashboard editor.' },
+  cancellationNote: { type: ['string', 'null'], maxLength: 300, description: 'One sentence saved with the cancellation terms, for example "Tables are refunded only if the service falls short."' },
   minGuests: { type: 'integer', minimum: 1 },
   maxGuests: { type: 'integer', minimum: 0, description: '0 = no limit. Default 10.' },
-  event: { type: ['object', 'null'], description: 'For a one-time dated event. Do not combine with hours.', additionalProperties: false, required: ['date'],
+  event: { type: ['object', 'null'], description: 'For a one-time dated event. Do not combine with hours. An end at or before the start means the next day (23:00 to 05:00).', additionalProperties: false, required: ['date'],
     properties: { date: { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$' }, start: TIME, end: TIME } },
   hours: { type: ['object', 'null'], description: 'Weekly bookable hours for an ongoing listing. Defaults to 09:00–18:00 every day. Not used for stays.', additionalProperties: false, required: ['open', 'close'],
     properties: { open: TIME, close: TIME,
@@ -105,12 +127,16 @@ const LISTING_PROPS: Json = {
   excludes: { type: 'array', items: { type: 'string', maxLength: 160 } },
   languages: { type: 'array', items: { type: 'string', enum: [...LISTING_LANGUAGES] } },
   dressCode: { type: ['string', 'null'], maxLength: 160 },
-  optionGroups: { type: 'array', maxItems: 12, description: 'Choices and extras. A "choice" is a question the guest must answer by picking exactly one option (duration, room type), and each option can carry a price. "extras" are optional add-ons the guest may add several of. Giving this on an update REPLACES all groups and options.',
+  optionGroups: { type: 'array', maxItems: 12, description: 'Choices and extras. A "choice" is a question the guest must answer by picking exactly one option (duration, room type), and each option can carry a price. "extras" are optional add-ons the guest may add several of. Options are saved cheapest first inside each set, which is the order guests see. Giving this on an update REPLACES all groups and options.',
     items: { type: 'object', additionalProperties: false, required: ['name', 'kind', 'options'], properties: {
       name: { type: 'string', maxLength: 80 }, kind: { type: 'string', enum: ['choice', 'extras'] },
+      type: { type: ['string', 'null'], enum: [...SET_TYPES, null], description: 'For an extras set that is one of these, so the app gives it its own section: tickets (ticket types; the tickets bought are the party), tables (VIP tables, set peopleIncluded on each), bottles (bottle packages), extra_guests (extra people by age band, usually perNight on a stay).' },
       options: { type: 'array', minItems: 1, maxItems: 40, items: { type: 'object', additionalProperties: false, required: ['name'], properties: {
         name: { type: 'string', maxLength: 80 }, price: { type: 'integer', minimum: 0, description: 'XOF added to the total. 0 = free.' },
-        description: { type: 'string', maxLength: 300 }, maxQuantity: { type: 'integer', minimum: 1, maximum: 99 } } } } } } },
+        description: { type: 'string', maxLength: 300 }, maxQuantity: { type: 'integer', minimum: 1, maximum: 99, description: 'Most a guest can take in one booking. It is not a stock limit.' },
+        perNight: { type: 'boolean', description: 'Stays: charged once per night instead of once per booking.' },
+        availableUntil: { type: ['string', 'null'], pattern: '^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}$', description: 'The option leaves the app at this moment (an early bird ticket). YYYY-MM-DDTHH:MM, Dakar time.' },
+        peopleIncluded: { type: ['integer', 'null'], minimum: 1, maximum: 100, description: 'Tables: people the table includes.' } } } } } } },
 }
 // ── business profile schema, shared by create_company and update_company ────
 const COMPANY_PROPS: Json = {
@@ -133,7 +159,7 @@ const COMPANY_PROPS: Json = {
 const pickCompanyArgs = (a: Json): Json => Object.fromEntries(COMPANY_FIELDS.filter((k) => k in a).map((k) => [k, a[k]]))
 /** Validation problems from the shared partner code come back as tool errors. */
 const asTool = async <T>(run: () => Promise<T>): Promise<T> => {
-  try { return await run() } catch (e) { if (e instanceof PartnerError) throw new ToolError(e.message); throw e }
+  try { return await run() } catch (e) { if (e instanceof PartnerError || e instanceof IntakeError) throw new ToolError(e.message); throw e }
 }
 
 const pickListing = (a: Json): ListingInput => Object.fromEntries(Object.keys(LISTING_PROPS).filter((k) => k in a).map((k) => [k, a[k]])) as ListingInput
@@ -216,7 +242,7 @@ export const TOOLS: ToolDef[] = [
     inputSchema: { type: 'object', additionalProperties: false, required: ['name'], properties: {
       ...COMPANY_PROPS,
       contactName: { type: 'string', maxLength: 120, description: 'The owner or manager who will hold the account. Required for a new partner.' },
-      contactEmail: { type: 'string', description: 'Their login email. Optional: it can be added later in the dashboard.' },
+      contactEmail: { type: 'string', description: 'Their login email. Optional: it can be added later in the dashboard. If this email already has a partner account, the business is added under that partner.' },
       contactPhone: { type: 'string', maxLength: 40 },
       contactRole: { type: 'string', maxLength: 120, description: 'e.g. Owner, Manager.' },
       sameOwnerAsCompanyId: { type: 'string', description: 'Add this business under the same partner account as an existing business (an id from list_companies). Do not combine with the contact fields.' },
@@ -237,6 +263,15 @@ export const TOOLS: ToolDef[] = [
         await logAudit(key, 'create_company', a, { ok: true, summary: `Set up "${r.company.name}" under the owner of ${src.data()?.name || src.id}`, targetId: r.companyId ?? undefined })
         return { saved: true, companyId: r.companyId, name: r.company.name, next: next(r.companyId) }
       }
+      // An email that already has a partner account: the new business goes
+      // under that partner instead of being refused (Eric, Dec 4).
+      const owner = a.contactEmail ? await asTool(() => partnerByEmail(a.contactEmail)) : null
+      if (owner) {
+        const r = await asTool(() => addCompany({ providerId: owner.uid, company, by, via: 'ai_connector', dryRun }))
+        if (!r.saved) return { saved: false, dryRun: true, wouldCreate: r.company, underExistingPartner: owner.name }
+        await logAudit(key, 'create_company', a, { ok: true, summary: `Set up "${r.company.name}" under the existing partner ${owner.name}`, targetId: r.companyId ?? undefined })
+        return { saved: true, companyId: r.companyId, name: r.company.name, addedToExistingPartner: owner.name, next: next(r.companyId) }
+      }
       const person = { fullName: a.contactName, email: a.contactEmail, primaryPhone: a.contactPhone, role: a.contactRole }
       const r = await asTool(() => createPartner({ person, company, by, via: 'ai_connector', dryRun }))
       if (!r.saved) return { saved: false, dryRun: true, wouldCreate: { business: r.company, contact: { name: r.person.fullName, hasLoginEmail: !!r.person.email } } }
@@ -248,17 +283,44 @@ export const TOOLS: ToolDef[] = [
   },
   {
     name: 'update_company', title: 'Edit a business profile', scope: 'write',
-    description: 'Change profile fields on a business. Send only the fields to change; everything else is kept. If the business has LIVE listings, members see the change at once and it needs the publish permission. Logo and photos, the contact person, payout details and commission are changed in the dashboard, not here.',
-    inputSchema: { type: 'object', additionalProperties: false, required: ['companyId'], properties: { companyId: { type: 'string', description: 'From list_companies.' }, ...COMPANY_PROPS, dryRun: { type: 'boolean' } } },
+    description: 'Change profile fields on a business. Send only the fields to change; everything else is kept. If the business has LIVE listings, members see the change at once: first show the user what will change and get their yes in the chat, then send confirmLive: true (the connection also needs "Allow live changes" switched on at /admin/ai). Logo and photos, the contact person, payout details and commission are changed in the dashboard, not here.',
+    inputSchema: { type: 'object', additionalProperties: false, required: ['companyId'], properties: { companyId: { type: 'string', description: 'From list_companies.' }, ...COMPANY_PROPS, dryRun: { type: 'boolean' }, confirmLive: CONFIRM_LIVE } },
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true },
     run: async (a, key) => {
       const companyId = idArg(a.companyId, 'companyId')
       const live = await adminDb().collection('experiences').where('companyId', '==', companyId).where('status', '==', 'published').limit(1).get()
-      if (!live.empty) needScope(key, 'publish', 'edit a business that has live listings')
+      if (!live.empty) {
+        needScope(key, 'publish', 'change a business that has live listings')
+        needLiveConfirm(a, 'This business has live listings, so its profile', Object.keys(pickCompanyArgs(a)))
+      }
       const r = await asTool(() => updateCompanyProfile({ companyId, patch: pickCompanyArgs(a), by: `ai-connector:${key.name}`, dryRun: a.dryRun === true }))
       if (!r.saved) return { saved: false, dryRun: true, wouldChange: r.changed, values: r.patch }
       await logAudit(key, 'update_company', a, { ok: true, summary: `Edited ${r.changed.join(', ')} on business ${r.patch.name || companyId}`, targetId: companyId })
       return { saved: true, companyId, changed: r.changed }
+    },
+  },
+  {
+    name: 'get_partner_form', title: 'Read a business\'s partner form', scope: 'read',
+    description: 'The answers a business gave in the partner form Palmera sent it: booking WhatsApp, what it offers with prices, check-in and check-out, extra guest prices per night, cancellation terms, notes, and how many photos it sent (they are in the company photo library). Use it to build that business\'s listings without asking the same questions again. Returns status "none" when no form was sent.',
+    inputSchema: { type: 'object', additionalProperties: false, required: ['companyId'], properties: { companyId: { type: 'string', description: 'From list_companies.' } } },
+    annotations: { readOnlyHint: true },
+    run: async (a) => {
+      const f = await asTool(() => intakeForCompany(idArg(a.companyId, 'companyId')))
+      if (!f) return { status: 'none', note: 'No partner form has been sent to this business. create_partner_form_link makes one.' }
+      return { status: f.status === 'submitted' ? 'received' : 'not sent back yet', receivedAt: f.submittedAt, company: f.company, answers: f.answers,
+        logo: f.files.logo, photos: f.files.photos, photoCount: f.files.photos.length }
+    },
+  },
+  {
+    name: 'create_partner_form_link', title: 'Make a partner form link', scope: 'write',
+    description: 'Make the link to the partner form for one business, to send by WhatsApp. The business fills it in on its phone with no login. The link is shown only in this answer; making a new one stops an earlier link that was not sent back. It works for 60 days.',
+    inputSchema: { type: 'object', additionalProperties: false, required: ['companyId'], properties: { companyId: { type: 'string', description: 'From list_companies.' }, language: { type: 'string', enum: ['fr', 'en'], description: 'Language the form opens in. Default fr.' } } },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
+    run: async (a, key) => {
+      const companyId = idArg(a.companyId, 'companyId')
+      const r = await asTool(() => createIntakeLink({ companyId, by: `ai-connector:${key.name}`, origin: 'https://www.palmeraexp.com', lang: a.language === 'en' ? 'en' : 'fr' }))
+      await logAudit(key, 'create_partner_form_link', { companyId }, { ok: true, summary: 'Made a partner form link', targetId: companyId })
+      return { link: r.url, expiresAt: r.expiresAt, note: 'Send this link to the business. Read the answers later with get_partner_form.' }
     },
   },
   {
@@ -286,7 +348,7 @@ export const TOOLS: ToolDef[] = [
     run: async (a) => {
       const id = idArg(a.listingId, 'listingId')
       const { e, options } = await loadListing(id)
-      return { ...listingRow(id, e), fields: inputFromExisting(e as Partial<Experience>, options), photos: { main: e.img || null, gallery: (e.gallery || []).length }, updatedAt: iso(e.updatedAt), createdVia: e.createdVia ?? 'dashboard' }
+      return { ...listingRow(id, e), fields: inputFromExisting(e as Partial<Experience>, options), photos: { main: e.img || null, gallery: Array.isArray(e.gallery) ? e.gallery : [] }, updatedAt: iso(e.updatedAt), createdVia: e.createdVia ?? 'dashboard' }
     },
   },
   {
@@ -300,7 +362,10 @@ export const TOOLS: ToolDef[] = [
       const refs = await refsFor(companyId)
       if (!refs.company.providerId) throw new ToolError('this business has no owner account yet, so it cannot hold listings')
       if (!refs.company.name.trim()) throw new ToolError('this business has not finished its profile (it has no name yet), so it cannot hold listings. Pick another business from list_companies, or finish its profile in the dashboard first.')
-      const built = buildListing(pickListing(a), refs)
+      const input = pickListing(a)
+      // A short Maps link hides its coordinates behind a redirect: follow it.
+      if (input.mapsLink && !input.pin && !parseMapsLink(input.mapsLink)) input.pin = await resolveMapsLink(input.mapsLink)
+      const built = buildListing(input, refs)
       if (!built.ok) throw new ToolError(`The listing was not saved. Fix these and call again:\n- ${built.problems.join('\n- ')}`)
       const preview = { ...built.data, status: 'draft', eventDate: iso(built.data.eventDate), eventEnd: iso(built.data.eventEnd), options: (built.groups ?? []).flatMap((g) => g.options.map((o) => ({ group: g.name, name: o.name, price: o.price }))) }
       if (a.dryRun === true) return { saved: false, dryRun: true, wouldCreate: preview, stillNeededToPublish: publishBlockers({ ...built.data, img: '' }) }
@@ -321,25 +386,29 @@ export const TOOLS: ToolDef[] = [
   },
   {
     name: 'update_listing', title: 'Edit a listing', scope: 'write',
-    description: 'Change fields on an existing listing. Send only the fields to change; everything else is kept. Sending optionGroups replaces all choices and extras. Editing a listing that is LIVE changes what members see at once and needs the publish permission. Photos cannot be changed here.',
+    description: 'Change fields on an existing listing. Send only the fields to change; everything else is kept. Sending optionGroups replaces all choices and extras. A listing that is LIVE changes for members at once: first show the user what will change and get their yes in the chat, then send confirmLive: true (the connection also needs "Allow live changes" switched on at /admin/ai). Photos are changed with set_listing_media.',
     inputSchema: { type: 'object', additionalProperties: false, required: ['listingId'],
-      properties: { listingId: { type: 'string' }, ...LISTING_PROPS, dryRun: { type: 'boolean' } } },
+      properties: { listingId: { type: 'string' }, ...LISTING_PROPS, dryRun: { type: 'boolean' }, confirmLive: CONFIRM_LIVE } },
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true },
     run: async (a, key) => {
       const id = idArg(a.listingId, 'listingId')
       const { ref, e, options } = await loadListing(id)
-      if (e.status === 'published') needScope(key, 'publish', 'edit a listing that is live')
+      if (e.status === 'published') needScope(key, 'publish', 'change a listing that is live')
       if (e.status === 'archived') throw new ToolError('archived listings cannot be edited')
       const patch = pickListing(a)
       if (Object.keys(patch).length === 0) throw new ToolError('nothing to change: send at least one listing field')
+      if (e.status === 'published') needLiveConfirm(a, `"${e.title}"`, Object.keys(patch))
       const merged: ListingInput = { ...inputFromExisting(e as Partial<Experience>, options), ...patch }
       // Switching between a dated event and weekly hours: the one given wins.
       if ('event' in patch && patch.event) merged.hours = null
       if ('hours' in patch && patch.hours) merged.event = null
       const touchesOptions = 'optionGroups' in patch
       if (!touchesOptions) delete merged.optionGroups
+      // A new link replaces the old pin: its own coordinates (or the ones
+      // behind a short link) take over, unless a pin came with it.
+      if ('mapsLink' in patch && !('pin' in patch)) merged.pin = patch.mapsLink && !parseMapsLink(patch.mapsLink) ? await resolveMapsLink(patch.mapsLink) : null
       const refs = await refsFor(String(e.companyId))
-      const built = buildListing(merged, refs, { optionGroups: e.optionGroups ?? [], hasPaidOption: options.some((o) => (o.price || 0) > 0) })
+      const built = buildListing(merged, refs, { optionGroups: e.optionGroups ?? [], hasPaidOption: options.some((o) => (o.price || 0) > 0), customNotes: e.cancellationPolicy?.customNotes ?? null })
       if (!built.ok) throw new ToolError(`Nothing was changed. Fix these and call again:\n- ${built.problems.join('\n- ')}`)
       const changed = Object.keys(patch)
       if (a.dryRun === true) return { saved: false, dryRun: true, wouldChange: changed, result: { ...built.data, eventDate: iso(built.data.eventDate), eventEnd: iso(built.data.eventEnd) } }
@@ -351,6 +420,89 @@ export const TOOLS: ToolDef[] = [
       if (touchesOptions) await writeOptions(ref, built.groups ?? [])
       await logAudit(key, 'update_listing', a, { ok: true, summary: `Edited ${changed.join(', ')} on "${data.title}" (${e.status})`, targetId: id })
       return { saved: true, listingId: id, status: e.status, changed, stillNeededToPublish: publishBlockers({ ...e, ...data } as Partial<Experience>) }
+    },
+  },
+  {
+    name: 'find_place', title: 'Find a place on the map', scope: 'read',
+    description: 'Look a venue up on OpenStreetMap by name and area and get up to five candidates with coordinates. Show the candidates to the user and let them pick: small venues are often missing or misplaced, and a wrong pin sends guests to the wrong street. Pass the chosen one to create_listing or update_listing as pin. If nothing fits, the pin can be placed by hand in the dashboard editor ("Place it on a map").',
+    inputSchema: { type: 'object', additionalProperties: false, required: ['query'], properties: { query: { type: 'string', maxLength: 200, description: 'Name plus neighbourhood and city, for example "Copacabana Surf Village Virage Dakar".' }, language: { type: 'string', enum: ['fr', 'en'] } } },
+    annotations: { readOnlyHint: true, openWorldHint: true },
+    run: async (a) => {
+      const places = await findPlace(str(a.query, 200), { lat: 14.7167, lng: -17.4677 }, a.language === 'en' ? 'en' : 'fr')
+      return { count: places.length, places: places.map((p) => ({ name: p.name, pin: { lat: Number(p.lat.toFixed(6)), lng: Number(p.lng.toFixed(6)) } })), ...(places.length ? {} : { note: 'Nothing found. Try a shorter name or the street, or place the pin by hand in the dashboard editor.' }) }
+    },
+  },
+  {
+    name: 'find_photos_on_page', title: 'Find the photos on a web page', scope: 'read',
+    description: 'Give a web page (a business\'s website, a booking page) and get back the addresses of the photos on it, share image first. Nothing is saved: pick the ones to use and pass them to set_listing_media. Pages that need a login, Instagram included, usually return nothing; ask the user for the photo files or direct photo links instead.',
+    inputSchema: { type: 'object', additionalProperties: false, required: ['url'], properties: { url: { type: 'string', description: 'An https web page address.' } } },
+    annotations: { readOnlyHint: true, openWorldHint: true },
+    run: async (a) => {
+      try {
+        const r = await photosOnPage(str(a.url, 2000))
+        return { page: r.page, count: r.photos.length, photos: r.photos, ...(r.photos.length ? {} : { note: 'No photos could be read from that page. It may need a login or build its content in the browser.' }) }
+      } catch (e) { if (e instanceof MediaError) throw new ToolError(e.message); throw e }
+    },
+  },
+  {
+    name: 'set_listing_media', title: 'Set a listing\'s photos', scope: 'write',
+    description: 'Set the main photo, add gallery photos from links, reorder the gallery or remove photos. Photos given as links are copied into Palmera\'s storage (JPEG, PNG or WebP, up to 15 MB each, at most 6 new links per call). The gallery holds 12 items. Links already stored by Palmera (from get_listing or get_partner_form) are used as they are. Videos cannot be added from a link: upload them in the dashboard. A LIVE listing needs the user\'s yes in the chat and confirmLive: true.',
+    inputSchema: { type: 'object', additionalProperties: false, required: ['listingId'], properties: {
+      listingId: { type: 'string' },
+      mainPhotoUrl: { type: 'string', description: 'The photo guests see first. The current main photo, if any, moves to the front of the gallery.' },
+      addPhotoUrls: { type: 'array', maxItems: 6, items: { type: 'string' }, description: 'Photos to add to the end of the gallery.' },
+      galleryOrder: { type: 'array', maxItems: 12, items: { type: 'string' }, description: 'The whole gallery in the order guests should see it, using the stored links from get_listing. A stored photo left out of this list is removed from the gallery.' },
+      dryRun: { type: 'boolean' }, confirmLive: CONFIRM_LIVE } },
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
+    run: async (a, key) => {
+      const id = idArg(a.listingId, 'listingId')
+      const { ref, e } = await loadListing(id)
+      if (e.status === 'archived') throw new ToolError('archived listings cannot be edited')
+      const main = a.mainPhotoUrl ? str(a.mainPhotoUrl, 2000) : ''
+      const adds = (Array.isArray(a.addPhotoUrls) ? a.addPhotoUrls : []).map((u) => str(u, 2000)).filter(Boolean).slice(0, 6)
+      const order = Array.isArray(a.galleryOrder) ? a.galleryOrder.map((u) => str(u, 2000)).filter(Boolean) : null
+      if (!main && !adds.length && !order) throw new ToolError('nothing to change: send mainPhotoUrl, addPhotoUrls or galleryOrder')
+      if (e.status === 'published') {
+        needScope(key, 'publish', 'change the photos of a listing that is live')
+        needLiveConfirm(a, `"${e.title}"`, [main && 'main photo', adds.length && `${adds.length} new photo(s)`, order && 'gallery order'].filter(Boolean) as string[])
+      }
+      const stored: string[] = Array.isArray(e.gallery) ? e.gallery : []
+      if (order) {
+        const unknown = order.filter((u) => !stored.includes(u))
+        if (unknown.length) throw new ToolError(`galleryOrder may only contain photos already in this listing's gallery (get_listing shows them). Not in it: ${unknown.slice(0, 3).join(', ')}. Add new photos with addPhotoUrls.`)
+      }
+      if (a.dryRun === true) return { saved: false, dryRun: true, would: { setMain: main || null, add: adds, galleryAfterOrder: order ?? stored } }
+
+      // Copy every outside link in. A link that fails is reported, the rest still save.
+      const owner = String(e.providerId || '')
+      const results = await Promise.allSettled([...(main ? [main] : []), ...adds].map((u) => importPhoto(u, owner)))
+      const failed: { url: string; why: string }[] = []
+      const urlOf = (i: number, from: string) => {
+        const r = results[i]
+        if (r.status === 'fulfilled') return r.value
+        failed.push({ url: from, why: r.reason instanceof MediaError ? r.reason.message : 'could not be copied' })
+        return null
+      }
+      const newMain = main ? urlOf(0, main) : null
+      const added = adds.map((u, i) => urlOf(i + (main ? 1 : 0), u)).filter((u): u is string => !!u)
+
+      let gallery = order ?? stored
+      let img: string = e.img || ''
+      if (newMain && newMain !== img) {
+        gallery = gallery.filter((u) => u !== newMain)
+        if (img && !gallery.includes(img)) gallery = [img, ...gallery]
+        img = newMain
+      }
+      gallery = [...gallery, ...added.filter((u) => !gallery.includes(u) && u !== img)]
+      const dropped = gallery.slice(12)
+      gallery = gallery.slice(0, 12)
+      const changedSomething = img !== (e.img || '') || JSON.stringify(gallery) !== JSON.stringify(stored)
+      if (changedSomething) {
+        await ref.update({ img, gallery, needsReview: [...(!img ? ['photos'] : []), ...(!e.mapsLink ? ['coords'] : [])], updatedAt: FieldValue.serverTimestamp() })
+        await logAudit(key, 'set_listing_media', { listingId: id, main: !!newMain, added: added.length, reordered: !!order }, { ok: true, summary: `Photos on "${e.title}" (${e.status}): ${[newMain && 'main photo set', added.length && `${added.length} added`, order && 'gallery reordered'].filter(Boolean).join(', ') || 'no change'}`, targetId: id })
+      }
+      return { saved: changedSomething, listingId: id, main: img || null, gallery, notCopied: failed, ...(dropped.length ? { leftOutBecauseGalleryIsFull: dropped.length } : {}),
+        stillNeededToPublish: publishBlockers({ ...e, img } as Partial<Experience>), usedStoredLinks: [main, ...adds].filter((u) => u && isOwnMedia(u)).length }
     },
   },
   {
@@ -416,7 +568,7 @@ export const TOOLS: ToolDef[] = [
   },
   {
     name: 'list_bookings', title: 'List bookings', scope: 'read',
-    description: 'Recent bookings, newest first, with status, date, party size and total (XOF). Guests are shown by first name only.',
+    description: 'Recent bookings, newest first, with status, date, party size, nights (stays), the options and extras the guest chose, and total (XOF). Guests are shown by first name only.',
     inputSchema: { type: 'object', additionalProperties: false, properties: {
       status: { type: 'string', enum: ['pending', 'confirmed', 'completed', 'declined', 'cancelled', 'no_show'] }, companyId: { type: 'string' },
       limit: { type: 'integer', minimum: 1, maximum: 100, default: 25 } } },
@@ -429,6 +581,9 @@ export const TOOLS: ToolDef[] = [
         .filter(({ b }) => typeof b.providerId === 'string' && typeof b.bookingTotal === 'number' && (!st || b.status === st) && (!co || b.companyId === co))
         .slice(0, lim)
         .map(({ id, b }) => ({ id, title: b.title || '', company: b.provider || '', status: b.status, when: iso(b.scheduledFor), guests: b.guestCount ?? null,
+          nights: b.nights ?? b.checkout?.nights ?? null,
+          chosen: (Array.isArray(b.selections) ? b.selections : []).map((s: Doc) => ({ name: String(s?.name || ''), quantity: Number(s?.quantity) || 1, priceXof: Number(s?.price) || 0 })),
+          basePriceXof: b.basePrice ?? null, priceRequest: b.priceRequest === true, ageConfirmed: b.ageConfirmed ?? null,
           totalXof: b.bookingTotal, type: b.mode, paid: b.payment?.status === 'completed', guest: String(b.customerName || '').trim().split(/\s+/)[0] || null, createdAt: iso(b.createdAt) }))
       return { count: rows.length, bookings: rows }
     },

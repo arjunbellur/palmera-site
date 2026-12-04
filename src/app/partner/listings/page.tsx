@@ -4,7 +4,7 @@ import { useSWRLite } from '@/lib/swr-lite'
 import { usePartner } from '../PartnerContext'
 import { t } from '../i18n'
 import {
-  getExperiencesByCompany, getExperience, addExperience, deleteExperience, getOptions, addOption, saveExperienceWithOptions, updatedAtMs, setExperienceStatus,
+  getExperiencesByCompany, getExperience, addExperience, deleteExperience, getOptions, addOption, saveExperienceWithOptions, updatedAtMs, setExperienceStatus, setExperienceComingSoon,
   getCompanyAdmin,
 } from '@/lib/firestore'
 import ConfirmDialog from '@/components/dashboard/ConfirmDialog'
@@ -95,6 +95,20 @@ export default function ListingsScreen() {
       setToast(fr ? 'La mise à jour a échoué. Réessayez.' : 'That did not update. Try again.')
     }
     setStatusBusyId(''); setConfirmOffId('')
+    setTimeout(() => setToast(''), 3000)
+  }
+  const changeComingSoon = async (e: Experience, on: boolean) => {
+    if (!e.id || statusBusyId) return
+    setStatusBusyId(e.id)
+    try {
+      await setExperienceComingSoon(e.id, on)
+      await load()
+      setToast(on ? (fr ? '✓ Affichée « Bientôt disponible »' : '✓ Showing as coming soon') : (fr ? '✓ Réservations ouvertes' : '✓ Bookings are open'))
+    } catch (err) {
+      console.error('coming soon change failed:', err)
+      setToast(fr ? 'La mise à jour a échoué. Réessayez.' : 'That did not update. Try again.')
+    }
+    setStatusBusyId('')
     setTimeout(() => setToast(''), 3000)
   }
   const cardBtn: React.CSSProperties = { minHeight: '36px', padding: '7px 8px', borderRadius: '9px', border: '1px solid var(--pf-border-strong)', background: 'transparent', color: 'var(--pf-text)', fontFamily: 'var(--font-sans)', fontSize: '11.5px', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '5px' }
@@ -202,7 +216,7 @@ export default function ListingsScreen() {
                     color: e.status === 'published' ? '#0a0e18' : 'var(--pf-muted)',
                     border: e.status === 'published' ? 'none' : '1px solid var(--pf-border-strong)',
                     boxShadow: e.status === 'published' ? '0 0 14px rgba(122,158,107,0.5)' : 'none', fontWeight: e.status === 'published' ? 600 : 400 }}>
-                    {e.status === 'published' ? `● ${L(s.key)}` : L(s.key)}
+                    {e.status === 'published' ? (e.comingSoon ? (fr ? '◷ Bientôt' : '◷ Coming soon') : `● ${L(s.key)}`) : L(s.key)}
                   </span>
                 </div>
                 <div style={{ padding: '10px 12px 12px', flex: 1 }}>
@@ -235,6 +249,11 @@ export default function ListingsScreen() {
                     </>
                   ) : (
                     <>
+                      {e.status === 'published' && e.comingSoon && (publishNeeds(e).length > 0 ? (
+                        <button onClick={() => openEdit(e)} style={{ ...cardBtn, border: '1px solid var(--pf-gold)', color: 'var(--pf-gold)' }}>{fr ? 'Compléter pour ouvrir les réservations' : 'Finish to open bookings'}</button>
+                      ) : (
+                        <button onClick={() => changeComingSoon(e, false)} disabled={statusBusyId === e.id} style={{ ...cardBtn, border: 'none', background: 'var(--pf-gold-deep)', color: '#ebe8db' }}>{statusBusyId === e.id ? '…' : (fr ? 'Ouvrir les réservations' : 'Open bookings')}</button>
+                      ))}
                       {e.status === 'published' ? (
                         <button onClick={() => setConfirmOffId(e.id!)} style={cardBtn}>{fr ? 'Retirer de l’app' : 'Unpublish'}</button>
                       ) : (e.status === 'draft' || e.status === 'unpublished') && (publishNeeds(e).length > 0 ? (
@@ -242,6 +261,10 @@ export default function ListingsScreen() {
                       ) : (
                         <button onClick={() => changeStatus(e, 'published')} disabled={statusBusyId === e.id} style={{ ...cardBtn, border: 'none', background: 'var(--pf-gold-deep)', color: '#ebe8db' }}>{statusBusyId === e.id ? '…' : (fr ? 'Publier' : 'Publish')}</button>
                       ))}
+                      {/* Coming soon (Eric, Dec 4): out with the label, booking off. Needs only the main photo. */}
+                      {(e.status === 'draft' || e.status === 'unpublished') && !!e.img && (
+                        <button onClick={() => changeComingSoon(e, true)} disabled={statusBusyId === e.id} style={cardBtn}>{fr ? 'Afficher « Bientôt disponible »' : 'Show as coming soon'}</button>
+                      )}
                       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '6px' }}>
                         <button onClick={() => openEdit(e)} style={cardBtn}>{fr ? 'Modifier' : 'Edit'}</button>
                         <button onClick={() => setPreview(e)} style={cardBtn}><Eye size={12} strokeWidth={1.75} /> {fr ? 'Aperçu' : 'Preview'}</button>

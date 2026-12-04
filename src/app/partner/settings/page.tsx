@@ -8,7 +8,7 @@ import { formatDate } from '@/lib/money'
 import { changePassword, resendVerification, refreshVerified } from '@/lib/auth'
 import { auth } from '@/lib/firebase'
 import { MailCheck, MailWarning } from 'lucide-react'
-import { updateProvider, updateCompany, getPayoutProfile, setPayoutProfile, getExperiencesByCompany, updateExperience, getCompanyAdmin, getStaffByCompany, inviteStaff, revokeStaff } from '@/lib/firestore'
+import { updateProvider, updateCompany, getPayoutProfile, setPayoutProfile, getExperiencesByCompany, updateExperience, syncListingWhatsapp, getCompanyAdmin, getStaffByCompany, inviteStaff, revokeStaff } from '@/lib/firestore'
 import { getEnabledCategories, getEnabledCities } from '@/lib/config'
 import { useSWRLite } from '@/lib/swr-lite'
 import type { CompanyPayoutProfile } from '@/lib/schema'
@@ -176,6 +176,10 @@ export default function SettingsScreen() {
 
   const saveContact = async () => {
     if (!company?.id) return
+    // The apps read the booking WhatsApp from each listing, not the company.
+    if (contact.whatsapp.trim() !== (company.whatsapp || '')) {
+      await syncListingWhatsapp(company.id, await getExperiencesByCompany(uid, company.id), contact.whatsapp)
+    }
     await updateCompany(company.id, {
       phone: contact.phone.trim(), whatsapp: contact.whatsapp.trim(),
       operations: {

@@ -19,6 +19,10 @@ import { availabilityFromSchedule } from '@/lib/availability'
 import { MAIN_CATEGORIES, subcategoriesFor, classifyListing, legacyCategoryFor, isMainCategoryId, isSubcategoryId, categoryLabel, type MainCategoryId } from '@/lib/categories'
 import { useEscape } from '@/lib/use-escape'
 import PriceInput from './PriceInput'
+import dynamic from 'next/dynamic'
+import { mapsLinkFor, parseMapsLink } from '@/lib/maps-link'
+import { auth } from '@/lib/firebase'
+const MapPinPicker = dynamic(() => import('./MapPinPicker'), { ssr: false })
 import { getEnabledCategories, getEnabledCities, getPolicies } from '@/lib/config'
 import { useLocale } from '@/lib/use-locale'
 import type { Experience, OptionGroup, Option, CancellationTier, ExperienceMode, PriceUnit, ConfirmationType, ScheduleType, SeasonalPrice, OptionGroupKind } from '@/lib/schema'
@@ -101,9 +105,13 @@ const M = {
     where: 'Où est-ce ? (nom du lieu)', wherePh: 'ex. « Plage de Ngor »',
     makeMain: 'Photo principale',
     maps: 'Lien Google Maps', needPub: '*requis pour publier',
+    mapOpen: 'Placer le lieu sur une carte', mapClose: 'Masquer la carte', mapOr: 'Pas de lien ? Cherchez le lieu ou placez un repère sur la carte.',
     mapsPh: 'Collez le lien Google Maps de votre lieu',
     mapsHint: 'Dans Google Maps : trouvez votre lieu → Partager → Copier le lien, puis collez-le ici. Les clients l’utilisent pour s’y rendre.',
-    pinOk: ' ✓ Position localisée.', pinPending: ' Lien enregistré — la position sera placée à partir du lien.',
+    pinOk: ' ✓ Repère placé sur la carte de l’app.', pinPending: ' Ce lien ne contient pas de position : placez le repère sur la carte ci-dessous, sinon l’expérience n’apparaît pas sur la carte de l’app.',
+    pinLooking: ' Recherche de la position…',
+    doubleCharge: 'Attention : cette expérience a un prix par nombre de personnes ET un ensemble « Personnes en plus ». Une même personne serait facturée deux fois. Gardez l’un des deux.',
+    soonOnly: 'Bientôt disponible : seule la photo principale est requise pour publier.',
     mainPhoto: 'Photo principale', photoHint: 'C’est la première photo que voient les clients — soignez-la.',
     menuLabel: 'Votre menu', menuHint: 'PDF ou image — les clients pourront le consulter avant de réserver.',
     morePhotos: 'Autres photos',
@@ -177,7 +185,7 @@ const M = {
     unpublish: 'Retirer de l’app', toContinue: 'Pour continuer, ajoutez :',
     fName: 'le nom', fCategory: 'la catégorie', fCity: 'la ville', fPrice: 'le prix',
     groupWarn: 'Le groupe maximum doit être supérieur ou égal au minimum.',
-    addPhoto: '+ Photo', hidePhoto: 'Masquer les photos', optMax: 'Qté max',
+    addPhoto: '+ Photo', hidePhoto: 'Masquer les photos', optMax: 'Qté max par réservation', sortNote: 'Les options sont enregistrées de la moins chère à la plus chère : c’est l’ordre vu par les clients.',
     saving: 'Enregistrement…', keepLive: 'Enregistrer (reste en ligne)', publish: 'Publier',
   },
   en: {
@@ -239,9 +247,13 @@ const M = {
     where: 'Where is it? (name of the place)', wherePh: 'e.g. "Plage de Ngor"',
     makeMain: 'Make main',
     maps: 'Google Maps link', needPub: '*needed to publish',
+    mapOpen: 'Place it on a map', mapClose: 'Hide the map', mapOr: 'No link? Search for the place or drop a pin on the map.',
     mapsPh: 'Paste the Google Maps link to your spot',
     mapsHint: 'In Google Maps: find your spot → Share → Copy link, and paste it here. Guests use it to navigate.',
-    pinOk: ' ✓ Pin located.', pinPending: ' Link saved — the pin will be placed from it.',
+    pinOk: ' ✓ Pin placed on the app’s map.', pinPending: ' This link has no position in it: place the pin on the map below, or the listing will not appear on the app’s map.',
+    pinLooking: ' Looking up the position…',
+    doubleCharge: 'Careful: this listing has a price by number of guests AND an “Extra guests” set. The same person would be charged twice. Keep one of the two.',
+    soonOnly: 'Coming soon: only the main photo is needed to publish.',
     mainPhoto: 'Main photo', photoHint: 'This is the photo guests see first — make it count.',
     menuLabel: 'Your menu', menuHint: 'PDF or image — guests can browse it before booking.',
     morePhotos: 'More photos',
@@ -315,33 +327,11 @@ const M = {
     unpublish: 'Unpublish', toContinue: 'To continue, add:',
     fName: 'a name', fCategory: 'a category', fCity: 'a city', fPrice: 'a price',
     groupWarn: 'Largest group must be at least the smallest group.',
-    addPhoto: '+ Photo', hidePhoto: 'Hide photos', optMax: 'Max qty',
+    addPhoto: '+ Photo', hidePhoto: 'Hide photos', optMax: 'Max per booking', sortNote: 'Options are saved cheapest first, which is the order guests see.',
     saving: 'Saving…', keepLive: 'Save & keep live', publish: 'Publish',
   },
 }
 
-/**
- * Pull coordinates out of a pasted Google Maps URL when they're present.
- * Handles the common shapes: ".../@14.71,-17.46,15z", "?q=14.71,-17.46",
- * and the place-detail "!3d14.71!4d-17.46". Short links (maps.app.goo.gl)
- * carry no coordinates client-side — those parse as null and the app side
- * resolves the link itself.
- */
-function parseMapsLink(url: string): { lat: number; lng: number } | null {
-  const patterns = [
-    /@(-?\d{1,3}\.\d+),(-?\d{1,3}\.\d+)/,
-    /[?&]q=(-?\d{1,3}\.\d+),(-?\d{1,3}\.\d+)/,
-    /!3d(-?\d{1,3}\.\d+)!4d(-?\d{1,3}\.\d+)/,
-  ]
-  for (const p of patterns) {
-    const m = url.match(p)
-    if (m) {
-      const lat = parseFloat(m[1]); const lng = parseFloat(m[2])
-      if (Math.abs(lat) <= 90 && Math.abs(lng) <= 180) return { lat, lng }
-    }
-  }
-  return null
-}
 
 const inputStyle: React.CSSProperties = { width: '100%', background: 'var(--db-bg-input)', border: '1px solid var(--db-border-subtle)', borderRadius: '0.25rem', padding: '0.625rem 0.75rem', color: 'var(--db-text)', fontSize: '0.875rem', fontFamily: 'var(--font-sans)', boxSizing: 'border-box' }
 const labelStyle: React.CSSProperties = { display: 'block', fontSize: '0.6875rem', color: 'var(--db-text-faint)', letterSpacing: '0.08em', textTransform: 'uppercase', marginBottom: '0.375rem', fontFamily: 'var(--font-sans)' }
@@ -520,6 +510,7 @@ export default function ExperienceModal({ providerId, storageUid, companyId, com
   const [cities, setCities] = useState<Opt[]>([])
   const [tierHours, setTierHours] = useState<Partial<Record<CancellationTier, number>>>({})
   const [saving, setSaving] = useState(false)
+  const [showMap, setShowMap] = useState(false)
   const [saveError, setSaveError] = useState('')
   const [step, setStep] = useState(0)
   // Airbnb pattern: the wizard walks NEW listings question by question; EDITS
@@ -551,7 +542,8 @@ export default function ExperienceModal({ providerId, storageUid, companyId, com
   }))
   const [groups, setGroups] = useState<(OptionGroup & { options: (Option & { _isNew?: boolean })[] })[]>(() => {
     if (!experience?.optionGroups?.length) return []
-    return experience.optionGroups.map((g) => ({ ...g, options: (existingOptions || []).filter((o) => o.groupId === g.id) }))
+    // Options open in their saved order (cheapest first), not document-id order.
+    return experience.optionGroups.map((g) => ({ ...g, options: (existingOptions || []).filter((o) => o.groupId === g.id).sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0)) }))
   })
 
   const [eventDateStr, setEventDateStr] = useState(() => toDateTimeInputs(experience?.eventDate).date)
@@ -611,8 +603,27 @@ export default function ExperienceModal({ providerId, storageUid, companyId, com
   const [priceFromOptions, setPriceFromOptions] = useState<boolean>(() => experience?.mode === 'paid' && !experience?.price)
   const pricedOption = groups.some((g) => g.options.some((o) => (o.price || 0) > 0))
   const stayListing = form.mainCategory ? form.mainCategory === 'stay' : (form.category === 'hotels' || form.category === 'villas')
+  // A short Maps link (maps.app.goo.gl) hides its coordinates behind a
+  // redirect. The apps place the pin from lat/lng only, so look them up.
+  const [pinLooking, setPinLooking] = useState(false)
+  useEffect(() => {
+    const link = form.mapsLink
+    if (!link || form.lat != null || parseMapsLink(link) || !/^https:\/\/(maps\.app\.goo\.gl|goo\.gl)\//i.test(link)) return
+    let dead = false
+    setPinLooking(true)
+    const t = setTimeout(async () => {
+      try {
+        const token = await auth.currentUser?.getIdToken()
+        const r = await fetch('/api/maps/resolve', { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${token ?? ''}` }, body: JSON.stringify({ url: link }) })
+        const d = await r.json().catch(() => null) as { pin?: { lat: number; lng: number } | null } | null
+        if (!dead && d?.pin) setForm((p) => (p.mapsLink === link && p.lat == null ? { ...p, lat: d.pin!.lat, lng: d.pin!.lng } : p))
+      } catch { /* the pin can still be placed by hand */ }
+      if (!dead) setPinLooking(false)
+    }, 500)
+    return () => { dead = true; clearTimeout(t); setPinLooking(false) }
+  }, [form.mapsLink, form.lat])
   const canSave = !!form.title && !!form.category && !!form.mainCategory && !!form.city
-    && (!isPaid || !!form.price || (priceFromOptions && pricedOption))
+    && (!isPaid || !!form.price || (priceFromOptions && pricedOption) || !!form.comingSoon)
 
   // Order matters — it's the order guests see in the app. Drag a set by its
   // handle instead of deleting and rebuilding it.
@@ -669,11 +680,13 @@ export default function ExperienceModal({ providerId, storageUid, companyId, com
   const updateOptionAt = (groupId: string, idx: number, patch: Partial<Option>) =>
     setGroups((g) => g.map((x) => (x.id === groupId ? { ...x, options: x.options.map((o, i) => (i === idx ? { ...o, ...patch } : o)) } : x)))
 
-  const publishBlockers = [
+  // A coming-soon listing shows a label with booking off, so it can go out
+  // before its place, date or price are settled (Eric, Dec 4, item 5).
+  const publishBlockers = (form.comingSoon ? [!form.img && T.blockPhoto] : [
     !form.img && T.blockPhoto,
     !form.mapsLink && T.blockMaps,
     !form.cancellationPolicy?.tier && T.blockCancel,
-  ].filter(Boolean) as string[]
+  ]).filter(Boolean) as string[]
   const canPublish = canSave && publishBlockers.length === 0
 
   const handleSave = async (mode: 'draft' | 'publish' | 'unpublish') => {
@@ -921,6 +934,9 @@ export default function ExperienceModal({ providerId, storageUid, companyId, com
       })()}
 
       {/* Eric (Dec 4) P3-6: room price by number of guests, stays only. */}
+      {(form.occupancyPrices || []).length > 0 && groups.some((g) => g.kind === 'extra_guests') && (
+        <p role="alert" style={{ fontSize: '0.75rem', color: 'var(--db-alert)', fontFamily: 'var(--font-sans)', margin: '0 0 0.75rem', lineHeight: 1.5 }}>{T.doubleCharge}</p>
+      )}
       {isPaid && !priceFromOptions && stayListing && (() => {
         const rows = form.occupancyPrices || []
         const setRows = (next: { guests: number; price: number }[]) => set('occupancyPrices', next)
@@ -1100,8 +1116,27 @@ export default function ExperienceModal({ providerId, storageUid, companyId, com
           }} />
         <p style={hintStyle}>
           {T.mapsHint}
-          {form.mapsLink && (form.lat != null ? T.pinOk : T.pinPending)}
+          {form.mapsLink && (form.lat != null ? T.pinOk : pinLooking ? T.pinLooking : <span style={{ color: 'var(--db-alert)' }}>{T.pinPending}</span>)}
         </p>
+        {/* Eric (Dec 4, item 15): a venue with no clean link gets a pin instead. */}
+        <div style={{ marginTop: '0.625rem' }}>
+          <button type="button" aria-expanded={showMap} onClick={() => setShowMap((v) => !v)}
+            style={{ padding: '0.5rem 0.875rem', borderRadius: '0.375rem', border: '1px solid var(--db-border-gold)', background: 'transparent', color: 'var(--db-gold)', fontFamily: 'var(--font-sans)', fontSize: '0.8125rem', cursor: 'pointer' }}>
+            {showMap ? T.mapClose : T.mapOpen}
+          </button>
+          {!showMap && <span style={{ ...hintStyle, marginLeft: '0.625rem' }}>{T.mapOr}</span>}
+          {showMap && (
+            <div style={{ marginTop: '0.625rem' }}>
+              <MapPinPicker lat={form.lat ?? null} lng={form.lng ?? null} city={form.city} locale={locale === 'fr' ? 'fr' : 'en'}
+                onPick={(pin) => setForm((p) => {
+                  // The link follows the pin only when it is empty or was
+                  // written from a pin; a link the partner pasted is kept.
+                  const ours = !p.mapsLink || p.mapsLink.startsWith('https://www.google.com/maps/search/?api=1&query=')
+                  return { ...p, lat: pin?.lat ?? null, lng: pin?.lng ?? null, mapsLink: ours ? (pin ? mapsLinkFor(pin.lat, pin.lng) : null) : p.mapsLink }
+                })} />
+            </div>
+          )}
+        </div>
       </div>
     </>
   )
@@ -1291,12 +1326,6 @@ export default function ExperienceModal({ providerId, storageUid, companyId, com
                         <label style={miniLabel}>{T.ao_optPrice}</label>
                         <PriceInput compact value={o.price || 0} onChange={(v) => updateOptionAt(g.id, i, { price: v || 0 })} />
                       </div>
-                      {kind === 'extras' && (
-                        <div style={{ flex: '1 1 5rem' }}>
-                          <label style={miniLabel}>{T.optMax}</label>
-                          <input style={inputStyle} type="number" min="1" value={o.maxQuantityPerBooking} onChange={(e) => updateOptionAt(g.id, i, { maxQuantityPerBooking: parseInt(e.target.value) || 1 })} />
-                        </div>
-                      )}
                       <button onClick={() => moveOption(g.id, i, i - 1)} disabled={i === 0}
                         style={{ background: 'transparent', border: 'none', color: i === 0 ? 'var(--db-border-subtle)' : 'var(--db-text-faint)', fontSize: '0.8125rem', cursor: i === 0 ? 'default' : 'pointer', padding: '0 0.25rem 0.625rem' }}>↑</button>
                       <button onClick={() => moveOption(g.id, i, i + 1)} disabled={i === g.options.length - 1}
@@ -1305,7 +1334,26 @@ export default function ExperienceModal({ providerId, storageUid, companyId, com
                     </div>
                     <input style={{ ...inputStyle, marginTop: '0.5rem' }} placeholder={T.optDescPh} value={o.description || ''} onChange={(e) => updateOptionAt(g.id, i, { description: e.target.value })} />
                     {/* Eric (Dec 4): per night, people included, cut-off time. */}
-                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.75rem', alignItems: 'flex-end', marginTop: '0.5rem' }}>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.75rem 1.25rem', alignItems: 'flex-end', marginTop: '0.625rem' }}>
+                      {/* Max quantity sits on its own line with its own − / +,
+                          away from the price buttons: a tap meant for one was
+                          changing the other (Eric, Dec 4, item 13). */}
+                      {kind === 'extras' && (() => {
+                        const q = Math.max(1, o.maxQuantityPerBooking || 1)
+                        const setQ = (n: number) => updateOptionAt(g.id, i, { maxQuantityPerBooking: Math.min(99, Math.max(1, n)) })
+                        const sb: React.CSSProperties = { width: '1.875rem', height: '1.875rem', borderRadius: '50%', border: '1px solid var(--db-border-gold)', background: 'transparent', color: 'var(--db-text)', fontSize: '1rem', lineHeight: 1, cursor: 'pointer' }
+                        return (
+                          <div>
+                            <label style={miniLabel}>{T.optMax}</label>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                              <button type="button" aria-label={`${T.optMax} −`} onClick={() => setQ(q - 1)} disabled={q <= 1} style={{ ...sb, opacity: q <= 1 ? 0.35 : 1 }}>−</button>
+                              <input inputMode="numeric" aria-label={T.optMax} value={q} onChange={(e) => setQ(parseInt(e.target.value.replace(/[^0-9]/g, ''), 10) || 1)}
+                                style={{ ...inputStyle, width: '3.25rem', textAlign: 'center', padding: '0.375rem 0.25rem' }} />
+                              <button type="button" aria-label={`${T.optMax} +`} onClick={() => setQ(q + 1)} style={sb}>+</button>
+                            </div>
+                          </div>
+                        )
+                      })()}
                       {(stayListing || g.kind === 'extra_guests') && (
                         <label style={{ display: 'flex', gap: '0.375rem', alignItems: 'center', fontFamily: 'var(--font-sans)', fontSize: '0.75rem', color: 'var(--db-text)', cursor: 'pointer' }}>
                           <input type="checkbox" checked={!!o.perNight} style={{ accentColor: 'var(--db-gold)' }}
@@ -1352,6 +1400,7 @@ export default function ExperienceModal({ providerId, storageUid, companyId, com
                     )}
                   </div>
                 )})}
+                {g.options.length > 1 && <p style={{ ...hintStyle, margin: '0 0 0.5rem' }}>{T.sortNote}</p>}
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.75rem', marginTop: '0.25rem' }}>
                   {kind === 'extras' && (EXTRAS_SUGGESTIONS[form.category || ''] || []).filter((sg) => !g.options.some((o) => o.name.trim().toLowerCase() === sg[locale].toLowerCase())).length > 0 && (
                     <div style={{ margin: '0 0 0.75rem' }}>

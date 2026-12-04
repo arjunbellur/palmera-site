@@ -5,7 +5,10 @@
 // legacy `category`, `availability`/`closedDays`, `cancelDeadlineHours`,
 // `guests`, `currency`, `needsReview`. Photos are never set here: a listing
 // made through the connector stays a draft until a person adds them.
-import type { CancellationTier, Experience, Option, OptionGroup } from '@/lib/schema'
+import type { CancellationTier, Experience, Option, OptionGroup, OptionGroupKind } from '@/lib/schema'
+import { cheapestFirst } from '@/lib/listing-options'
+import { mapsLinkFor, parseMapsLink } from '@/lib/maps-link'
+import { whatsappNumber } from '@/lib/contact'
 import { DEFAULT_TIER_HOURS } from '@/lib/schema'
 import { availabilityFromSchedule } from '@/lib/availability'
 import { classifyListing, isMainCategoryId, isSubcategoryId, legacyCategoryFor, mainOfSub, type MainCategoryId } from '@/lib/categories'
@@ -14,11 +17,23 @@ export const LISTING_LANGUAGES = ['French', 'English', 'Wolof', 'Arabic', 'Spani
 export const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as const
 export const TIERS: CancellationTier[] = ['flexible', 'moderate', 'strict', 'firm', 'week', 'two_weeks', 'month', 'non_refundable']
 
+export const SET_TYPES: OptionGroupKind[] = ['tickets', 'tables', 'bottles', 'extra_guests']
+
 export interface OptionGroupInput {
   name: string
   /** choice = the guest must pick exactly one · extras = optional add-ons, several allowed */
   kind: 'choice' | 'extras'
-  options: { name: string; price?: number; description?: string; maxQuantity?: number }[]
+  /** What an extras set is, so the apps give it its own section (stored as `optionGroups[].kind`). */
+  type?: OptionGroupKind | null
+  options: {
+    name: string; price?: number; description?: string; maxQuantity?: number
+    /** Charged once per night of a stay. */
+    perNight?: boolean
+    /** The option leaves the app at this moment: "YYYY-MM-DDTHH:MM", Dakar time. */
+    availableUntil?: string | null
+    /** People a table includes. */
+    peopleIncluded?: number | null
+  }[]
 }
 
 export interface ListingInput {
@@ -29,11 +44,25 @@ export interface ListingInput {
   city?: string
   location?: string
   mapsLink?: string | null
+  /** Where the listing sits on the app's map. */
+  pin?: { lat: number; lng: number } | null
   mode?: 'paid' | 'reservation'
   price?: number | null
   priceUnit?: 'flat' | 'per_person'
   confirmationType?: 'instant' | 'provider_confirmed'
   cancellationTier?: CancellationTier
+  /** A sentence guests read under the cancellation terms. */
+  cancellationNote?: string | null
+  /** Listed with a "Coming soon" label; booking is off. */
+  comingSoon?: boolean
+  /** Minimum age, e.g. 18. */
+  minAge?: number | null
+  /** No public price: the guest sends a request and the partner answers. */
+  priceOnRequest?: boolean
+  /** Stays: nightly price by number of guests. */
+  occupancyPrices?: { guests: number; price: number }[]
+  /** Yearly seasons, "MM-DD" inclusive, each with its own price. */
+  seasonalPrices?: { name?: string; start: string; end: string; price: number }[]
   minGuests?: number
   maxGuests?: number
   /** A dated one-time event (Dakar time). Mutually exclusive with `hours`. */
@@ -53,7 +82,7 @@ export interface ListingInput {
 }
 
 export interface ListingRefs {
-  company: { id: string; name: string; providerId: string; city?: string }
+  company: { id: string; name: string; providerId: string; city?: string; whatsapp?: string }
   enabledCities: string[]
   tierHours: Partial<Record<CancellationTier, number>>
 }
@@ -65,6 +94,8 @@ export type BuiltListing =
 
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/
 const DATE = /^\d{4}-\d{2}-\d{2}$/
+const MMDD = /^(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/
+const DATETIME = /^\d{4}-\d{2}-\d{2}T([01]\d|2[0-3]):[0-5]\d$/
 const clean = (v: unknown, max: number) => String(v ?? '').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '').trim().slice(0, max)
 const list = (v: unknown, maxItems: number, maxLen: number) => (Array.isArray(v) ? v.map((x) => clean(x, maxLen)).filter(Boolean).slice(0, maxItems) : [])
 /** A whole number, or NaN — 12.5 is rejected, never rounded (money and head counts). */
@@ -73,7 +104,7 @@ const int = (v: unknown) => (typeof v === 'number' && Number.isInteger(v) ? v : 
 /** Build the full document from a complete input. `existingGroups` keeps the
  *  current option groups (and their ids) when an update does not touch them;
  *  `existingHasPaidOption` then decides the currency the same way. */
-export function buildListing(input: ListingInput, refs: ListingRefs, existing?: { optionGroups: OptionGroup[]; hasPaidOption: boolean }): BuiltListing {
+export function buildListing(input: ListingInput, refs: ListingRefs, existing?: { optionGroups: OptionGroup[]; hasPaidOption: boolean; customNotes?: string | null }): BuiltListing {
   const problems: string[] = []
   const title = clean(input.title, 120)
   if (!title) problems.push('title is required')
@@ -95,10 +126,14 @@ export function buildListing(input: ListingInput, refs: ListingRefs, existing?: 
   // ── Price
   const priceIn = input.price == null ? null : int(input.price)
   if (priceIn !== null && (Number.isNaN(priceIn) || priceIn < 0 || priceIn > 100_000_000)) problems.push('price must be a whole number of XOF')
-  const mode = input.mode ?? (priceIn && priceIn > 0 ? 'paid' : 'reservation')
+  const priceOnRequest = input.priceOnRequest === true
+  const mode = priceOnRequest ? 'reservation' : (input.mode ?? (priceIn && priceIn > 0 ? 'paid' : 'reservation'))
   if (mode !== 'paid' && mode !== 'reservation') problems.push('mode must be paid or reservation')
+  if (priceOnRequest && input.mode === 'paid') problems.push('priceOnRequest listings have no price: leave mode out or use "reservation"')
   const isPaid = mode === 'paid'
-  if (isPaid && !(priceIn && priceIn > 0)) problems.push('a paid listing needs a price above 0 (XOF); use mode "reservation" for free bookings')
+  // A paid listing may have a base price of 0 when its options carry the
+  // price (ticket tiers, tables): checked below, once the options are known.
+  const basePrice = isPaid ? (priceIn && priceIn > 0 ? priceIn : 0) : null
   const priceUnit = input.priceUnit ?? 'flat'
   if (priceUnit !== 'flat' && priceUnit !== 'per_person') problems.push('priceUnit must be flat or per_person')
   const confirmationType = input.confirmationType ?? 'provider_confirmed'
@@ -124,6 +159,8 @@ export function buildListing(input: ListingInput, refs: ListingRefs, existing?: 
       // Dakar is UTC all year, so the wall-clock time IS the UTC time.
       eventDate = new Date(`${date}T${start}:00Z`); eventEnd = new Date(`${date}T${end}:00Z`)
       if (Number.isNaN(eventDate.getTime())) { problems.push('event.date is not a real date'); eventDate = null; eventEnd = null }
+      // An end at or before the start is the next day (a party from 23:00 to 05:00), as in the editor.
+      else if (eventEnd.getTime() <= eventDate.getTime()) eventEnd = new Date(eventEnd.getTime() + 86400_000)
     }
   }
   let schedule: Experience['schedule'] = null
@@ -158,6 +195,14 @@ export function buildListing(input: ListingInput, refs: ListingRefs, existing?: 
   const badLang = languages.find((l) => !(LISTING_LANGUAGES as readonly string[]).includes(l))
   if (badLang) problems.push(`languages: "${badLang}" is not one of ${LISTING_LANGUAGES.join(', ')}`)
   const mapsLink = input.mapsLink ? clean(input.mapsLink, 500) : null
+  let pin: { lat: number; lng: number } | null = null
+  if (input.pin) {
+    const la = Number(input.pin.lat), ln = Number(input.pin.lng)
+    if (!Number.isFinite(la) || !Number.isFinite(ln) || Math.abs(la) > 90 || Math.abs(ln) > 180) problems.push('pin needs lat (-90 to 90) and lng (-180 to 180), for example from find_place')
+    else pin = { lat: la, lng: ln }
+  }
+  // The pin wins; otherwise the link's own coordinates, when it has any.
+  const coords = pin ?? (mapsLink ? parseMapsLink(mapsLink) : null)
   if (mapsLink && !/^https:\/\/(maps\.app\.goo\.gl|goo\.gl\/maps|(www\.)?google\.[a-z.]+\/maps|maps\.google\.[a-z.]+)\//i.test(mapsLink)) problems.push('mapsLink must be a Google Maps https link')
 
   // ── Option groups (only when given — an update that omits them keeps what is there)
@@ -182,26 +227,68 @@ export function buildListing(input: ListingInput, refs: ListingRefs, existing?: 
           const p = o?.price == null ? 0 : int(o.price)
           if (Number.isNaN(p) || p < 0 || p > 100_000_000) problems.push(`optionGroups[${gi}].options[${oi}].price must be a whole number of XOF (0 = free)`)
           const mq = o?.maxQuantity == null ? 1 : int(o.maxQuantity)
+          const pi = o?.peopleIncluded == null ? null : int(o.peopleIncluded)
+          if (pi !== null && (Number.isNaN(pi) || pi < 1 || pi > 100)) problems.push(`optionGroups[${gi}].options[${oi}].peopleIncluded must be a whole number from 1 to 100`)
+          let until: Date | null = null
+          if (o?.availableUntil) {
+            // Dakar is UTC all year, so the wall-clock time IS the UTC time.
+            if (!DATETIME.test(String(o.availableUntil))) problems.push(`optionGroups[${gi}].options[${oi}].availableUntil must be YYYY-MM-DDTHH:MM (Dakar time)`)
+            else until = new Date(`${o.availableUntil}:00Z`)
+          }
           return { groupId: id, name: oname, description: clean(o?.description, 300), img: null, gallery: [], price: Number.isNaN(p) ? 0 : p,
-            maxQuantityPerBooking: Number.isNaN(mq) || mq < 1 ? 1 : Math.min(mq, 99), active: true, sortOrder: oi }
+            maxQuantityPerBooking: Number.isNaN(mq) || mq < 1 ? 1 : Math.min(mq, 99), active: true, sortOrder: oi,
+            perNight: o?.perNight === true, availableUntil: until as unknown as Option['availableUntil'],
+            peopleIncluded: pi !== null && !Number.isNaN(pi) ? pi : null }
         }),
       }
     })
+    // Cheapest first inside each set: the order guests see (Eric, Dec 4, item 16).
+    groups = groups.map((g) => ({ ...g, options: cheapestFirst(g.options).map((o, i) => ({ ...o, sortOrder: i })) }))
+    input.optionGroups.slice(0, 12).forEach((g, gi) => {
+      const type = g?.type == null ? null : String(g.type)
+      if (type && !(SET_TYPES as string[]).includes(type)) problems.push(`optionGroups[${gi}].type must be one of ${SET_TYPES.join(', ')}, or left out`)
+      else if (type && g?.kind !== 'extras') problems.push(`optionGroups[${gi}].type "${type}" needs kind "extras"`)
+      else if (groups) groups[gi] = { ...groups[gi], kind: type as OptionGroupKind | null }
+    })
   }
+
+  // ── Fields added with the Dec 2026 editor (seasons, prices by guests, age, coming soon)
+  const paidOption = groups ? groups.some((g) => g.options.some((o) => (o.price || 0) > 0)) : !!existing?.hasPaidOption
+  if (isPaid && basePrice === 0 && !paidOption) problems.push('a paid listing needs a price above 0 (XOF), or at least one option with a price; use mode "reservation" for free bookings')
+  const minAge = input.minAge == null ? null : int(input.minAge)
+  if (minAge !== null && (Number.isNaN(minAge) || minAge < 0 || minAge > 99)) problems.push('minAge must be a whole number, for example 18')
+  const seasonalPrices = (Array.isArray(input.seasonalPrices) ? input.seasonalPrices.slice(0, 12) : []).map((s, i) => {
+    const price = int(s?.price)
+    if (!MMDD.test(String(s?.start)) || !MMDD.test(String(s?.end))) problems.push(`seasonalPrices[${i}].start and .end must be MM-DD`)
+    if (Number.isNaN(price) || price <= 0) problems.push(`seasonalPrices[${i}].price must be a whole number of XOF above 0`)
+    return { name: clean(s?.name, 60), start: String(s?.start), end: String(s?.end), price }
+  })
+  const occupancyPrices = (Array.isArray(input.occupancyPrices) ? input.occupancyPrices.slice(0, 20) : []).map((r, i) => {
+    const guests = int(r?.guests), price = int(r?.price)
+    if (Number.isNaN(guests) || guests < 1 || Number.isNaN(price) || price <= 0) problems.push(`occupancyPrices[${i}] needs whole numbers: guests (1 or more) and price (above 0)`)
+    return { guests, price }
+  }).sort((a, b) => a.guests - b.guests)
+  if (!isPaid && (seasonalPrices.length || occupancyPrices.length)) problems.push('seasonalPrices and occupancyPrices only apply to paid listings')
   if (problems.length) return { ok: false, problems }
 
-  const paidOption = groups ? groups.some((g) => g.options.some((o) => (o.price || 0) > 0)) : !!existing?.hasPaidOption
-  const optionGroups: OptionGroup[] = groups ? groups.map(({ options: _o, ...g }) => { void _o; return g }) : (existing?.optionGroups ?? [])
+  const optionGroups: OptionGroup[] = groups ? groups.map(({ options: _o, ...g }) => { void _o; return { ...g, kind: g.kind ?? null } }) : (existing?.optionGroups ?? [])
   const scheduleType: Experience['scheduleType'] = isOneTime ? 'one_time' : 'ongoing'
   const appHours = availabilityFromSchedule(scheduleType, schedule)
   const data: Partial<Experience> = {
     providerId: refs.company.providerId, companyId: refs.company.id, provider: refs.company.name || '',
     title, description: clean(input.description, 4000), location: clean(input.location, 200),
     mainCategory: main, subcategory: sub as Experience['subcategory'], category: legacyCategoryFor(main, sub), city,
-    mapsLink, lat: null, lng: null,
-    mode, price: isPaid ? priceIn : null, priceUnit, currency: isPaid || paidOption ? 'XOF' : null,
+    // The pin follows the link when the link carries coordinates. A short
+    // link (maps.app.goo.gl) carries none: the stored pin is then left alone
+    // instead of being cleared, as it used to be on every connector edit.
+    mapsLink: mapsLink ?? (pin ? mapsLinkFor(pin.lat, pin.lng) : null),
+    ...(coords ? { lat: coords.lat, lng: coords.lng } : mapsLink ? {} : { lat: null, lng: null }),
+    whatsapp: whatsappNumber(refs.company.whatsapp) || null,
+    mode, price: basePrice, priceUnit, currency: isPaid || paidOption ? 'XOF' : null,
     confirmationType,
-    cancellationPolicy: { tier, customNotes: null, policyVersion: 'v1' },
+    cancellationPolicy: { tier, customNotes: input.cancellationNote === undefined ? (existing?.customNotes ?? null) : (clean(input.cancellationNote, 300) || null), policyVersion: 'v1' },
+    comingSoon: input.comingSoon === true, priceOnRequest, minAge: minAge && minAge > 0 ? minAge : null,
+    seasonalPrices: isPaid ? seasonalPrices : [], occupancyPrices: isPaid ? occupancyPrices : [],
     cancelDeadlineHours: refs.tierHours[tier] ?? DEFAULT_TIER_HOURS[tier],
     scheduleType, eventDate: eventDate as unknown as Experience['eventDate'], eventEnd: eventEnd as unknown as Experience['eventEnd'], schedule,
     ...(appHours ?? {}),
@@ -221,7 +308,9 @@ export function publishBlockers(e: Partial<Experience>): string[] {
     !e.title && 'title',
     !e.mainCategory && !e.category && 'category',
     !e.city && 'city',
-    e.mode === 'paid' && !(e.price && e.price > 0) && 'price',
+    // A paid listing with a base price of 0 is priced by its options; a
+    // coming-soon listing needs no price yet.
+    e.mode === 'paid' && e.price == null && !e.comingSoon && 'price',
     !e.img && 'main photo (add it in the dashboard)',
     !e.mapsLink && 'Google Maps link',
     !e.cancellationPolicy?.tier && 'cancellation policy',
@@ -237,22 +326,29 @@ export function inputFromExisting(e: Partial<Experience>, options: Option[]): Li
     return v instanceof Date ? v : null
   }
   const hhmm = (d: Date | null) => (d ? d.toISOString().slice(11, 16) : undefined)
+  const stamp = (v: unknown) => { const d = toDate(v); return d ? d.toISOString().slice(0, 16) : null }
   const ev = toDate(e.eventDate), evEnd = toDate(e.eventEnd)
   const cls = isMainCategoryId(e.mainCategory) ? { main: e.mainCategory, sub: e.subcategory ?? null } : classifyListing({ category: e.category, title: e.title, tag: e.tag })
   const h = e.schedule?.hours
   return {
     title: e.title, description: e.description, mainCategory: cls.main, subcategory: cls.sub, city: e.city, location: e.location, mapsLink: e.mapsLink ?? null,
+    pin: typeof e.lat === 'number' && typeof e.lng === 'number' ? { lat: e.lat, lng: e.lng } : null,
     mode: e.mode, price: e.price ?? null, priceUnit: e.priceUnit, confirmationType: e.confirmationType,
-    cancellationTier: e.cancellationPolicy?.tier, minGuests: e.minGuests, maxGuests: e.maxGuests,
+    cancellationTier: e.cancellationPolicy?.tier, cancellationNote: e.cancellationPolicy?.customNotes ?? null,
+    comingSoon: !!e.comingSoon, minAge: e.minAge ?? null, priceOnRequest: !!e.priceOnRequest,
+    occupancyPrices: (e.occupancyPrices ?? []).map((r) => ({ guests: r.guests, price: r.price })),
+    seasonalPrices: (e.seasonalPrices ?? []).map((s) => ({ name: s.name, start: s.start, end: s.end, price: s.price })),
+    minGuests: e.minGuests, maxGuests: e.maxGuests,
     event: e.scheduleType === 'one_time' && ev ? { date: ev.toISOString().slice(0, 10), start: hhmm(ev), end: hhmm(evEnd) } : null,
     hours: e.scheduleType !== 'one_time' && h?.same ? { open: h.same.open, close: h.same.close, ...(e.schedule?.days?.length ? { days: e.schedule.days } : {}), ...(h.byDay && Object.keys(h.byDay).length ? { byDay: h.byDay as Record<string, { open: string; close: string } | null> } : {}) }
       : null,
     checkInTime: e.checkInTime ?? null, checkOutTime: e.checkOutTime ?? null, minNights: e.minNights ?? null,
     includes: e.includes ?? [], highlights: e.highlights ?? [], excludes: e.excludes ?? [], languages: e.languages ?? [], dressCode: e.dressCode ?? null,
     optionGroups: (e.optionGroups ?? []).map((g) => ({
-      name: g.name, kind: g.required ? 'choice' as const : 'extras' as const,
+      name: g.name, kind: g.required ? 'choice' as const : 'extras' as const, ...(g.kind ? { type: g.kind } : {}),
       options: options.filter((o) => o.groupId === g.id).sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0))
-        .map((o) => ({ name: o.name, price: o.price, ...(o.description ? { description: o.description } : {}), ...(o.maxQuantityPerBooking > 1 ? { maxQuantity: o.maxQuantityPerBooking } : {}) })),
+        .map((o) => ({ name: o.name, price: o.price, ...(o.description ? { description: o.description } : {}), ...(o.maxQuantityPerBooking > 1 ? { maxQuantity: o.maxQuantityPerBooking } : {}),
+          ...(o.perNight ? { perNight: true } : {}), ...(o.availableUntil ? { availableUntil: stamp(o.availableUntil) } : {}), ...(o.peopleIncluded ? { peopleIncluded: o.peopleIncluded } : {}) })),
     })),
   }
 }

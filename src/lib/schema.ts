@@ -248,6 +248,9 @@ export interface Experience {
   mode: ExperienceMode
   price: number | null            // BASE, tax-inclusive int; >0 iff paid; null iff reservation
   priceUnit: PriceUnit            // v3.2 — how BASE price applies
+  /** The business's booking WhatsApp, "+221…", copied from its company on
+   *  every save (Eric, Dec 4). The apps' Message button reads it from here. */
+  whatsapp?: string | null
   /** Seasonal pricing (Jordan, Dec 3) — see SeasonalPrice. */
   seasonalPrices?: SeasonalPrice[] | null
   // ── Eric, Dec 4 (all optional; the apps ignore what is absent) ──
@@ -303,7 +306,7 @@ export interface Experience {
   // optional; the app shows a "View menu" affordance when present.
   menuUrl?: string | null
   menuType?: 'pdf' | 'image' | null
-  lat: number | null              // derived from mapsLink when parseable; app's pin. Partners never type these.
+  lat: number | null              // the app's map pin: set with the pin picker, or read from mapsLink when it carries coordinates. The apps never read mapsLink.
   lng: number | null
   /** REMOVED as a concept (Jordan, 2026-08-23). A listing has no duration —
    *  it has bookable hours / check-in–out / an event window, and the

@@ -72,7 +72,7 @@ export default function AdminAiPage() {
   const { data, loaded, error, reload } = useSWRLite('admin:ai-keys', () => api<{ keys: KeyRow[]; audit: AuditRow[] }>('GET', '/api/admin/ai-keys'), [])
   const [label, setLabel] = useState('')
   const [live, setLive] = useState(false)
-  const [busy, setBusy] = useState<Client | 'revoke' | null>(null)
+  const [busy, setBusy] = useState<Client | 'revoke' | 'live' | null>(null)
   const [formError, setFormError] = useState('')
   const [fresh, setFresh] = useState<Fresh | null>(null)
   const [confirmRevoke, setConfirmRevoke] = useState<string | null>(null)
@@ -94,6 +94,13 @@ export default function AdminAiPage() {
   const revoke = async (id: string) => {
     setBusy('revoke')
     try { await api('DELETE', `/api/admin/ai-keys?id=${id}`); setConfirmRevoke(null); await reload() } catch (e) { setFormError(e instanceof Error ? e.message : 'Could not disconnect.') }
+    setBusy(null)
+  }
+  // Change what a connection may do without disconnecting it (Eric, Dec 4:
+  // his assistant could not edit live listings and he had no way to allow it).
+  const setLiveAllowed = async (id: string, allow: boolean) => {
+    setBusy('live'); setFormError('')
+    try { await api('PATCH', `/api/admin/ai-keys?id=${id}`, { live: allow }); await reload() } catch (e) { setFormError(e instanceof Error ? e.message : 'Could not change the permission.') }
     setBusy(null)
   }
   const guide = fresh && fresh.client !== 'other' ? CLIENTS[fresh.client] : null
@@ -157,7 +164,7 @@ export default function AdminAiPage() {
               <input type="checkbox" checked={live} onChange={(e) => setLive(e.target.checked)} style={{ marginTop: '2px', accentColor: 'var(--pf-gold)' }} />
               <span>
                 <span style={{ ...serif, fontSize: '13px', display: 'block' }}>Also let it publish and change what is live</span>
-                <span style={{ ...small, display: 'block' }}>Off: it drafts, you publish from the dashboard. On: it can publish, edit live listings and set Featured tonight.</span>
+                <span style={{ ...small, display: 'block' }}>Off: it drafts, you publish from the dashboard. On: it can publish, edit live listings and set Featured tonight, each time after you say yes in the chat. You can switch this later for any connection below.</span>
               </span>
             </label>
           </div>
@@ -178,6 +185,11 @@ export default function AdminAiPage() {
               </span>
               <span style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
                 {k.revokedAt ? <Chip tone="neutral">disconnected</Chip> : <Chip tone={k.scopes.includes('publish') ? 'alert' : 'gold'}>{k.scopes.includes('publish') ? 'can go live' : k.scopes.includes('write') ? 'drafts' : 'read only'}</Chip>}
+                {!k.revokedAt && confirmRevoke !== k.id && (
+                  <button type="button" disabled={busy !== null} onClick={() => setLiveAllowed(k.id, !k.scopes.includes('publish'))} className="pf-cap pf-cap-ghost" style={{ ...btn(false), color: 'var(--pf-text)' }}>
+                    {k.scopes.includes('publish') ? 'Back to drafts only' : 'Allow live changes'}
+                  </button>
+                )}
                 {!k.revokedAt && (confirmRevoke === k.id
                   ? <><button type="button" disabled={busy !== null} onClick={() => revoke(k.id)} className="pf-cap" style={{ ...btn(false), color: 'var(--pf-alert)', borderColor: 'var(--pf-alert)' }}>Disconnect now</button><button type="button" onClick={() => setConfirmRevoke(null)} style={{ ...small, background: 'transparent', border: 'none', cursor: 'pointer' }}>Keep</button></>
                   : <button type="button" onClick={() => setConfirmRevoke(k.id)} className="pf-cap pf-cap-ghost" style={{ ...btn(false), color: 'var(--pf-muted)' }}>Disconnect…</button>)}
