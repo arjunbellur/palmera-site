@@ -21,12 +21,18 @@ export function planOptionWrites(existing: Option[], groups: EditorGroups): Opti
   for (const g of groups) {
     // Cheapest first inside each set, the order guests see in the apps
     // (Eric, Dec 4, item 16). Equal prices keep the order the editor had.
-    cheapestFirst(g.options).forEach((o, index) => {
+    cheapestFirst(g.options.map((o) => ({ ...o, price: fromPrice(o, g) }))).forEach((o, index) => {
       const { id, _isNew, ...raw } = o
       void _isNew
       // Eric (Dec 4): never write undefined to Firestore.
+      const byGuests = guestPricesAllowed(g) ? cleanGuestPrices(raw.occupancyPrices) : []
       const data = { ...raw, sortOrder: index, perNight: !!raw.perNight, availableUntil: raw.availableUntil ?? null,
-                     peopleIncluded: raw.peopleIncluded && raw.peopleIncluded > 0 ? raw.peopleIncluded : null }
+                     peopleIncluded: raw.peopleIncluded && raw.peopleIncluded > 0 ? raw.peopleIncluded : null,
+                     // With prices by guests, `price` is the price for the
+                     // smallest party listed: the "from" price, and what an
+                     // app build that does not read the table charges.
+                     price: byGuests.length ? byGuests[0].price : raw.price,
+                     occupancyPrices: byGuests.length ? byGuests : null }
       // An id the store does not have (a duplicated listing's copies, or an
       // id used twice) becomes a new document rather than being trusted.
       const keep = !!id && existingIds.has(id) && !kept.has(id)
@@ -35,6 +41,48 @@ export function planOptionWrites(existing: Option[], groups: EditorGroups): Opti
     })
   }
   return { sets, deletes: [...existingIds].filter((id) => !kept.has(id)) }
+}
+
+/** An option's price table by number of guests, ready to store: whole
+ *  numbers, one row per party size (the last one entered wins), smallest
+ *  party first. Rows without a party size are dropped; a price of 0 is kept
+ *  (included at no extra cost for that party size). */
+export function cleanGuestPrices(rows: unknown): { guests: number; price: number }[] {
+  if (!Array.isArray(rows)) return []
+  const byGuests = new Map<number, number>()
+  for (const r of rows) {
+    const guests = Math.round(Number((r as { guests?: unknown })?.guests))
+    const price = Math.round(Number((r as { price?: unknown })?.price))
+    if (!Number.isFinite(guests) || guests < 1 || guests > 50 || !Number.isFinite(price) || price < 0) continue
+    byGuests.set(guests, price)
+  }
+  return [...byGuests.entries()].sort((a, b) => a[0] - b[0]).map(([guests, price]) => ({ guests, price }))
+}
+
+/** Sets where the guests ARE the thing bought (tickets, tables, extra
+ *  guests) cannot also price by party size. */
+export function guestPricesAllowed(group: { kind?: string | null }): boolean {
+  return !['tickets', 'tables', 'extra_guests'].includes(group.kind || '')
+}
+
+/** True when an option costs something for at least one party size. */
+export function optionHasPrice(o: { price?: number | null; occupancyPrices?: unknown }): boolean {
+  return (o.price || 0) > 0 || cleanGuestPrices(o.occupancyPrices).some((r) => r.price > 0)
+}
+
+/** The price an option is listed and sorted at. */
+function fromPrice(o: { price?: number | null; occupancyPrices?: unknown }, group: { kind?: string | null }): number {
+  const rows = guestPricesAllowed(group) ? cleanGuestPrices(o.occupancyPrices) : []
+  return rows.length ? rows[0].price : (o.price || 0)
+}
+
+/** The price a party of `guests` pays for an option: the row for exactly
+ *  that many, else the next larger party, else the largest listed. The same
+ *  rule the apps use for a listing's `occupancyPrices`. */
+export function optionPriceFor(o: { price?: number | null; occupancyPrices?: unknown }, guests: number): number {
+  const rows = cleanGuestPrices(o.occupancyPrices)
+  if (!rows.length) return o.price || 0
+  return (rows.find((r) => r.guests === guests) ?? rows.find((r) => r.guests > guests) ?? rows[rows.length - 1]).price
 }
 
 /** Options in the order guests see them: price ascending, ties in their

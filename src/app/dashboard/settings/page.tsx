@@ -6,10 +6,10 @@ import { getProvider, updateProvider, getCountersignature, type Countersignature
 import dynamic from 'next/dynamic'
 const AgreementDocument = dynamic(() => import('@/components/dashboard/AgreementDocument'), { ssr: false })
 import {
-  getAgreement, formatAgreementDate,
-  AGREEMENT_VERSION, PALMERA_SIGNATORY,
+  formatAgreementDate, PALMERA_SIGNATORY,
   type AgreementLocale, type AgreementSignatures,
 } from '@/lib/partner-agreement'
+import { usePartnerContract } from '@/lib/use-partner-contract'
 
 interface SignoffRecord {
   signedAt?: string
@@ -33,6 +33,7 @@ const T: Record<string, Record<string, string>> = {
     sign: 'Confirmer et signer', processing: 'Traitement…',
     print: 'Imprimer / Enregistrer en PDF', version: 'Version',
     notConfigured: 'La signature est indisponible : le représentant autorisé de Palmera n’est pas encore configuré. Contactez Palmera.',
+    loading: 'Chargement de votre convention…', loadError: 'Votre convention n’a pas pu être chargée. Rien n’a été signé.', retry: 'Réessayer',
   },
   en: {
     eyebrow: 'Terms & Sign-off', title: 'Partnership Agreement',
@@ -46,6 +47,7 @@ const T: Record<string, Record<string, string>> = {
     sign: 'Confirm & sign', processing: 'Processing…',
     print: 'Print / Save as PDF', version: 'Version',
     notConfigured: 'Signing is unavailable: Palmera’s authorized representative is not yet configured. Please contact Palmera.',
+    loading: 'Loading your agreement…', loadError: 'Your agreement could not be loaded. Nothing has been signed.', retry: 'Try again',
   },
 }
 
@@ -84,10 +86,13 @@ export default function SettingsPage() {
   }, [router])
 
   const t = (k: string) => T[locale]?.[k] || T.fr[k]
-  const content = useMemo(() => getAgreement(locale), [locale])
+  // This partner's own copy when Palmera prepared one, else the standard text.
+  // Nothing is shown or signable until it is known which.
+  const contract = usePartnerContract(uid || null)
+  const content = useMemo(() => contract.content(locale), [contract, locale])
 
   const alreadySigned = !!signoff?.signedAt
-  const canSign = !!typedSignature.trim() && !!signatoryRole.trim() && acknowledged && scrolledToEnd && !saving
+  const canSign = contract.state === 'ready' && !!typedSignature.trim() && !!signatoryRole.trim() && acknowledged && scrolledToEnd && !saving
 
   // Executed signature block, rendered from the stored records (not live form state).
   // Provider side comes from the partner's signoff; Palmera side from the admin
@@ -123,7 +128,7 @@ export default function SettingsPage() {
       signedBy: businessName,
       typedSignature: typedSignature.trim(),
       signatoryRole: signatoryRole.trim(),
-      agreementVersion: AGREEMENT_VERSION,
+      agreementVersion: contract.versionId,
       businessName,
     }
     await updateProvider(uid, { signoff: record, onboardingStage: 'active' })
@@ -175,16 +180,25 @@ export default function SettingsPage() {
             height cache (scroll hit a wall mid-document) and pushed the
             Print/Save action thousands of pixels down. The box keeps the
             action visible; the print stylesheet unrolls it on paper. */}
-        <AgreementDocument
-          content={content}
-          locale={locale}
-          signatures={signatures}
-          maxHeight="30rem"
-          onScrolledToEnd={alreadySigned ? undefined : () => setScrolledToEnd(true)}
-        />
+        {contract.state === 'ready' ? (
+          <AgreementDocument
+            content={content}
+            locale={locale}
+            signatures={signatures}
+            maxHeight="30rem"
+            onScrolledToEnd={alreadySigned ? undefined : () => setScrolledToEnd(true)}
+          />
+        ) : contract.state === 'loading' ? (
+          <p style={{ fontFamily: 'var(--font-sans)', fontSize: '0.8125rem', color: 'var(--db-text-faint)', margin: 0 }}>{t('loading')}</p>
+        ) : (
+          <div role="alert" style={{ border: '1px solid var(--db-border-subtle)', borderRadius: '0.5rem', padding: '1rem 1.25rem' }}>
+            <p style={{ fontFamily: 'var(--font-sans)', fontSize: '0.875rem', color: 'var(--db-alert)', margin: '0 0 0.75rem' }}>{t('loadError')}</p>
+            <button onClick={contract.retry} style={{ padding: '0.5rem 1rem', background: 'transparent', border: '1px solid var(--db-border-gold)', borderRadius: '0.375rem', color: 'var(--db-text)', fontSize: '0.8125rem', fontFamily: 'var(--font-sans)', cursor: 'pointer' }}>{t('retry')}</button>
+          </div>
+        )}
       </div>
 
-      {alreadySigned ? (
+      {contract.state !== 'ready' ? null : alreadySigned ? (
         <button className="no-print" onClick={() => window.print()}
           style={{ padding: '0.625rem 1.25rem', background: 'transparent', border: '1px solid var(--db-border-gold)', borderRadius: '0.375rem', color: 'var(--db-text-muted)', fontSize: '0.8125rem', fontFamily: 'var(--font-sans)', letterSpacing: '0.04em', cursor: 'pointer' }}>
           {t('print')}

@@ -1,0 +1,135 @@
+// A partner's own copy of the Partnership Agreement: its shape, the checks it
+// must pass before it is stored, and how it compares with the standard text.
+// Pure (no database), so the admin editor and the server share one definition.
+//
+// The standard text is src/lib/partner-agreement-content.ts and is never
+// edited here. A partner's copy starts as that text and is changed section by
+// section; each section remembers which standard section it came from
+// (`origin`), so "what is different for this partner" survives sections being
+// added or removed.
+import { AGREEMENT_VERSION, getAgreement, type AgreementBlock, type AgreementContent, type AgreementLocale, type AgreementSection } from './partner-agreement'
+
+export type ContractSection = AgreementSection & {
+  /** Index of the standard section this one started as; null for a section
+   *  written for this partner. */
+  origin: number | null
+}
+export interface ContractContent extends AgreementContent { sections: ContractSection[] }
+export type ContractPair = Record<AgreementLocale, ContractContent>
+export const CONTRACT_LOCALES: AgreementLocale[] = ['en', 'fr']
+
+/** What `signoff.agreementVersion` holds for a partner-specific contract. */
+export const CUSTOM_PREFIX = 'custom-'
+export const isCustomVersion = (v: string | null | undefined): boolean => !!v && v.startsWith(CUSTOM_PREFIX)
+
+/** The standard agreement in the editable shape. */
+export function standardContract(): ContractPair {
+  const one = (l: AgreementLocale): ContractContent => {
+    const a = getAgreement(l)
+    return { title: a.title, intro: a.intro.map(copyBlock), sections: a.sections.map((s, i) => ({ heading: s.heading, blocks: s.blocks.map(copyBlock), origin: i })) }
+  }
+  return { en: one('en'), fr: one('fr') }
+}
+const copyBlock = (b: AgreementBlock): AgreementBlock => (b.kind === 'ul' ? { kind: 'ul', items: [...b.items] } : { kind: b.kind, text: b.text })
+
+export class ContractError extends Error {
+  constructor(message: string, public status = 400) { super(message) }
+}
+
+const LIMITS = { sections: 80, blocks: 120, text: 8000, items: 60, heading: 300 }
+const text = (v: unknown, max: number, where: string): string => {
+  if (typeof v !== 'string') throw new ContractError(`${where} must be text`)
+  const s = v.replace(/\r\n?/g, '\n').trim()
+  if (s.length > max) throw new ContractError(`${where} is too long (${s.length} characters, at most ${max})`)
+  return s
+}
+function cleanBlocks(v: unknown, where: string): AgreementBlock[] {
+  if (!Array.isArray(v)) throw new ContractError(`${where} must be a list`)
+  if (v.length > LIMITS.blocks) throw new ContractError(`${where} has too many paragraphs`)
+  const out: AgreementBlock[] = []
+  v.forEach((raw, i) => {
+    const b = (raw ?? {}) as { kind?: unknown; text?: unknown; items?: unknown }
+    if (b.kind === 'ul') {
+      if (!Array.isArray(b.items) || b.items.length > LIMITS.items) throw new ContractError(`${where}, list ${i + 1} is not valid`)
+      const items = b.items.map((it, j) => text(it, LIMITS.text, `${where}, list ${i + 1}, line ${j + 1}`)).filter(Boolean)
+      if (items.length) out.push({ kind: 'ul', items })
+    } else if (b.kind === 'p' || b.kind === 'h') {
+      const t = text(b.text, LIMITS.text, `${where}, paragraph ${i + 1}`)
+      // An emptied paragraph is a deleted paragraph.
+      if (t) out.push({ kind: b.kind, text: t })
+    } else throw new ContractError(`${where}, paragraph ${i + 1} has an unknown type`)
+  })
+  return out
+}
+
+/** One language of a contract, checked and in a fixed key order (so the same
+ *  text always produces the same fingerprint). Throws ContractError. */
+export function cleanContent(v: unknown, locale: AgreementLocale): ContractContent {
+  const c = (v ?? {}) as { title?: unknown; intro?: unknown; sections?: unknown }
+  const L = locale.toUpperCase()
+  const standardCount = getAgreement(locale).sections.length
+  if (!Array.isArray(c.sections)) throw new ContractError(`${L}: sections are missing`)
+  if (c.sections.length < 1) throw new ContractError(`${L}: the contract has no sections left`)
+  if (c.sections.length > LIMITS.sections) throw new ContractError(`${L}: too many sections`)
+  const seen = new Set<number>()
+  const sections = c.sections.map((raw, i) => {
+    const s = (raw ?? {}) as { heading?: unknown; blocks?: unknown; origin?: unknown }
+    const heading = text(s.heading, LIMITS.heading, `${L} section ${i + 1} title`)
+    if (!heading) throw new ContractError(`${L}: section ${i + 1} needs a title`)
+    const blocks = cleanBlocks(s.blocks, `${L} section "${heading.slice(0, 40)}"`)
+    if (!blocks.length) throw new ContractError(`${L}: section "${heading.slice(0, 60)}" is empty. Remove the section or give it text.`)
+    let origin: number | null = null
+    if (typeof s.origin === 'number' && Number.isInteger(s.origin) && s.origin >= 0 && s.origin < standardCount && !seen.has(s.origin)) { origin = s.origin; seen.add(origin) }
+    return { heading, blocks, origin }
+  })
+  return { title: text(c.title, LIMITS.heading, `${L} title`) || getAgreement(locale).title, intro: cleanBlocks(c.intro, `${L} introduction`), sections }
+}
+
+export function cleanPair(v: unknown): ContractPair {
+  const p = (v ?? {}) as Partial<Record<AgreementLocale, unknown>>
+  return { en: cleanContent(p.en, 'en'), fr: cleanContent(p.fr, 'fr') }
+}
+
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
+const sectionText = (s: AgreementSection) => ({ heading: s.heading, blocks: s.blocks })
+
+export interface ContractChanges {
+  /** Standard sections whose text differs (by standard index). */
+  changed: number[]
+  /** Standard sections that are gone. */
+  removed: number[]
+  /** Sections written for this partner (their position in the contract). */
+  added: number[]
+  intro: boolean
+  /** Kept standard sections no longer in their standard order. */
+  reordered: boolean
+}
+/** How one language of a contract differs from the standard text. */
+export function changesIn(content: ContractContent, locale: AgreementLocale): ContractChanges {
+  const std = getAgreement(locale)
+  const changed: number[] = [], added: number[] = []
+  const kept: number[] = []
+  content.sections.forEach((s, i) => {
+    if (s.origin == null) { added.push(i); return }
+    kept.push(s.origin)
+    if (!same(sectionText(s), sectionText(std.sections[s.origin]))) changed.push(s.origin)
+  })
+  const removed = std.sections.map((_, i) => i).filter((i) => !kept.includes(i))
+  return { changed: changed.sort((a, b) => a - b), removed, added, intro: !same(content.intro, std.intro) || content.title !== std.title,
+    reordered: kept.some((o, i) => i > 0 && o < kept[i - 1]) }
+}
+export const hasChanges = (c: ContractChanges) => c.changed.length + c.removed.length + c.added.length > 0 || c.intro || c.reordered
+export const isStandardPair = (p: ContractPair) => CONTRACT_LOCALES.every((l) => !hasChanges(changesIn(p[l], l)))
+
+/** Standard sections touched in one language and left alone in the other, and
+ *  whether the number of added sections differs: the cases where the English
+ *  and French contracts no longer say the same thing. */
+export function languageGaps(p: ContractPair): { onlyEn: number[]; onlyFr: number[]; addedDiffers: boolean; introDiffers: boolean } {
+  const en = changesIn(p.en, 'en'), fr = changesIn(p.fr, 'fr')
+  const touched = (c: ContractChanges) => new Set([...c.changed, ...c.removed])
+  const te = touched(en), tf = touched(fr)
+  return { onlyEn: [...te].filter((i) => !tf.has(i)).sort((a, b) => a - b), onlyFr: [...tf].filter((i) => !te.has(i)).sort((a, b) => a - b),
+    addedDiffers: en.added.length !== fr.added.length, introDiffers: en.intro !== fr.intro }
+}
+
+export { AGREEMENT_VERSION }

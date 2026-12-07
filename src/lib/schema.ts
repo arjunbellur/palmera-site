@@ -360,6 +360,13 @@ export interface Option {
   availableUntil?: TS | null
   /** Eric (Dec 4) P1-3: people a table includes (entry included). */
   peopleIncluded?: number | null
+  /** Eric (Dec 6): the option's price by number of guests, like a hotel
+   *  rate card (half board +10,000 for 1 guest, +20,000 for 2). Same shape and
+   *  same pick rule as the listing's `occupancyPrices`: the row for exactly
+   *  that party, else the next larger, else the largest. When set, `price`
+   *  holds the smallest party's price. Never on tickets / tables /
+   *  extra_guests sets. Honours `perNight`. */
+  occupancyPrices?: { guests: number; price: number }[] | null
 }
 
 // ══════════════════════════════════════════════════════════════════════════

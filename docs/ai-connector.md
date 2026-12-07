@@ -59,7 +59,7 @@ does: the server tells it to confirm first.
 | `get_featured` | read | Featured tonight per city |
 | `create_company` | write | Set up a new business with a new partner account for its contact person, or add a business under an existing partner; `dryRun` previews |
 | `update_company` | write (`publish` if the business has live listings) | Change business profile fields; `dryRun` previews |
-| `create_listing` | write | New draft listing for a business, with every field the dashboard editor has (ticket and table sets, per-night extras, cut-off times, seasons, prices by guests, coming soon, minimum age, price on request, map pin); `dryRun` previews without saving |
+| `create_listing` | write | New draft listing for a business, with every field the dashboard editor has (ticket and table sets, per-night extras, cut-off times, seasons, prices by guests for the listing and for each option (`occupancyPrices` on an option: a hotel rate card; the apps charge the first row until they read it), coming soon, minimum age, price on request, map pin); `dryRun` previews without saving |
 | `update_listing` | write (`publish` if the listing is live) | Change any fields; `dryRun` previews. A live listing also needs `confirmLive: true`, sent only after the person approved the change in the chat |
 | `set_listing_media` | write (`publish` if the listing is live) | Main photo and gallery from links, gallery order, removing photos |
 | `set_listing_status` | publish | Publish, unpublish or return to draft; refuses to publish a listing with no photo, no map link or no price |

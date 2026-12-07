@@ -10,7 +10,8 @@ import dynamic from 'next/dynamic'
 import { usePartner } from '../PartnerContext'
 import { t } from '../i18n'
 import { getCountersignature, type Countersignature } from '@/lib/firestore'
-import { getAgreement, formatAgreementDate, PALMERA_SIGNATORY, type AgreementSignatures } from '@/lib/partner-agreement'
+import { formatAgreementDate, PALMERA_SIGNATORY, type AgreementSignatures } from '@/lib/partner-agreement'
+import { usePartnerContract } from '@/lib/use-partner-contract'
 import { ScreenHeader, Chip, EmptyState, Skeleton, PrimaryButton, GhostButton } from '@/components/partner/ui'
 import { FileSignature } from 'lucide-react'
 const AgreementDocument = dynamic(() => import('@/components/dashboard/AgreementDocument'), { ssr: false })
@@ -26,7 +27,9 @@ export default function PartnerAgreement() {
     getCountersignature(uid).then(setCountersign).catch(() => setCountersign(null))
   }, [uid])
 
-  const content = useMemo(() => getAgreement(locale), [locale])
+  // The text this partner signed: their own copy when Palmera prepared one.
+  const contract = usePartnerContract(uid)
+  const content = useMemo(() => contract.content(locale), [contract, locale])
   const signoff = provider?.signoff ?? null
   const executed = countersign?.status === 'executed'
 
@@ -51,7 +54,16 @@ export default function PartnerAgreement() {
     }
   }, [signoff, countersign, executed, locale, provider?.fullName])
 
-  if (!provider || countersign === undefined) return <Skeleton height="24rem" />
+  if (!provider || countersign === undefined || contract.state === 'loading') return <Skeleton height="24rem" />
+  if (contract.state === 'error') {
+    return (
+      <>
+        <ScreenHeader label={L('ag_label')} title={L('ag_title')} />
+        <EmptyState icon={<FileSignature size={22} strokeWidth={1.75} />} title={L('ag_load_error')} body=""
+          action={<GhostButton onClick={contract.retry}>{L('ag_retry')}</GhostButton>} />
+      </>
+    )
+  }
 
   if (!signoff?.signedAt) {
     return (

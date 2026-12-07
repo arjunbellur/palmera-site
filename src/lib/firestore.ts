@@ -16,7 +16,7 @@ import {
   writeBatch,
 } from 'firebase/firestore'
 import { db } from './firebase'
-import { planOptionWrites } from './listing-options'
+import { planOptionWrites, optionHasPrice } from './listing-options'
 import { whatsappNumber } from './contact'
 import { arrayUnion, increment, Timestamp } from 'firebase/firestore'
 import { notifyDashboard } from './notify-client'
@@ -652,7 +652,7 @@ export const saveExperienceWithOptions = async (args: {
   loadedUpdatedAt?: number | null
 }): Promise<{ id: string; status: Experience['status'] }> => {
   const { companyName, existingId, data, groups, loadedUpdatedAt } = args
-  const paidOption = groups.some((g) => g.options.some((o) => (o.price || 0) > 0))
+  const paidOption = groups.some((g) => g.options.some((o) => optionHasPrice(o)))
   const isPaid = data.mode === 'paid'
   // The apps' Message button opens WhatsApp from the number on the LISTING,
   // so the company's booking WhatsApp rides along on every save.

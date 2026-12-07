@@ -28,6 +28,7 @@ import { useLocale } from '@/lib/use-locale'
 import type { Experience, OptionGroup, Option, CancellationTier, ExperienceMode, PriceUnit, ConfirmationType, ScheduleType, SeasonalPrice, OptionGroupKind } from '@/lib/schema'
 import { DEFAULT_TIER_HOURS } from '@/lib/schema'
 import { formatAmount } from '@/lib/money'
+import { guestPricesAllowed, optionHasPrice } from '@/lib/listing-options'
 
 type Opt = { id: string; name: string }
 
@@ -50,7 +51,7 @@ const M = {
     steps: [
       { title: 'Comment s’appelle votre expérience ?', sub: 'Le nom, la catégorie et la ville' },
       { title: 'Comment les clients paient-ils ?', sub: 'Gratuit ou payant, et le prix' },
-      { title: 'Combien de personnes ?', sub: 'La taille de groupe que vous accueillez' },
+      { title: 'Combien de personnes ?', sub: 'Taille du groupe et âge minimum' },
       { title: 'Où et quand ?', sub: 'Le lieu et les disponibilités' },
       { title: 'Montrez-la', sub: 'Photos et description' },
       { title: 'Choix & extras', sub: 'Ce que les clients peuvent ajouter' },
@@ -134,7 +135,10 @@ const M = {
     priceOnRequest: 'Prix sur demande',
     priceOnRequestDesc: 'Pas de prix affiché. Le client envoie une demande ; vous lui répondez avec un prix.',
     ageLimit: 'Âge minimum',
-    ageNone: 'Aucun',
+    ageNone: 'Aucun', ageOther: 'Autre âge', ageYears: 'ans',
+    optByGuests: '+ Prix selon le nombre de personnes', optByGuestsTitle: 'Prix selon le nombre de personnes',
+    optByGuestsHint: 'Chaque groupe paie la ligne de sa taille ; un groupe plus grand que la dernière ligne paie la dernière ligne. L’application ne lit pas encore ce tableau : d’ici sa prochaine mise à jour, tout le monde paie la première ligne.',
+    optOnePrice: 'Revenir à un seul prix', optFrom: (p: string) => `Dès ${p} XOF`, optPers: (_n: number) => 'pers.',
     ageHint: 'Badge « 18+ » sur l’expérience et confirmation de l’âge à la réservation.',
     occupancy: 'Prix de la chambre selon le nombre de personnes',
     occupancyHint: 'Optionnel. Prix par nuit pour 1, 2, 3… personnes (adultes et enfants). Une saison ajoute sa différence avec le prix de base.',
@@ -192,7 +196,7 @@ const M = {
     steps: [
       { title: 'What’s your experience called?', sub: 'Name, category and city' },
       { title: 'How do guests pay?', sub: 'Free or paid, and the price' },
-      { title: 'How many people?', sub: 'The group size you can host' },
+      { title: 'How many people?', sub: 'Group size and minimum age' },
       { title: 'Where and when?', sub: 'Location and availability' },
       { title: 'Show it off', sub: 'Photos and description' },
       { title: 'Choices & extras', sub: 'What guests can add' },
@@ -276,7 +280,10 @@ const M = {
     priceOnRequest: 'Price on request',
     priceOnRequestDesc: 'No price shown. The guest sends a request and you reply with a price.',
     ageLimit: 'Minimum age',
-    ageNone: 'None',
+    ageNone: 'None', ageOther: 'Other age', ageYears: 'years',
+    optByGuests: '+ Price by number of guests', optByGuestsTitle: 'Price by number of guests',
+    optByGuestsHint: 'Each party pays the row for its size; a party larger than the last row pays the last row. The app does not read this table yet: until its next update, everyone pays the first row.',
+    optOnePrice: 'Back to one price', optFrom: (p: string) => `From ${p} XOF`, optPers: (n: number) => (n === 1 ? 'guest' : 'guests'),
     ageHint: 'An "18+" badge on the listing and an age confirmation at booking.',
     occupancy: 'Room price by number of guests',
     occupancyHint: 'Optional. Price per night for 1, 2, 3… people (adults and children). A season adds its difference from the base price.',
@@ -601,7 +608,7 @@ export default function ExperienceModal({ providerId, storageUid, companyId, com
   // Eric (Dec 4) P1-6: a paid listing priced only by its options (tickets,
   // tables, room types): base price 0, the guest pays what they pick.
   const [priceFromOptions, setPriceFromOptions] = useState<boolean>(() => experience?.mode === 'paid' && !experience?.price)
-  const pricedOption = groups.some((g) => g.options.some((o) => (o.price || 0) > 0))
+  const pricedOption = groups.some((g) => g.options.some((o) => optionHasPrice(o)))
   const stayListing = form.mainCategory ? form.mainCategory === 'stay' : (form.category === 'hotels' || form.category === 'villas')
   // A short Maps link (maps.app.goo.gl) hides its coordinates behind a
   // redirect. The apps place the pin from lat/lng only, so look them up.
@@ -859,16 +866,6 @@ export default function ExperienceModal({ providerId, storageUid, companyId, com
               <span style={{ fontSize: '0.6875rem', color: 'var(--db-text-muted)' }}>{desc}</span></span>
           </label>
         ))}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.625rem', marginTop: '0.5rem', flexWrap: 'wrap' }}>
-          <span style={{ ...labelStyle, margin: 0 }}>{T.ageLimit}</span>
-          {[0, 16, 18, 21].map((a) => (
-            <button key={a} type="button" onClick={() => set('minAge', a || null)}
-              style={{ padding: '0.3rem 0.75rem', borderRadius: '999px', fontFamily: 'var(--font-sans)', fontSize: '0.75rem', cursor: 'pointer',
-                border: '1px solid var(--db-border-gold)', background: (form.minAge || 0) === a ? 'var(--db-gold)' : 'transparent',
-                color: (form.minAge || 0) === a ? '#111' : 'var(--db-gold)' }}>{a ? `${a}+` : T.ageNone}</button>
-          ))}
-        </div>
-        <p style={{ ...hintStyle, margin: '0.375rem 0 0' }}>{T.ageHint}</p>
       </div>
 
       {isPaid && (
@@ -1001,6 +998,28 @@ export default function ExperienceModal({ providerId, storageUid, companyId, com
       {groupInverted && (
         <p style={{ fontSize: '0.75rem', color: 'var(--db-alert)', fontFamily: 'var(--font-sans)', margin: '-0.5rem 0 1rem' }}>{T.groupWarn}</p>
       )}
+      {/* Minimum age: its own field here, named in the step's subtitle, so it
+          is found from the edit summary (Eric, Dec 6: it sat unlabelled in the
+          pricing step and read as missing). */}
+      <div style={{ marginTop: '0.5rem' }}>
+        <label style={labelStyle} htmlFor="listing-min-age">{T.ageLimit}</label>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+          {[0, 16, 18, 21].map((a) => (
+            <button key={a} type="button" aria-pressed={(form.minAge || 0) === a} onClick={() => set('minAge', a || null)}
+              style={{ padding: '0.5rem 0.95rem', borderRadius: '999px', fontFamily: 'var(--font-sans)', fontSize: '0.8125rem', cursor: 'pointer',
+                border: '1px solid var(--db-border-gold)', background: (form.minAge || 0) === a ? 'var(--db-gold)' : 'transparent',
+                color: (form.minAge || 0) === a ? '#111' : 'var(--db-gold)' }}>{a ? `${a}+` : T.ageNone}</button>
+          ))}
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.375rem', fontFamily: 'var(--font-sans)', fontSize: '0.75rem', color: 'var(--db-text-muted)' }}>
+            {T.ageOther}
+            <input id="listing-min-age" inputMode="numeric" value={form.minAge || ''} placeholder="—"
+              onChange={(e) => { const n = parseInt(e.target.value.replace(/[^0-9]/g, ''), 10); set('minAge', n > 0 ? Math.min(99, n) : null) }}
+              style={{ ...inputStyle, width: '4rem', textAlign: 'center', padding: '0.45rem 0.25rem' }} />
+            {T.ageYears}
+          </span>
+        </div>
+        <p style={{ ...hintStyle, margin: '0.375rem 0 0' }}>{T.ageHint}</p>
+      </div>
     </>
   )
 
@@ -1324,7 +1343,9 @@ export default function ExperienceModal({ providerId, storageUid, companyId, com
                       </div>
                       <div style={{ flex: '1 1 11rem' }}>
                         <label style={miniLabel}>{T.ao_optPrice}</label>
-                        <PriceInput compact value={o.price || 0} onChange={(v) => updateOptionAt(g.id, i, { price: v || 0 })} />
+                        {(o.occupancyPrices?.length ?? 0) > 0 && guestPricesAllowed(g)
+                          ? <div style={{ ...inputStyle, color: 'var(--db-text-muted)' }}>{T.optFrom(fmt(o.price || 0))}</div>
+                          : <PriceInput compact value={o.price || 0} onChange={(v) => updateOptionAt(g.id, i, { price: v || 0 })} />}
                       </div>
                       <button onClick={() => moveOption(g.id, i, i - 1)} disabled={i === 0}
                         style={{ background: 'transparent', border: 'none', color: i === 0 ? 'var(--db-border-subtle)' : 'var(--db-text-faint)', fontSize: '0.8125rem', cursor: i === 0 ? 'default' : 'pointer', padding: '0 0.25rem 0.625rem' }}>↑</button>
@@ -1333,6 +1354,45 @@ export default function ExperienceModal({ providerId, storageUid, companyId, com
                       <button onClick={() => removeOption(g.id, i)} style={{ background: 'transparent', border: 'none', color: 'var(--db-alert)', fontSize: '1rem', cursor: 'pointer', padding: '0 0.5rem 0.625rem' }}>×</button>
                     </div>
                     <input style={{ ...inputStyle, marginTop: '0.5rem' }} placeholder={T.optDescPh} value={o.description || ''} onChange={(e) => updateOptionAt(g.id, i, { description: e.target.value })} />
+                    {/* Eric (Dec 6): a price per number of guests, like a
+                        hotel rate card. `price` follows the smallest party so
+                        the sort and the "from" price stay right. */}
+                    {guestPricesAllowed(g) && (() => {
+                      const rows = o.occupancyPrices || []
+                      const setRows = (next: { guests: number; price: number }[]) => {
+                        const first = [...next].sort((a, b) => a.guests - b.guests)[0]
+                        updateOptionAt(g.id, i, { occupancyPrices: next, ...(first ? { price: first.price } : {}) })
+                      }
+                      const dashed: React.CSSProperties = { background: 'none', border: '1px dashed var(--db-border-gold)', borderRadius: '0.5rem', color: 'var(--db-gold)', fontFamily: 'var(--font-sans)', fontSize: '0.75rem', padding: '0.45rem 0.8rem', cursor: 'pointer' }
+                      const plain: React.CSSProperties = { background: 'none', border: '1px solid var(--db-border)', borderRadius: '0.5rem', color: 'var(--db-text-muted)', fontFamily: 'var(--font-sans)', fontSize: '0.75rem', padding: '0.45rem 0.8rem', cursor: 'pointer' }
+                      if (rows.length === 0) return (
+                        <div style={{ marginTop: '0.5rem' }}>
+                          <button type="button" style={dashed}
+                            onClick={() => setRows([{ guests: 1, price: o.price || 0 }, { guests: 2, price: o.price || 0 }])}>{T.optByGuests}</button>
+                        </div>
+                      )
+                      return (
+                        <div style={{ marginTop: '0.625rem', padding: '0.625rem', borderRadius: '0.375rem', background: 'var(--db-bg-banner)' }}>
+                          <span style={miniLabel}>{T.optByGuestsTitle}</span>
+                          <p style={{ ...hintStyle, margin: '0 0 0.5rem' }}>{T.optByGuestsHint}</p>
+                          {rows.map((r, ri) => (
+                            <div key={ri} style={{ display: 'grid', gridTemplateColumns: '5rem minmax(110px,1fr) auto', gap: '0.5rem', alignItems: 'end', marginBottom: '0.5rem' }}>
+                              <div><span style={miniLabel}>{T.occGuests}</span>
+                                <input type="number" min={1} max={50} style={{ ...inputStyle, marginBottom: 0 }} value={r.guests || ''}
+                                  onChange={(e) => setRows(rows.map((x, j) => j === ri ? { ...x, guests: Math.min(50, Math.max(1, parseInt(e.target.value) || 1)) } : x))} /></div>
+                              <div><span style={miniLabel}>{o.perNight ? T.occPrice : T.ao_optPrice}</span>
+                                <PriceInput compact value={r.price || 0} onChange={(v) => setRows(rows.map((x, j) => j === ri ? { ...x, price: v || 0 } : x))} /></div>
+                              <button type="button" style={plain} onClick={() => setRows(rows.filter((_, j) => j !== ri))}>{T.seasonRemove}</button>
+                            </div>
+                          ))}
+                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem' }}>
+                            <button type="button" style={dashed}
+                              onClick={() => setRows([...rows, { guests: Math.min(50, Math.max(0, ...rows.map((x) => x.guests)) + 1), price: rows[rows.length - 1]?.price || 0 }])}>{T.occAdd}</button>
+                            <button type="button" style={plain} onClick={() => setRows([])}>{T.optOnePrice}</button>
+                          </div>
+                        </div>
+                      )
+                    })()}
                     {/* Eric (Dec 4): per night, people included, cut-off time. */}
                     <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.75rem 1.25rem', alignItems: 'flex-end', marginTop: '0.625rem' }}>
                       {/* Max quantity sits on its own line with its own − / +,
@@ -1434,7 +1494,9 @@ export default function ExperienceModal({ providerId, storageUid, companyId, com
                         {o.name}
                       </span>
                       <span style={{ color: APP_PREV.gold, fontFamily: 'var(--font-sans)', fontSize: '0.6875rem', whiteSpace: 'nowrap' }}>
-                        {o.price ? `${priceFromOptions ? '' : '+ '}${fmt(o.price)} XOF${o.perNight ? (locale === 'fr' ? ' / nuit' : ' / night') : ''}` : (kind === 'choice' ? T.ao_included : T.ao_free)}
+                        {(o.occupancyPrices?.length ?? 0) > 0 && guestPricesAllowed(g)
+                          ? `${[...o.occupancyPrices!].sort((a, b) => a.guests - b.guests).slice(0, 4).map((r) => `${r.guests} ${T.optPers(r.guests)} ${priceFromOptions ? '' : '+ '}${fmt(r.price)}`).join(' · ')} XOF${o.perNight ? (locale === 'fr' ? ' / nuit' : ' / night') : ''}`
+                          : o.price ? `${priceFromOptions ? '' : '+ '}${fmt(o.price)} XOF${o.perNight ? (locale === 'fr' ? ' / nuit' : ' / night') : ''}` : (kind === 'choice' ? T.ao_included : T.ao_free)}
                       </span>
                     </div>
                   ))}
@@ -1512,7 +1574,7 @@ export default function ExperienceModal({ providerId, storageUid, companyId, com
               const summary =
                 i === 0 ? [form.title, form.mainCategory ? categoryLabel(form.mainCategory, form.subcategory, locale === 'fr' ? 'fr' : 'en') : form.category, form.city].filter(Boolean).join(' · ')
                 : i === 1 ? (isPaid ? `${fmt(form.price || 0)} XOF` : T.payFree)
-                : i === 2 ? `${form.minGuests}–${form.maxGuests}`
+                : i === 2 ? `${form.minGuests}–${form.maxGuests} · ${T.ageLimit} : ${form.minAge ? `${form.minAge}+` : T.ageNone}`.replace(' :', locale === 'fr' ? ' :' : ':')
                 : i === 3 ? [form.location, isOneTime ? T.oneOff : isStay ? `${form.checkInTime || '15:00'} → ${form.checkOutTime || '11:00'}` : `${(form.schedule?.hours?.same.open) || '09:00'} → ${(form.schedule?.hours?.same.close) || '18:00'}`].filter(Boolean).join(' · ')
                 : i === 4 ? `${form.img ? '📷 ' : ''}${(form.gallery?.length || 0) + (form.img ? 1 : 0)} photo(s)`
                 : i === 5 ? `${groups.length} ${T.addons.toLowerCase()}`

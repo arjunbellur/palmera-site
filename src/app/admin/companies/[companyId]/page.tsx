@@ -20,6 +20,9 @@ import ConfirmDialog from '@/components/dashboard/ConfirmDialog'
 const AgreementDocument = dynamic(() => import('@/components/dashboard/AgreementDocument'), { ssr: false })
 import CompanyForm, { type CompanyFormValues } from '@/components/dashboard/CompanyForm'
 import { getAgreement, formatAgreementDate, PALMERA_SIGNATORY, AGREEMENT_VERSION } from '@/lib/partner-agreement'
+import ContractPanel from '@/components/admin/ContractPanel'
+import { isCustomVersion } from '@/lib/contract-shape'
+import type { ContractState } from '@/lib/partner-contract'
 import { ScreenHeader, Chip, EmptyState, Skeleton, PrimaryButton, GhostButton, card, bodyText } from '@/components/partner/ui'
 import { Field, Grid, SectionHeading, DangerButton, inputStyle, formatDate } from '../../ui'
 import { useAdmin } from '../../AdminContext'
@@ -83,6 +86,8 @@ export default function AdminCompanyDetailPage({ params }: { params: Promise<{ c
   const [savingStatus, setSavingStatus] = useState(false)
 
   const [countersign, setCountersign] = useState<Countersignature | null>(null)
+  // This partner's own copy of the agreement (Sign-off tab), once loaded.
+  const [contract, setContract] = useState<ContractState | null>(null)
   const [signatory, setSignatory] = useState<Countersignatory | null>(null)
   const [repName, setRepName] = useState('')
   const [repTitle, setRepTitle] = useState('')
@@ -251,7 +256,7 @@ export default function AdminCompanyDetailPage({ params }: { params: Promise<{ c
     setCountersigning(true); setCountersignError('')
     try {
       const record: Countersignature = {
-        status: 'executed', agreementVersion: AGREEMENT_VERSION, signatoryEntity: PALMERA_SIGNATORY.entity,
+        status: 'executed', agreementVersion: provider.signoff?.agreementVersion || AGREEMENT_VERSION, signatoryEntity: PALMERA_SIGNATORY.entity,
         signatoryName: signatory.name, signatoryTitle: signatory.title, executedByEmail: adminEmail, executedAt: new Date().toISOString(),
       }
       await setCountersignature(provider.uid, record)
@@ -416,6 +421,7 @@ export default function AdminCompanyDetailPage({ params }: { params: Promise<{ c
 
       {tab === 'signoff' && (
         <div>
+          <ContractPanel providerId={company.providerId} onState={setContract} />
           {!signoff?.signedAt ? (
             <EmptyState icon="✎" title="Not signed yet" body="The provider has not signed the partnership agreement." />
           ) : (
@@ -457,12 +463,15 @@ export default function AdminCompanyDetailPage({ params }: { params: Promise<{ c
               )}
 
               <SectionHeading>Agreement as signed</SectionHeading>
-              <AgreementDocument content={getAgreement('en')} locale="en" maxHeight="24rem"
+              {isCustomVersion(signoff.agreementVersion) && !contract?.signedContent ? (
+                // Never show the standard text in place of a contract written for this partner.
+                <p style={{ fontFamily: 'var(--font-sans)', fontSize: '13px', color: 'var(--pf-muted)', margin: 0 }}>{contract ? 'The text this partner signed could not be found.' : 'Loading the signed text…'}</p>
+              ) : <AgreementDocument content={contract?.signedContent?.en ?? getAgreement('en')} locale="en" maxHeight="24rem"
                 signatures={{
                   effectiveDate: providerDate, palmeraPending: !executed,
                   palmera: { entity: countersign?.signatoryEntity || PALMERA_SIGNATORY.entity, name: countersign?.signatoryName || '', title: countersign?.signatoryTitle || '', date: executed && countersign?.executedAt ? formatDate(countersign.executedAt) : '' },
                   provider: { businessName: signoff.businessName || company.legalName, name: signoff.typedSignature || signoff.signedBy, title: signoff.signatoryRole, date: providerDate },
-                }} />
+                }} />}
             </>
           )}
         </div>

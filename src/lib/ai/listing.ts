@@ -6,7 +6,7 @@
 // `guests`, `currency`, `needsReview`. Photos are never set here: a listing
 // made through the connector stays a draft until a person adds them.
 import type { CancellationTier, Experience, Option, OptionGroup, OptionGroupKind } from '@/lib/schema'
-import { cheapestFirst } from '@/lib/listing-options'
+import { cheapestFirst, cleanGuestPrices, guestPricesAllowed, optionHasPrice } from '@/lib/listing-options'
 import { mapsLinkFor, parseMapsLink } from '@/lib/maps-link'
 import { whatsappNumber } from '@/lib/contact'
 import { DEFAULT_TIER_HOURS } from '@/lib/schema'
@@ -33,6 +33,8 @@ export interface OptionGroupInput {
     availableUntil?: string | null
     /** People a table includes. */
     peopleIncluded?: number | null
+    /** The option's price by number of guests (a hotel rate card). Replaces `price`. */
+    occupancyPrices?: { guests: number; price: number }[]
   }[]
 }
 
@@ -218,6 +220,7 @@ export function buildListing(input: ListingInput, refs: ListingRefs, existing?: 
       if (kind === 'choice' && opts.length < 2) problems.push(`optionGroups[${gi}] is a choice and needs at least 2 options`)
       if (opts.length < 1) problems.push(`optionGroups[${gi}] needs at least 1 option`)
       const id = `g_${Date.now()}_${gi}${Math.random().toString(36).slice(2, 6)}`
+      const byGuestsOk = guestPricesAllowed({ kind: g?.type == null ? null : String(g.type) })
       return {
         id, name, sortOrder: gi,
         ...(kind === 'extras' ? { required: false, minSelect: 0, maxSelect: 99, allowQuantity: true } : { required: true, minSelect: 1, maxSelect: 1, allowQuantity: false }),
@@ -235,7 +238,20 @@ export function buildListing(input: ListingInput, refs: ListingRefs, existing?: 
             if (!DATETIME.test(String(o.availableUntil))) problems.push(`optionGroups[${gi}].options[${oi}].availableUntil must be YYYY-MM-DDTHH:MM (Dakar time)`)
             else until = new Date(`${o.availableUntil}:00Z`)
           }
-          return { groupId: id, name: oname, description: clean(o?.description, 300), img: null, gallery: [], price: Number.isNaN(p) ? 0 : p,
+          // Price by number of guests: whole numbers, one row per party size.
+          const rawRows = Array.isArray(o?.occupancyPrices) ? o.occupancyPrices : []
+          const at = `optionGroups[${gi}].options[${oi}].occupancyPrices`
+          if (rawRows.length > 20) problems.push(`${at}: at most 20 rows`)
+          if (rawRows.length && !byGuestsOk) problems.push(`${at} cannot be used in a tickets, tables or extra_guests set: there the guests are what is bought`)
+          rawRows.slice(0, 20).forEach((r, ri) => {
+            const gs = int(r?.guests), pr = int(r?.price)
+            if (Number.isNaN(gs) || gs < 1 || gs > 50 || Number.isNaN(pr) || pr < 0 || pr > 100_000_000) problems.push(`${at}[${ri}] needs whole numbers: guests (1 to 50) and price (0 or more, XOF)`)
+          })
+          if (new Set(rawRows.slice(0, 20).map((r) => int(r?.guests))).size !== Math.min(rawRows.length, 20)) problems.push(`${at} lists the same number of guests twice`)
+          const byGuests = byGuestsOk ? cleanGuestPrices(rawRows.slice(0, 20)) : []
+          return { groupId: id, name: oname, description: clean(o?.description, 300), img: null, gallery: [],
+            // With a table, `price` is the smallest party's price (the "from" price).
+            price: byGuests.length ? byGuests[0].price : Number.isNaN(p) ? 0 : p, occupancyPrices: byGuests.length ? byGuests : null,
             maxQuantityPerBooking: Number.isNaN(mq) || mq < 1 ? 1 : Math.min(mq, 99), active: true, sortOrder: oi,
             perNight: o?.perNight === true, availableUntil: until as unknown as Option['availableUntil'],
             peopleIncluded: pi !== null && !Number.isNaN(pi) ? pi : null }
@@ -253,7 +269,7 @@ export function buildListing(input: ListingInput, refs: ListingRefs, existing?: 
   }
 
   // ── Fields added with the Dec 2026 editor (seasons, prices by guests, age, coming soon)
-  const paidOption = groups ? groups.some((g) => g.options.some((o) => (o.price || 0) > 0)) : !!existing?.hasPaidOption
+  const paidOption = groups ? groups.some((g) => g.options.some((o) => optionHasPrice(o))) : !!existing?.hasPaidOption
   if (isPaid && basePrice === 0 && !paidOption) problems.push('a paid listing needs a price above 0 (XOF), or at least one option with a price; use mode "reservation" for free bookings')
   const minAge = input.minAge == null ? null : int(input.minAge)
   if (minAge !== null && (Number.isNaN(minAge) || minAge < 0 || minAge > 99)) problems.push('minAge must be a whole number, for example 18')
@@ -348,7 +364,8 @@ export function inputFromExisting(e: Partial<Experience>, options: Option[]): Li
       name: g.name, kind: g.required ? 'choice' as const : 'extras' as const, ...(g.kind ? { type: g.kind } : {}),
       options: options.filter((o) => o.groupId === g.id).sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0))
         .map((o) => ({ name: o.name, price: o.price, ...(o.description ? { description: o.description } : {}), ...(o.maxQuantityPerBooking > 1 ? { maxQuantity: o.maxQuantityPerBooking } : {}),
-          ...(o.perNight ? { perNight: true } : {}), ...(o.availableUntil ? { availableUntil: stamp(o.availableUntil) } : {}), ...(o.peopleIncluded ? { peopleIncluded: o.peopleIncluded } : {}) })),
+          ...(o.perNight ? { perNight: true } : {}), ...(o.availableUntil ? { availableUntil: stamp(o.availableUntil) } : {}), ...(o.peopleIncluded ? { peopleIncluded: o.peopleIncluded } : {}),
+          ...(o.occupancyPrices?.length ? { occupancyPrices: o.occupancyPrices.map((r) => ({ guests: r.guests, price: r.price })) } : {}) })),
     })),
   }
 }

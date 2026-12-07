@@ -17,6 +17,7 @@ import { IntakeError, createIntakeLink, intakeForCompany } from '@/lib/partner-i
 import { MediaError, importPhoto, isOwnMedia, photosOnPage } from '@/lib/media-import'
 import { findPlace, resolveMapsLink } from '@/lib/maps-resolve'
 import { parseMapsLink } from '@/lib/maps-link'
+import { optionHasPrice } from '@/lib/listing-options'
 import { PartnerError, addCompany, createPartner, partnerByEmail, updateCompanyProfile, COMPANY_FIELDS } from '@/lib/admin-partners'
 
 type Doc = FirebaseFirestore.DocumentData
@@ -136,7 +137,9 @@ const LISTING_PROPS: Json = {
         description: { type: 'string', maxLength: 300 }, maxQuantity: { type: 'integer', minimum: 1, maximum: 99, description: 'Most a guest can take in one booking. It is not a stock limit.' },
         perNight: { type: 'boolean', description: 'Stays: charged once per night instead of once per booking.' },
         availableUntil: { type: ['string', 'null'], pattern: '^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}$', description: 'The option leaves the app at this moment (an early bird ticket). YYYY-MM-DDTHH:MM, Dakar time.' },
-        peopleIncluded: { type: ['integer', 'null'], minimum: 1, maximum: 100, description: 'Tables: people the table includes.' } } } } } } },
+        peopleIncluded: { type: ['integer', 'null'], minimum: 1, maximum: 100, description: 'Tables: people the table includes.' },
+        occupancyPrices: { type: 'array', maxItems: 20, description: 'The option\'s price by number of guests, like a hotel rate card: half board is [{guests:1,price:10000},{guests:2,price:20000}]. A party pays the row for its size, else the next larger row, else the last row. Use this instead of price (price is then set to the smallest party\'s row). Not for tickets, tables or extra_guests sets. With perNight the amounts are per night. The apps do not read this table yet: until they do, every party is charged the first row, so say so when you set it on a live listing.',
+          items: { type: 'object', additionalProperties: false, required: ['guests', 'price'], properties: { guests: { type: 'integer', minimum: 1, maximum: 50 }, price: { type: 'integer', minimum: 0 } } } } } } } } } },
 }
 // ── business profile schema, shared by create_company and update_company ────
 const COMPANY_PROPS: Json = {
@@ -408,7 +411,7 @@ export const TOOLS: ToolDef[] = [
       // behind a short link) take over, unless a pin came with it.
       if ('mapsLink' in patch && !('pin' in patch)) merged.pin = patch.mapsLink && !parseMapsLink(patch.mapsLink) ? await resolveMapsLink(patch.mapsLink) : null
       const refs = await refsFor(String(e.companyId))
-      const built = buildListing(merged, refs, { optionGroups: e.optionGroups ?? [], hasPaidOption: options.some((o) => (o.price || 0) > 0), customNotes: e.cancellationPolicy?.customNotes ?? null })
+      const built = buildListing(merged, refs, { optionGroups: e.optionGroups ?? [], hasPaidOption: options.some((o) => optionHasPrice(o)), customNotes: e.cancellationPolicy?.customNotes ?? null })
       if (!built.ok) throw new ToolError(`Nothing was changed. Fix these and call again:\n- ${built.problems.join('\n- ')}`)
       const changed = Object.keys(patch)
       if (a.dryRun === true) return { saved: false, dryRun: true, wouldChange: changed, result: { ...built.data, eventDate: iso(built.data.eventDate), eventEnd: iso(built.data.eventEnd) } }
