@@ -14,10 +14,10 @@
 //   subcategory   one of SUBCATEGORY_IDS             (optional; implies its main)
 //   category      one of the 13 legacy config ids    (KEPT — Android 3.3 places by it alone)
 
-// 'music' (Eric, Dec 4): DJ events and parties, live music and jazz,
-// concerts, music studios by the hour. Older app builds that don't know it
-// file these listings by `category` ('entertainment'), so they still show.
-export const MAIN_CATEGORY_IDS = ['dining', 'experiences', 'entertainment', 'sports_wellness', 'stay', 'rentals', 'music'] as const
+// Eric (Dec 9): no 'music' main category. Parties, live music and concerts
+// are Entertainment subcategories; studio rental was dropped. The apps read
+// a listing still saved as main 'music' as Entertainment.
+export const MAIN_CATEGORY_IDS = ['dining', 'experiences', 'entertainment', 'sports_wellness', 'stay', 'rentals'] as const
 export type MainCategoryId = (typeof MAIN_CATEGORY_IDS)[number]
 
 /** Product order. Labels EN / FR. */
@@ -28,7 +28,6 @@ export const MAIN_CATEGORIES: { id: MainCategoryId; en: string; fr: string }[] =
   { id: 'sports_wellness', en: 'Sports & Wellness', fr: 'Sport & Bien-être' },
   { id: 'stay', en: 'Stay', fr: 'Séjours' },
   { id: 'rentals', en: 'Rentals', fr: 'Locations' },
-  { id: 'music', en: 'Music', fr: 'Musique' },
 ]
 
 /** Product order within each main. `legacy` = the config/categories id the
@@ -76,11 +75,10 @@ export const SUBCATEGORIES: { id: string; main: MainCategoryId; en: string; fr: 
   { id: 'boats', main: 'rentals', en: 'Boats', fr: 'Bateaux', legacy: 'yachts' },
   { id: 'transportation', main: 'rentals', en: 'Transport', fr: 'Transport', legacy: 'rentals' },
   { id: 'equipment', main: 'rentals', en: 'Equipment rentals', fr: 'Location de matériel', legacy: 'rentals' },
-  // Music (Eric, Dec 4), in his order. Concerts moved here from Entertainment.
-  { id: 'dj_parties', main: 'music', en: 'DJ events and parties', fr: 'Soirées DJ', legacy: 'nightlife' },
-  { id: 'live_music', main: 'music', en: 'Live music and jazz nights', fr: 'Musique live et jazz', legacy: 'entertainment' },
-  { id: 'concerts', main: 'music', en: 'Concerts', fr: 'Concerts', legacy: 'entertainment' },
-  { id: 'studio_rental', main: 'music', en: 'Music studio rental', fr: 'Location de studio', legacy: 'entertainment' },
+  // Eric (Dec 9): under Entertainment.
+  { id: 'dj_parties', main: 'entertainment', en: 'Parties (DJ nights, club events)', fr: 'Soirées (DJ, clubs)', legacy: 'nightlife' },
+  { id: 'live_music', main: 'entertainment', en: 'Live music and jazz nights', fr: 'Musique live et jazz', legacy: 'entertainment' },
+  { id: 'concerts', main: 'entertainment', en: 'Concerts', fr: 'Concerts', legacy: 'entertainment' },
 ]
 export const SUBCATEGORY_IDS = SUBCATEGORIES.map((s) => s.id)
 export type SubcategoryId = (typeof SUBCATEGORIES)[number]['id']
@@ -105,7 +103,6 @@ export function legacyCategoryFor(main: MainCategoryId | null | undefined, sub: 
     case 'sports_wellness': return 'sports'
     case 'stay': return 'hotels'
     case 'rentals': return 'rentals'
-    case 'music': return 'entertainment'
     default: return 'activities'
   }
 }
@@ -128,7 +125,6 @@ const RULES: [boolean, string[][], string][] = [
   // Cross-main rows (product's explicit rules)
   [true, [['concert*']], 'concerts'],
   [true, [['jazz*', 'live music', 'musique live', 'live band*', 'open mic', 'acoustic*']], 'live_music'],
-  [true, [['studio*'], ['music*', 'musique', 'recording', 'enregistrement', 'rehearsal*', 'repetition*']], 'studio_rental'],
   [true, [['festival*']], 'festivals'],
   [true, [['match', 'matchs']], 'sporting_events'],
   [true, [['ticket*', 'billet*'], SPORT_WORDS], 'sporting_events'],
