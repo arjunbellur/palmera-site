@@ -317,6 +317,29 @@ export const subscribeAllBookings = (cb: (bs: Booking[]) => void, days = 90): ((
   )
 }
 
+/** Admin only: every booking whose refund may not have reached the guest —
+ *  flagged for review, refused by the processor, or still in progress. No
+ *  date window (an old one is the worst kind); `refundDue` in refunds.ts
+ *  decides which of them are actually owed. Three small listeners, merged. */
+export const subscribeRefundCandidates = (cb: (bs: Booking[]) => void): (() => void) => {
+  const col = collection(db, COLLECTIONS.bookings)
+  const parts: Booking[][] = [[], [], []]
+  const emit = () => {
+    const byId = new Map<string, Booking>()
+    for (const part of parts) for (const b of part) if (b.id) byId.set(b.id, b)
+    cb([...byId.values()])
+  }
+  const unsubs = [
+    query(col, where('refundNeedsReview', '==', true)),
+    query(col, where('payment.refundState', '==', 'manual_review')),
+    query(col, where('payment.refundState', '==', 'processing')),
+  ].map((q, i) => onSnapshot(q,
+    (snap) => { parts[i] = snap.docs.map((d) => ({ id: d.id, ...(d.data() as object) })) as Booking[]; emit() },
+    (e) => { console.error('subscribeRefundCandidates failed:', e) },
+  ))
+  return () => unsubs.forEach((u) => u())
+}
+
 /** Server-side count — 1 read per 1,000 docs instead of one per doc. */
 export const countDocs = async (name: string): Promise<number> =>
   (await getCountFromServer(collection(db, name))).data().count

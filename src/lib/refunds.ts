@@ -56,9 +56,13 @@ export function receiptCharged(r: PaymentReceipt | null | undefined): string | n
 
 function kindOf(r: PaymentReceipt | null | undefined): RefundKind {
   if (!r) return 'free'
-  if (r.refundState === 'refunded' || r.status === 'refunded') return 'refunded'
+  // `refundState` is the truth when it is there. `status` flips to 'refunded'
+  // as soon as a mobile-money refund is ACCEPTED, and stays that way if the
+  // refund later fails — reading it first showed a failed refund as done.
+  if (r.refundState === 'refunded') return 'refunded'
   if (r.refundState === 'processing') return 'processing'
   if (r.refundState === 'manual_review') return 'manual'
+  if (r.status === 'refunded') return 'refunded'   // receipts older than refundState
   if (r.status === 'completed') return 'kept'
   return 'unpaid'
 }
@@ -97,3 +101,60 @@ export const refundTone = (k: RefundKind): 'green' | 'gold' | 'alert' | 'neutral
 /** Cancelled or declined bookings where money was ever involved. */
 export const isCancelledPaid = (b: Pick<Booking, 'status' | 'payment' | 'copayPayments'>) =>
   (b.status === 'cancelled' || b.status === 'declined') && (!!b.payment || Object.keys(b.copayPayments ?? {}).length > 0)
+
+// ── Refunds that have not reached the guest ─────────────────────────────────
+// The one case where Palmera holds a guest's money with nothing in motion to
+// return it. Admins are told by mail (refund-alerts.ts) and on every admin
+// page (RefundsDueBanner) until someone closes it out on Money.
+
+/** A refund "in progress" this long is treated as stuck: mobile money
+ *  settles in minutes, cards are refunded at once. */
+export const SLOW_REFUND_MS = 6 * 3600 * 1000
+
+export interface RefundDue {
+  /** XOF the processor did not send back — Palmera sends it by hand. */
+  manual: number
+  /** XOF in a refund that started and has not settled after SLOW_REFUND_MS. */
+  slow: number
+  /** `manual + slow`. */
+  total: number
+  /** The processor's failure code on the host's receipt, when it left one. */
+  code: string | null
+  /** When the wait started (ms): the failed attempt, else the cancellation. */
+  since: number | null
+}
+
+const ms = (v: unknown): number | null => {
+  if (!v) return null
+  if (v instanceof Date) return v.getTime()
+  const t = v as { toMillis?: () => number; seconds?: number }
+  if (typeof t.toMillis === 'function') return t.toMillis()
+  return typeof t.seconds === 'number' ? t.seconds * 1000 : null
+}
+
+type DueBooking = Parameters<typeof refundSummary>[0] & { cancelledAt?: unknown; updatedAt?: unknown }
+
+/** What is still owed to the guests of one booking, or null when nothing is. */
+export function refundDue(b: DueBooking, now = Date.now()): RefundDue | null {
+  const r = refundSummary(b)
+  const of = (k: RefundKind) => (r.kind === k ? r.amount : 0) + r.copays.filter((c) => c.kind === k).reduce((s, c) => s + c.amount, 0)
+  const manual = of('manual')
+  const started = ms(b.payment?.refundedAt) ?? ms(b.cancelledAt) ?? ms(b.updatedAt)
+  const slow = started !== null && now - started > SLOW_REFUND_MS ? of('processing') : 0
+  if (manual + slow <= 0) return null
+  return {
+    manual, slow, total: manual + slow,
+    code: b.payment?.refundFailureCode ? String(b.payment.refundFailureCode) : null,
+    since: ms(b.payment?.refundSettledAt) ?? started,
+  }
+}
+
+/** A failure code in plain words, for the people who have to act on it. */
+export const refundFailureText = (code: string | null | undefined): string => {
+  switch (String(code || '').toUpperCase()) {
+    case '': return 'The automatic refund did not go through.'
+    case 'NOT_FOUND': return 'The refund request never reached the payment processor.'
+    case 'NO_DEPOSIT': case 'NO_CHECKOUT': return 'The payment record is missing the reference needed to refund it.'
+    default: return `The payment processor refused the refund (${String(code).slice(0, 60)}).`
+  }
+}

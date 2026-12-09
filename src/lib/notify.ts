@@ -9,7 +9,7 @@ type Doc = FirebaseFirestore.DocumentData
 
 /** Booking transitions the app's `onBookingWritten` reports to
  *  POST /api/notify/event (docs/app-notify-event-contract.md). */
-export const NOTIFY_EVENTS = ['created', 'confirmed', 'declined', 'cancelled', 'refunded', 'payment_received', 'attendee_joined'] as const
+export const NOTIFY_EVENTS = ['created', 'confirmed', 'declined', 'cancelled', 'refunded', 'payment_received', 'attendee_joined', 'refund_failed'] as const
 export type NotifyEvent = typeof NOTIFY_EVENTS[number]
 
 // ── Language ─────────────────────────────────────────────────────────────

@@ -12,6 +12,8 @@ import { Chip, IconButton, Spinner } from '@/components/partner/ui'
 import { AdminContext } from './AdminContext'
 import { LayoutDashboard, Smartphone, CircleDollarSign, Building2, Tags, MessageSquare, Sparkles, Moon, Sun, LogOut, PanelLeftClose, PanelLeftOpen } from 'lucide-react'
 import { useSupportUnread } from '@/lib/support'
+import { useRefundsDue } from '@/lib/use-refunds-due'
+import { RefundsDueBanner } from '@/components/admin/RefundsDueBanner'
 
 const NAV = [
   { href: '/admin', icon: LayoutDashboard, label: 'Overview' },
@@ -44,6 +46,10 @@ function Shell({ children }: { children: React.ReactNode }) {
   const [collapsed, setCollapsed] = useState(false)
   // Members waiting on a support reply — a count on the Messages item.
   const unread = useSupportUnread()
+  // Refunds that have not reached the guest — a banner on every page and a
+  // count on Money, until each one is marked as sent. Starts once we know
+  // this is an admin (the queries are admin-only).
+  const refundsDue = useRefundsDue(!loading)
   useEffect(() => { setCollapsed(localStorage.getItem('palmera.admin.nav') === 'collapsed') }, [])
   const toggleNav = () => setCollapsed((c) => { localStorage.setItem('palmera.admin.nav', c ? 'open' : 'collapsed'); return !c })
 
@@ -92,8 +98,10 @@ function Shell({ children }: { children: React.ReactNode }) {
   const navLink = (item: typeof NAV[number], mobile = false) => {
     // Company detail pages belong to the Directory's world.
     const active = tabActive(item.href, pathname)
-    const badge = item.href === '/admin/messages' && unread > 0
-      ? <span aria-label={`${unread} unread`} style={{ position: 'absolute', top: '-6px', right: '-10px', minWidth: '16px', height: '16px', padding: '0 4px', borderRadius: '999px', background: 'var(--pf-gold)', color: '#1a1408', fontFamily: 'var(--font-sans)', fontSize: '9.5px', fontWeight: 600, lineHeight: '16px', textAlign: 'center' }}>{unread > 99 ? '99+' : unread}</span>
+    const count = item.href === '/admin/messages' ? unread : item.href === '/admin/money' ? refundsDue.rows.length : 0
+    const urgent = item.href === '/admin/money'
+    const badge = count > 0
+      ? <span aria-label={urgent ? `${count} refund(s) not sent` : `${count} unread`} style={{ position: 'absolute', top: '-6px', right: '-10px', minWidth: '16px', height: '16px', padding: '0 4px', borderRadius: '999px', background: urgent ? 'var(--pf-alert)' : 'var(--pf-gold)', color: urgent ? '#fff' : '#1a1408', fontFamily: 'var(--font-sans)', fontSize: '9.5px', fontWeight: 600, lineHeight: '16px', textAlign: 'center' }}>{count > 99 ? '99+' : count}</span>
       : null
     if (mobile) return (
       // Bottom tab bar (same pattern as the partner shell) — ≥44px targets.
@@ -111,13 +119,13 @@ function Shell({ children }: { children: React.ReactNode }) {
       }} className="pf-navpill" data-active={active ? 'true' : 'false'}>
         <span style={{ lineHeight: 0, width: '18px', display: 'grid', placeItems: 'center', flexShrink: 0, position: 'relative' }}><item.icon size={15} strokeWidth={1.75} />{collapsed && badge}</span>
         {!collapsed && <span style={{ fontFamily: 'var(--font-sans)', fontSize: '12.5px', letterSpacing: '0.04em', whiteSpace: 'nowrap' }}>{item.label}</span>}
-        {!collapsed && unread > 0 && item.href === '/admin/messages' && <span style={{ marginLeft: 'auto', minWidth: '18px', height: '18px', padding: '0 5px', borderRadius: '999px', background: 'var(--pf-gold)', color: '#1a1408', fontFamily: 'var(--font-sans)', fontSize: '10px', fontWeight: 600, lineHeight: '18px', textAlign: 'center' }}>{unread > 99 ? '99+' : unread}</span>}
+        {!collapsed && count > 0 && <span style={{ marginLeft: 'auto', minWidth: '18px', height: '18px', padding: '0 5px', borderRadius: '999px', background: urgent ? 'var(--pf-alert)' : 'var(--pf-gold)', color: urgent ? '#fff' : '#1a1408', fontFamily: 'var(--font-sans)', fontSize: '10px', fontWeight: 600, lineHeight: '18px', textAlign: 'center' }}>{count > 99 ? '99+' : count}</span>}
       </Link>
     )
   }
 
   return (
-    <AdminContext.Provider value={{ email, uid }}>
+    <AdminContext.Provider value={{ email, uid, refundsDue }}>
       <div data-theme={theme} style={{ minHeight: '100vh', background: 'var(--pf-bg)', display: 'flex' }}>
         {!isMobile && (
           <aside className="pf-glass-bar" style={{ width: collapsed ? '68px' : '236px', flexShrink: 0, borderRight: '1px solid var(--pf-border)', padding: collapsed ? '22px 10px' : '22px 16px', position: 'sticky', top: 0, height: '100vh', display: 'flex', flexDirection: 'column', gap: '20px', transition: 'width 0.25s cubic-bezier(0.22,1,0.36,1), padding 0.25s ease', overflow: 'hidden', zIndex: 20 }}>
@@ -152,6 +160,7 @@ function Shell({ children }: { children: React.ReactNode }) {
           )}
 
           <main className="pf-scroll pf-ambient" style={{ flex: 1, padding: isMobile ? '20px 18px 104px' : '30px 38px 52px', maxWidth: '1440px', width: '100%', margin: '0 auto' }}>
+            <RefundsDueBanner rows={refundsDue.rows} total={refundsDue.total} />
             {children}
           </main>
           {isMobile && (

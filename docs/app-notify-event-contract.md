@@ -43,6 +43,13 @@ as it is now, so a late or replayed call is harmless.
 | `refunded` | `payment.refundState` → `refunded` (or `payment.status` → `refunded`) | partner: refund issued |
 | `payment_received` | `payment.status` → `completed` while `status` is still `pending` | member: payment received, awaiting the partner (replaces the in-app "Confirmation sent" claim) |
 | `attendee_joined` (2026-11-03, from `onInviteUpdated`) | an invitation the host sent flips to `accepted`, or the host accepts a `join_request` — only when `bookingId` is a real server booking the host owns; body carries `uid` = the guest | guest: "You're on the list" — the plan and where their ticket is. The route re-checks `invites` (accepted, from/for the host), requires the host booking to be paid or a free reservation, takes the address from Auth (profile `email` fallback). Slot `email_log/{bookingId}_attendee_joined_attendee_{uid}` |
+| `refund_failed` (2026-12-09, optional) | a refund ends in `manual_review`: `payment.refundState` → `manual_review`, or `copayRefunds[uid]` → `manual_review` | admins: a refund has not reached the guest (one mail listing every open case; no partner or member mail) |
+
+`refund_failed` is safe to post more than once: the dashboard reads the
+bookings itself and mails the admins only for a case they have not been told
+about today. It also checks by itself about 25 seconds after every `declined`
+and `cancelled` event and on its scheduled poll, so this event only makes the
+alert faster.
 
 Not events (the dashboard handles them on its schedule): the 12h partner
 reminder, the member day-before reminder. Do not post for `completed` or
@@ -130,6 +137,8 @@ async function notifyDashboard(bookingId, event, lang, extra) {
 //   if (before.status !== 'cancelled' && after.status === 'cancelled') await notifyDashboard(id, 'cancelled')
 //   if (before.payment?.refundState !== 'refunded' && after.payment?.refundState === 'refunded') await notifyDashboard(id, 'refunded')
 //   if (before.payment?.status !== 'completed' && after.payment?.status === 'completed' && after.status === 'pending') await notifyDashboard(id, 'payment_received')
+//   if (before.payment?.refundState !== 'manual_review' && after.payment?.refundState === 'manual_review') await notifyDashboard(id, 'refund_failed')
+//   if (!before.refundNeedsReview && after.refundNeedsReview) await notifyDashboard(id, 'refund_failed')
 // In onInviteUpdated (add NOTIFY_SECRET to its `secrets: [...]`), once the booking is known to be the host's:
 //   invitation accepted   → await notifyDashboard(bookingId, 'attendee_joined', await userLang(inviteeId), { uid: inviteeId })
 //   join request accepted → await notifyDashboard(bookingId, 'attendee_joined', await userLang(requester), { uid: requester })

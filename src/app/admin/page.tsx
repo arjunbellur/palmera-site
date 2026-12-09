@@ -18,7 +18,8 @@ import { Sparkles, CalendarDays, Camera, Star, Users, TrendingUp, CalendarRange,
 import { formatAmount } from '@/lib/money'
 import { useSWRLite } from '@/lib/swr-lite'
 import { useSupportUnread } from '@/lib/support'
-import { shortSplits, copayManualRefunds } from '@/lib/splits'
+import { shortSplits } from '@/lib/splits'
+import { useAdmin } from './AdminContext'
 import { auth } from '@/lib/firebase'
 
 const fmtXof = formatAmount
@@ -135,7 +136,9 @@ export default function AdminOverview() {
   const dayAgo = new Date(Date.now() - 24 * 3600 * 1000)
   const stalePending = bookings.filter((b) => { const d = docDate(b); return b.status === 'pending' && d !== null && d < dayAgo })
   const shortSplitCount = shortSplits(bookings).length
-  const copayManualCount = copayManualRefunds(bookings).length
+  // Every refund that has not reached a guest (host payment or a guest's
+  // share), with no date window — from the admin shell's live list.
+  const { refundsDue } = useAdmin()
   const supportUnread = useSupportUnread()
   const unsigned = providers.filter((p) => !p.signoff).length
   const incompleteCompanies = companies.filter((c) => !c.name || !c.heroPhoto || !c.logo)
@@ -150,13 +153,13 @@ export default function AdminOverview() {
   })
 
   const actions = [
+    ...(refundsDue.rows.length > 0 ? [{ text: `${refundsDue.rows.length} refund(s) have not reached the guest — ${formatAmount(refundsDue.total)} XOF to send back by hand`, href: '/admin/money#refunds' }] : []),
     ...(mail && mail.failed > 0 ? [{ text: `${mail.failed} email(s) failed to send in the last 24h`, href: '/admin/emails' }] : []),
     ...(stalePending.length > 0 ? [{ text: `${stalePending.length} pending booking(s) waiting on a partner for over 24h`, href: '/admin/directory' }] : []),
     ...(unsigned > 0 ? [{ text: `${unsigned} partner(s) haven't signed the agreement`, href: '/admin/directory?agreement=unsigned' }] : []),
     ...((uncountersigned ?? 0) > 0 ? [{ text: `${uncountersigned} signed agreement(s) awaiting your countersignature`, href: '/admin/directory?agreement=signed' }] : []),
     ...(incompleteCompanies.length > 0 ? [{ text: `${incompleteCompanies.length} company profile(s) missing name or photos`, href: '/admin/directory' }] : []),
     ...(shortSplitCount > 0 ? [{ text: `${shortSplitCount} group booking(s) not fully covered after a guest left — settle the partner payout`, href: '/admin/money' }] : []),
-    ...(copayManualCount > 0 ? [{ text: `${copayManualCount} guest-share refund(s) the processor rejected — send by hand`, href: '/admin/money' }] : []),
     ...(supportUnread > 0 ? [{ text: `${supportUnread} support message(s) waiting for a reply`, href: '/admin/messages' }] : []),
   ]
 

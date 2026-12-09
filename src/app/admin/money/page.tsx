@@ -5,11 +5,11 @@ import { useSWRLite } from '@/lib/swr-lite'
 // owe each company. Read-only over collections the admin rules already allow;
 // all filtering client-side (no query shapes → no indexes). Filters live in
 // the URL so a view can be shared or reloaded.
-import { useState, Suspense } from 'react'
+import { useEffect, useState, Suspense } from 'react'
 import { useRouter, usePathname, useSearchParams } from 'next/navigation'
 import { getAllBookingsAdmin, getAllCompanies, getAppProfiles, getPayoutProfile, markRefundedManually, settlePayoutAdjustment, markCopayRefundedManually, getAllExperiencesAdmin, getAllSupplyOrders, getSupplierLedger } from '@/lib/firestore'
 import { MAIN_CATEGORIES, classifyListing, isMainCategoryId } from '@/lib/categories'
-import { refundSummary, refundKindLabel, refundTone, isCancelledPaid, type RefundKind } from '@/lib/refunds'
+import { refundSummary, refundKindLabel, refundTone, isCancelledPaid, refundDue, refundFailureText, type RefundKind } from '@/lib/refunds'
 import { shortSplits, copayManualRefunds, splitReasonLabel } from '@/lib/splits'
 import { useAdmin } from '../AdminContext'
 import { docDate, isRealBooking, startOfMonth, sumField, bucketByPeriod } from '@/lib/analytics'
@@ -104,6 +104,12 @@ function AdminMoney() {
   const [adjPayout, setAdjPayout] = useState('')
   const [adjBusy, setAdjBusy] = useState(false)
   const [adjError, setAdjError] = useState('')
+
+  // Arriving from the refund banner or mail: the section only exists once the
+  // data is in, so the browser's own jump to #refunds finds nothing. Do it here.
+  useEffect(() => {
+    if (loaded && window.location.hash === '#refunds') document.getElementById('refunds')?.scrollIntoView({ block: 'start' })
+  }, [loaded])
 
   if (!loaded) return <MoneySkeleton />
 
@@ -426,8 +432,8 @@ function AdminMoney() {
           setManualBusy(false)
         }
         return (
-          <>
-            <Disclosure id="money.refunds" title="Cancellations & refunds" needsAction={count('manual') > 0}
+          <div id="refunds" style={{ scrollMarginTop: '80px' }}>
+            <Disclosure id="money.refunds" title="Cancellations & refunds" needsAction={count('manual') > 0 || rows.some(({ b }) => refundDue(b) !== null)}
               summary={`${fmt(sum('refunded'))} XOF refunded · ${count('manual') ? `${count('manual')} need Palmera` : 'nothing pending'} · ${fmt(sum('kept'))} XOF kept`}>
             <p style={{ fontFamily: 'var(--font-sans)', fontSize: '11px', color: 'var(--pf-faint)', margin: '0 0 12px' }}>
               Paid bookings that were cancelled or declined. Inside the free window the app refunds the guest (card at once, mobile money within minutes); after the cut-off the partner keeps the money. A mobile-money refund the processor rejected needs Palmera to send it by hand, then close it out here.
@@ -448,13 +454,13 @@ function AdminMoney() {
                       <span style={{ minWidth: 0, flex: '1 1 16rem' }}>
                         <span style={{ fontFamily: 'var(--font-serif)', color: 'var(--pf-text)', fontSize: '13.5px', display: 'block', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{b.title} <span style={{ color: 'var(--pf-muted)' }}>· {coName.get(b.companyId) || '—'}</span></span>
                         <span style={{ fontFamily: 'var(--font-sans)', fontSize: '10.5px', color: 'var(--pf-faint)' }}>
-                          {handleOf(b.customerId) || b.customerName || 'guest'} · {b.status} {formatDate(b.cancelledAt)} · {r.method}{r.charged ? ` (charged ${r.charged})` : ''}{r.copays.length ? ` · ${r.copays.length} guest share(s)` : ''}{b.payment?.refundState === 'refunded' && r.when ? ` · refunded ${formatDate(r.when)}` : ''}
+                          {handleOf(b.customerId) || b.customerName || 'guest'} · {b.status} {formatDate(b.cancelledAt)} · {r.method}{r.charged ? ` (charged ${r.charged})` : ''}{r.copays.length ? ` · ${r.copays.length} guest share(s)` : ''}{b.payment?.refundState === 'refunded' && r.when ? ` · refunded ${formatDate(r.when)}` : ''}{r.kind === 'manual' ? ` · ${refundFailureText(b.payment?.refundFailureCode)}` : (refundDue(b)?.slow ?? 0) > 0 ? ' · started over 6 hours ago and has not arrived: check it with the processor' : ''}
                         </span>
                       </span>
                       <span style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
                         <Chip tone={refundTone(r.kind)}>{refundKindLabel(r.kind, 'en')}</Chip>
                         <Money amount={fmt(r.kind === 'kept' ? r.amount : r.total || r.amount)} size={18} />
-                        {r.kind === 'manual' && manualFor !== b.id && <button onClick={() => { setManualFor(b.id!); setManualNote(''); setManualError('') }} className="pf-cap pf-cap-ghost" style={{ padding: '7px 12px', border: '1px solid var(--pf-border-strong)', background: 'transparent', color: 'var(--pf-gold)', fontFamily: 'var(--font-sans)', fontSize: '11px', cursor: 'pointer' }}>Refunded by hand…</button>}
+                        {(r.kind === 'manual' || refundDue(b) !== null) && manualFor !== b.id && <button onClick={() => { setManualFor(b.id!); setManualNote(''); setManualError('') }} className="pf-cap pf-cap-ghost" style={{ padding: '7px 12px', border: '1px solid var(--pf-border-strong)', background: 'transparent', color: 'var(--pf-gold)', fontFamily: 'var(--font-sans)', fontSize: '11px', cursor: 'pointer' }}>Refunded by hand…</button>}
                       </span>
                     </div>
                     {manualFor === b.id && (
@@ -470,7 +476,7 @@ function AdminMoney() {
               </div>
             )}
             </Disclosure>
-          </>
+          </div>
         )
       })()}
 

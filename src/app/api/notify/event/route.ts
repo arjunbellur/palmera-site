@@ -17,7 +17,7 @@
 // Body: { bookingId, event, lang?, uid? } — `lang` is the member's app
 // language (the mail is written in it), `uid` the guest for
 // 'attendee_joined'. Partners get their Settings → Notifications language.
-import { NextRequest, NextResponse } from 'next/server'
+import { NextRequest, NextResponse, after } from 'next/server'
 import { FieldValue } from 'firebase-admin/firestore'
 import { adminDb } from '@/lib/firebase-admin'
 import { sendEmail } from '@/lib/email'
@@ -27,8 +27,16 @@ import {
   bearerMatches, isRealBooking, isUnpaidCheckoutStub, logIsTerminal,
   memberAddress, memberMailAllowed, partnerAddress, partnerOptedOut, memberLang, partnerLang,
 } from '@/lib/notify'
+import { alertRefundsDue } from '@/lib/refund-alerts'
 
 export const dynamic = 'force-dynamic'
+// Room for the delayed refund check below (it waits, then reads).
+export const maxDuration = 60
+
+/** How long after a decline or cancellation we look at the refund: the app
+ *  attempts it right after reporting the status change, so the outcome is
+ *  on the booking within seconds. */
+const REFUND_CHECK_DELAY_MS = 25_000
 
 type Doc = FirebaseFirestore.DocumentData
 type Recipient = 'partner' | 'member' | 'attendee'
@@ -67,6 +75,9 @@ function jobsFor(event: NotifyEvent, b: Doc): { jobs: Job[]; skipped?: string } 
       if (b.payment?.status !== 'completed') return { jobs: [], skipped: 'payment not completed' }
       if (b.status !== 'pending') return { jobs: [], skipped: `status is ${b.status}` }
       return { jobs: [{ recipient: 'member', kind: 'member_payment_received' }] }
+    case 'refund_failed':
+      // No booking mail: the admins are told, in POST, before we get here.
+      return { jobs: [], skipped: 'admin alert only' }
     case 'attendee_joined':
       // A guest joined a live booking; the host's booking must itself be
       // mailable (paid, or a free reservation) before any guest hears of it.
@@ -103,6 +114,28 @@ export async function POST(req: NextRequest) {
   const requestedLang = typeof body?.lang === 'string' ? body.lang : undefined
   const attendeeUid = typeof body?.uid === 'string' && /^[A-Za-z0-9_-]{4,128}$/.test(body.uid) ? body.uid : null
   if (event === 'attendee_joined' && !attendeeUid) return NextResponse.json({ ok: false, error: 'bad request: attendee_joined needs { uid }' }, { status: 400 })
+
+  // A refund the processor did not send: tell the admins now. The alert
+  // reads the bookings itself, so a replayed or wrong call sends nothing.
+  if (event === 'refund_failed') {
+    try {
+      const refunds = await alertRefundsDue(adminDb(), { dry })
+      return NextResponse.json({ ok: true, dry, bookingId, event, refunds })
+    } catch (e) {
+      console.error('notify/event refund alert failed:', e)
+      const reason = (e instanceof Error ? `${e.name}: ${e.message}` : String(e)).slice(0, 200)
+      return NextResponse.json({ ok: false, error: 'notify failed', reason }, { status: 500 })
+    }
+  }
+  // A decline or cancellation is followed by a refund attempt. Look at how
+  // it ended once the response has gone, so a failed one reaches the admins
+  // in under a minute instead of at the next scheduled poll.
+  if (!dry && (event === 'declined' || event === 'cancelled')) {
+    after(async () => {
+      await new Promise((r) => setTimeout(r, REFUND_CHECK_DELAY_MS))
+      await alertRefundsDue(adminDb()).catch((e) => console.error('delayed refund check failed', bookingId, e))
+    })
+  }
 
   try {
     const db = adminDb()

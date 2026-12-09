@@ -15,6 +15,8 @@
 //   3. (retired) guest confirmation — now `member_confirmed` through
 //      /api/notify/event, fired by the app's function on pending→confirmed.
 //   4. Confirmed and happening in 20–28h → MEMBER day-before reminder (once).
+//   5. A refund that has not reached the guest → ADMINS, when new and then
+//      once a day until it is closed out on Money (refund-alerts.ts).
 //
 // `email_log` ids: `{id}` (pass 1, legacy slot), `{id}_reminder`,
 // `{id}_member_reminder_24h`; the event route uses `{id}_{event}_{party}`.
@@ -36,6 +38,7 @@ import {
   memberAddress, memberMailAllowed, partnerAddress, partnerOptedOut,
   memberLang, partnerLang,
 } from '@/lib/notify'
+import { alertRefundsDue } from '@/lib/refund-alerts'
 
 export const dynamic = 'force-dynamic'
 
@@ -223,7 +226,15 @@ export async function POST(req: NextRequest) {
     }
 
     if (writes > 0) await batch.commit()
-    return NextResponse.json({ ok: true, dry, checked: bookings.length, checkedTomorrow: tomorrow.length, sent, reminders, memberReminders })
+
+    // ── pass 5: refunds that have not reached the guest → admins ─────────
+    // After the commit and on its own try: a failure here must never cost
+    // the booking mails above.
+    const refunds = await alertRefundsDue(db, { dry, now }).catch((e) => {
+      console.error('refund alert pass failed', e)
+      return { due: 0, totalXof: 0, sent: false, fresh: [], failed: (e instanceof Error ? e.message : String(e)).slice(0, 200) }
+    })
+    return NextResponse.json({ ok: true, dry, checked: bookings.length, checkedTomorrow: tomorrow.length, sent, reminders, memberReminders, refunds })
   } catch (e) {
     console.error('notify/bookings failed:', e)
     // The reason (no payload, no addresses) so the Actions log says WHY.
