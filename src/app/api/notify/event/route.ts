@@ -28,6 +28,7 @@ import {
   memberAddress, memberMailAllowed, partnerAddress, partnerOptedOut, memberLang, partnerLang,
 } from '@/lib/notify'
 import { alertRefundsDue } from '@/lib/refund-alerts'
+import { refundOutcome } from '@/lib/refunds'
 
 export const dynamic = 'force-dynamic'
 // Room for the delayed refund check below (it waits, then reads).
@@ -65,7 +66,9 @@ function jobsFor(event: NotifyEvent, b: Doc): { jobs: Job[]; skipped?: string } 
       if (b.status !== 'cancelled') return { jobs: [], skipped: `status is ${b.status}` }
       return { jobs: [{ recipient: 'partner', kind: 'partner_cancelled_by_member' }, { recipient: 'member', kind: 'member_cancelled' }] }
     case 'refunded': {
-      const settled = b.payment?.refundState === 'refunded' || b.payment?.status === 'refunded'
+      // `refundState` first: `status` already reads 'refunded' while a
+      // mobile-money refund is only in progress, and still does if it fails.
+      const settled = refundOutcome(b.payment) === 'refunded'
       if (!settled) return { jobs: [], skipped: 'refund not settled on payment receipt' }
       return { jobs: [{ recipient: 'partner', kind: 'partner_refund_issued' }] }
     }

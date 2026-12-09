@@ -12,6 +12,7 @@
 // that trusted them would be an HTML injection vector.
 import type { Booking } from './schema'
 import { bookingPaymentLabel } from './payments'
+import { refundOutcome } from './refunds'
 
 /** Loose booking shape — the routes hand us raw Firestore data. */
 export type BookingDoc = FirebaseFirestore.DocumentData
@@ -199,22 +200,31 @@ export const memberDeclined = (ctx: BookingCtx): Rendered => {
     subject: T(l, `Réservation non disponible — ${subj(ctx.b.title)}`, `Booking not available — ${subj(ctx.b.title)}`),
     html: shell('Palmera', T(l, 'Votre réservation n’a pas pu être acceptée', 'Your booking could not be accepted'),
       `${detailsTable(ctx, { withCompany: true, withRef: true })}
-      ${p(T(l, `${esc(ctx.companyName)} n’a pas pu accepter cette réservation pour ce créneau.${paid ? ' Votre paiement vous est intégralement remboursé.' : ''} Vous pouvez choisir une autre date ou une autre expérience dans l’app.`,
-                `${esc(ctx.companyName)} could not accept this booking for that slot.${paid ? ' Your payment is refunded in full.' : ''} Pick another date or experience in the app.`))}`),
+      ${p(T(l, `${esc(ctx.companyName)} n’a pas pu accepter cette réservation pour ce créneau.${paid ? ' Votre paiement vous sera intégralement remboursé.' : ''} Vous pouvez choisir une autre date ou une autre expérience dans l’app.`,
+                `${esc(ctx.companyName)} could not accept this booking for that slot.${paid ? ' Your payment will be refunded in full.' : ''} Pick another date or experience in the app.`))}`),
   }
 }
 
 export const memberCancelled = (ctx: BookingCtx): Rendered => {
   const l = langOf(ctx)
-  const paid = !!ctx.b.payment && ctx.b.payment.status !== 'pending' && ctx.b.payment.status !== 'failed'
-  const settled = ctx.b.payment?.refundState === 'refunded' || ctx.b.payment?.status === 'refunded'
-  const refundLine = paid
-    ? settled
+  // Say what is true of the money, per the receipt: refunded, on its way,
+  // to be sent by our team (the processor could not), or not refundable
+  // (cancelled after the free cancellation deadline).
+  const outcome = refundOutcome(ctx.b.payment)
+  const paid = outcome !== null
+  const refundLine =
+    outcome === null ? ''
+    : outcome === 'refunded'
       ? p(T(l, 'Votre paiement a été remboursé. Selon votre banque ou votre opérateur, il peut apparaître sous 5 à 10 jours ouvrés.',
                 'Your payment has been refunded. Depending on your bank or operator it can take 5 to 10 business days to appear.'))
+    : outcome === 'manual'
+      ? p(T(l, 'Votre remboursement n’a pas pu être envoyé automatiquement. Notre équipe vous l’envoie sous 48 heures.',
+                'Your refund could not be sent automatically. Our team will send it to you within 48 hours.'))
+    : outcome === 'none'
+      ? p(T(l, 'Cette réservation a été annulée après la date limite d’annulation gratuite. Votre paiement n’est donc pas remboursé.',
+                'This booking was cancelled after the free cancellation deadline, so your payment is not refunded.'))
       : p(T(l, 'Le remboursement de votre paiement est en cours. Selon votre banque ou votre opérateur, il peut apparaître sous 5 à 10 jours ouvrés.',
                 'Your refund is on its way. Depending on your bank or operator it can take 5 to 10 business days to appear.'))
-    : ''
   return {
     subject: T(l, `Réservation annulée — ${subj(ctx.b.title)}`, `Booking cancelled — ${subj(ctx.b.title)}`),
     html: shell('Palmera', T(l, 'Votre réservation est annulée', 'Your booking is cancelled'),

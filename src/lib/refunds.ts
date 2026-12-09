@@ -67,6 +67,20 @@ function kindOf(r: PaymentReceipt | null | undefined): RefundKind {
   return 'unpaid'
 }
 
+/** What to tell the GUEST about their money on a cancelled booking. Unlike
+ *  `kindOf`, a receipt with no `refundState` yet is 'pending', not "kept":
+ *  the cancellation can reach us before the refund has been attempted, and
+ *  only an explicit `'none'` means no refund is coming. Null = nothing paid. */
+export type RefundOutcome = 'refunded' | 'processing' | 'manual' | 'none' | 'pending'
+export function refundOutcome(r: PaymentReceipt | null | undefined): RefundOutcome | null {
+  if (!r || r.status === 'pending' || r.status === 'failed') return null
+  if (r.refundState === 'refunded') return 'refunded'
+  if (r.refundState === 'processing') return 'processing'
+  if (r.refundState === 'manual_review') return 'manual'
+  if (r.refundState === 'none') return 'none'
+  return r.status === 'refunded' ? 'refunded' : 'pending'
+}
+
 export function refundSummary(b: Pick<Booking, 'mode' | 'payment' | 'copayPayments' | 'customerId' | 'bookingTotal' | 'payersCount'>, lang: 'en' | 'fr' = 'en'): RefundSummary {
   const host = b.payment ?? null
   const kind = !host && b.mode === 'reservation' ? 'free' : kindOf(host)
