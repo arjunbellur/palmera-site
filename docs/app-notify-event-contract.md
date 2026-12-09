@@ -47,7 +47,7 @@ as it is now, so a late or replayed call is harmless.
 
 `refund_failed` is safe to post more than once: the dashboard reads the
 bookings itself and mails the admins only for a case they have not been told
-about today. It also checks by itself about 25 seconds after every `declined`
+about at its current stage (new, 24 hours left, 12 hours left, overdue). It also checks by itself about 25 seconds after every `declined`
 and `cancelled` event and on its scheduled poll, so this event only makes the
 alert faster.
 

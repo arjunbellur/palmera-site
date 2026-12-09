@@ -9,7 +9,7 @@ import { useEffect, useState, Suspense } from 'react'
 import { useRouter, usePathname, useSearchParams } from 'next/navigation'
 import { getAllBookingsAdmin, getAllCompanies, getAppProfiles, getPayoutProfile, markRefundedManually, settlePayoutAdjustment, markCopayRefundedManually, getAllExperiencesAdmin, getAllSupplyOrders, getSupplierLedger } from '@/lib/firestore'
 import { MAIN_CATEGORIES, classifyListing, isMainCategoryId } from '@/lib/categories'
-import { refundSummary, refundKindLabel, refundTone, isCancelledPaid, refundDue, refundFailureText, type RefundKind } from '@/lib/refunds'
+import { refundSummary, refundKindLabel, refundTone, isCancelledPaid, refundDue, refundDeadline, refundFailureText, type RefundKind } from '@/lib/refunds'
 import { shortSplits, copayManualRefunds, splitReasonLabel } from '@/lib/splits'
 import { useAdmin } from '../AdminContext'
 import { docDate, isRealBooking, startOfMonth, sumField, bucketByPeriod } from '@/lib/analytics'
@@ -436,7 +436,7 @@ function AdminMoney() {
             <Disclosure id="money.refunds" title="Cancellations & refunds" needsAction={count('manual') > 0 || rows.some(({ b }) => refundDue(b) !== null)}
               summary={`${fmt(sum('refunded'))} XOF refunded · ${count('manual') ? `${count('manual')} need Palmera` : 'nothing pending'} · ${fmt(sum('kept'))} XOF kept`}>
             <p style={{ fontFamily: 'var(--font-sans)', fontSize: '11px', color: 'var(--pf-faint)', margin: '0 0 12px' }}>
-              Paid bookings that were cancelled or declined. Inside the free window the app refunds the guest (card at once, mobile money within minutes); after the cut-off the partner keeps the money. A mobile-money refund the processor rejected needs Palmera to send it by hand, then close it out here.
+              Paid bookings that were cancelled or declined. Inside the free window the app refunds the guest (card at once, mobile money within minutes); after the cut-off the partner keeps the money. A refund the processor did not send needs Palmera to send it by hand, then close it out here. Guests are promised their money within 48 hours of the cancellation.
             </p>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 170px), 1fr))', gap: '12px', marginBottom: '14px' }}>
               <div className="pf-glass" style={glass}><div style={eyebrow}>Refunded to guests</div><div style={{ marginTop: '8px' }}><Money amount={fmt(sum('refunded'))} size={26} /></div><div style={{ fontFamily: 'var(--font-sans)', fontSize: '10.5px', color: 'var(--pf-muted)', marginTop: '8px' }}>{fmt(refundedMonth)} XOF this month · {count('refunded')} booking(s)</div></div>
@@ -454,7 +454,7 @@ function AdminMoney() {
                       <span style={{ minWidth: 0, flex: '1 1 16rem' }}>
                         <span style={{ fontFamily: 'var(--font-serif)', color: 'var(--pf-text)', fontSize: '13.5px', display: 'block', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{b.title} <span style={{ color: 'var(--pf-muted)' }}>· {coName.get(b.companyId) || '—'}</span></span>
                         <span style={{ fontFamily: 'var(--font-sans)', fontSize: '10.5px', color: 'var(--pf-faint)' }}>
-                          {handleOf(b.customerId) || b.customerName || 'guest'} · {b.status} {formatDate(b.cancelledAt)} · {r.method}{r.charged ? ` (charged ${r.charged})` : ''}{r.copays.length ? ` · ${r.copays.length} guest share(s)` : ''}{b.payment?.refundState === 'refunded' && r.when ? ` · refunded ${formatDate(r.when)}` : ''}{r.kind === 'manual' ? ` · ${refundFailureText(b.payment?.refundFailureCode)}` : (refundDue(b)?.slow ?? 0) > 0 ? ' · started over 6 hours ago and has not arrived: check it with the processor' : ''}
+                          {handleOf(b.customerId) || b.customerName || 'guest'} · {b.status} {formatDate(b.cancelledAt)} · {r.method}{r.charged ? ` (charged ${r.charged})` : ''}{r.copays.length ? ` · ${r.copays.length} guest share(s)` : ''}{b.payment?.refundState === 'refunded' && r.when ? ` · refunded ${formatDate(r.when)}` : ''}{r.kind === 'manual' ? ` · ${refundFailureText(b.payment?.refundFailureCode)}` : (refundDue(b)?.slow ?? 0) > 0 ? ' · started over 6 hours ago and has not arrived: check it with the processor' : ''}{(() => { const due = refundDue(b); if (!due) return null; const d = refundDeadline(due); return <strong style={{ fontWeight: 600, color: d.overdue ? 'var(--pf-alert)' : 'var(--pf-gold)' }}> · {d.text}</strong> })()}
                         </span>
                       </span>
                       <span style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>

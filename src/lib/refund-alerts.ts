@@ -1,8 +1,10 @@
 // Server only. Tells the admins when a guest's refund has not gone back:
 // the processor did not send it (`manual_review`), or it has sat "in
-// progress" for hours. One mail lists every open case; it goes out when a
-// case is new and again once a day until someone closes it out on
-// Admin → Money. Reads bookings, writes only `email_log` — never a booking.
+// progress" for hours. Guests are promised their money within 48 hours, so
+// the mail counts down to that: it goes out when a case is new, again when
+// 24 and 12 hours are left, and every day once the promise is broken, until
+// someone closes the case out on Admin → Money. One mail lists every open
+// case. Reads bookings, writes only `email_log` — never a booking.
 //
 // Called from the scheduled poll (/api/notify/bookings) and from
 // /api/notify/event shortly after a decline or cancellation, and at once on
@@ -12,35 +14,45 @@ import { sendEmail } from './email'
 import { SITE, button, esc, fmtXof, row, shell, subj, type Rendered } from './email-templates'
 import { logIsTerminal } from './notify'
 import { paymentMethodLabel } from './payments'
-import { refundDue, refundFailureText, type RefundDue } from './refunds'
+import { durationText, refundDeadline, refundDue, refundFailureText, type RefundDue } from './refunds'
 import type { Booking } from './schema'
 
 type Doc = FirebaseFirestore.DocumentData
 export interface DueCase { id: string; b: Doc; due: RefundDue; fresh: boolean }
 
-/** Remind again after this long while a case is still open. Under 24h so a
+/** Once a refund is overdue, say so again after this long. Under 24h so a
  *  once-a-day schedule never skips a day on a few minutes of drift. */
 const REMIND_AFTER_MS = 20 * 3600 * 1000
 const logId = (bookingId: string) => `${bookingId}_refund_alert_admin`
 
-const waited = (since: number | null, now: number) => {
-  if (!since) return '—'
-  const h = Math.max(0, Math.round((now - since) / 3600_000))
-  return h < 1 ? 'under an hour' : h < 48 ? `${h} hour${h === 1 ? '' : 's'}` : `${Math.round(h / 24)} days`
-}
+/** Who is told: every admin, plus any address in REFUND_ALERT_EMAILS
+ *  (comma-separated, set in the host's environment) — a promise with a
+ *  deadline should not hang on one inbox. */
+export const refundAlertRecipients = (): string[] => [...new Set([
+  ...ADMIN_EMAILS,
+  ...String(process.env.REFUND_ALERT_EMAILS || '').split(',').map((e) => e.trim()).filter((e) => e.includes('@')),
+])]
+
 const dayOf = (v: unknown) => {
   const t = v as { toDate?: () => Date } | undefined
-  const d = v instanceof Date ? v : typeof t?.toDate === 'function' ? t.toDate() : null
+  const d = v instanceof Date ? v : typeof t?.toDate === 'function' ? t.toDate() : typeof v === 'number' ? new Date(v) : null
   return d ? d.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Africa/Dakar' }) : null
 }
+const momentOf = (t: number) => new Date(t).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Dakar' })
 
-/** The admin mail: every open case, newest wait first. English — internal. */
+/** The admin mail: every open case, the longest wait first. English — internal. */
 export function renderRefundAlert(cases: DueCase[], now = Date.now()): Rendered {
   const total = cases.reduce((s, c) => s + c.due.total, 0)
-  const fresh = cases.filter((c) => c.fresh).length
   const one = cases.length === 1
   const what = one ? `${fmtXof(total)} XOF owed to a guest` : `${cases.length} refunds, ${fmtXof(total)} XOF owed to guests`
-  const subject = subj(fresh > 0 ? `Refund not sent: ${what}` : `Still not refunded: ${what}`)
+  // The subject carries the most urgent deadline in the list.
+  const deadlines = cases.map((c) => refundDeadline(c.due, now))
+  const overdue = deadlines.filter((d) => d.overdue).length
+  const tightest = deadlines.filter((d) => d.leftMs !== null).sort((a, z) => a.leftMs! - z.leftMs!)[0]
+  const subject = subj(
+    overdue > 0 ? `OVERDUE refund${overdue > 1 ? 's' : ''}, promised within 48 hours: ${what}`
+    : tightest ? `${durationText(tightest.leftMs!)} left to refund: ${what}`
+    : `Refund to send within 48 hours: ${what}`)
   const blocks = cases.map(({ id, b, due, fresh: isNew }) => {
     const pay = (b.payment ?? {}) as Doc
     const ref = pay.providerTransactionId || pay.depositId || pay.paymentIntentId || pay.sessionId || null
@@ -54,17 +66,21 @@ export function renderRefundAlert(cases: DueCase[], now = Date.now()): Rendered 
       ${row('Paid with', esc(paymentMethodLabel(pay as Booking['payment'], 'en')))}
       ${row('What happened', esc(why))}
       ${row('Status', esc(`${b.status || '—'}${ended ? ` on ${ended}` : ''}`))}
-      ${row('Waiting', esc(waited(due.since, now)))}
+      ${row('Guest waiting', esc(due.since ? durationText(now - due.since) : '—'))}
+      ${row('Promised by', (() => { const d = refundDeadline(due, now); return due.dueBy === null ? 'within 48 hours' : `${esc(momentOf(due.dueBy))} <span style="color:${d.overdue ? '#b25f5f' : '#8a8577'}">(${esc(d.overdue ? d.text.toUpperCase() : d.text)})</span>` })())}
       ${ref ? row('Payment reference', esc(ref)) : ''}
       ${row('Booking reference', esc(id))}
     </table>`
   }).join('')
-  const html = shell('Palmera admin', one ? 'A refund has not reached the guest' : `${cases.length} refunds have not reached the guests`, `
-    <p style="color:#2a2119;font-size:14px">${one ? 'This booking was' : 'These bookings were'} cancelled or declined after the guest paid, and the money has not gone back. Nothing will retry it: someone has to send it.</p>
+  const title = overdue > 0
+    ? (one ? 'A refund is overdue' : `${overdue} of ${cases.length} refunds are overdue`)
+    : one ? 'A refund has not reached the guest' : `${cases.length} refunds have not reached the guests`
+  const html = shell('Palmera admin', title, `
+    <p style="color:#2a2119;font-size:14px">${one ? 'This booking was' : 'These bookings were'} cancelled or declined after the guest paid, and the money has not gone back. We promise guests their refund within 48 hours. Nothing will retry it: someone has to send it.</p>
     ${blocks}
     <p style="color:#2a2119;font-size:14px"><strong>1.</strong> Refund the payment in the processor's dashboard (pawaPay for mobile money, Stripe for cards), or send it to the guest directly.<br><strong>2.</strong> Open Money, find the booking under “Cancellations &amp; refunds” and mark it refunded.</p>
     ${button(`${SITE}/admin/money#refunds`, 'Open Money')}
-    <p style="color:#8a8577;font-size:11px">You will get this again each day until every refund here is marked as sent.</p>`)
+    <p style="color:#8a8577;font-size:11px">You will get this again when 24 and 12 hours are left, and every day once a refund is overdue, until each one here is marked as sent. Times are Dakar time.</p>`)
   return { subject, html }
 }
 
@@ -87,6 +103,16 @@ export async function findRefundsDue(db: FirebaseFirestore.Firestore, now = Date
   return out.sort((x, y) => (x.due.since ?? now) - (y.due.since ?? now))
 }
 
+/** A case the admins already know about: is it time to say it again? Yes
+ *  when it has moved a step closer to the deadline since the last mail, and
+ *  daily while it is overdue. */
+export function dueAReminder(due: RefundDue, told: Doc | undefined, now: number): boolean {
+  if (!told) return true
+  const d = refundDeadline(due, now)
+  const last = told.sentAt?.toMillis?.() ?? (told.sentAt instanceof Date ? told.sentAt.getTime() : 0)
+  return d.stage > (Number(told.stage) || 0) || (d.overdue && now - last > REMIND_AFTER_MS)
+}
+
 export interface RefundAlertResult { due: number; totalXof: number; sent: boolean; fresh: string[]; skipped?: string; failed?: string }
 
 /** Find the open cases and mail the admins if any is new or due a reminder. */
@@ -99,15 +125,17 @@ export async function alertRefundsDue(db: FirebaseFirestore.Firestore, opts: { d
   const logs = await db.getAll(...open.map((c) => db.collection('email_log').doc(logId(c.id))))
   const prior = new Map(logs.filter((s) => s.exists).map((s) => [s.id, s.data() as Doc]))
   const cases: DueCase[] = open.map((c) => ({ ...c, fresh: !logIsTerminal(prior.get(logId(c.id))) }))
-  const lastSent = (c: DueCase) => prior.get(logId(c.id))?.sentAt?.toMillis?.() ?? 0
   const fresh = cases.filter((c) => c.fresh).map((c) => c.id)
-  const remind = cases.some((c) => !c.fresh && now - lastSent(c) > REMIND_AFTER_MS)
-  if (fresh.length === 0 && !remind) return { due: open.length, totalXof, sent: false, fresh, skipped: 'admins already told today' }
+  // Say it again when a case moves a step closer to the deadline (24h left,
+  // 12h left, overdue), and daily for as long as it stays overdue.
+  const escalated = cases.some((c) => !c.fresh && dueAReminder(c.due, prior.get(logId(c.id)), now))
+  if (fresh.length === 0 && !escalated) return { due: open.length, totalXof, sent: false, fresh, skipped: 'admins already told at this stage' }
   if (opts.dry) return { due: open.length, totalXof, sent: false, fresh, skipped: 'dry run' }
 
   const mail = renderRefundAlert(cases, now)
   let failed: string | undefined
-  for (const to of ADMIN_EMAILS) {
+  const recipients = refundAlertRecipients()
+  for (const to of recipients) {
     try { await sendEmail({ to, ...mail }) } catch (e) {
       failed = (e instanceof Error ? e.message : String(e)).slice(0, 200)
       console.error('refund alert failed', failed)
@@ -121,7 +149,10 @@ export async function alertRefundsDue(db: FirebaseFirestore.Firestore, opts: { d
     batch.set(db.collection('email_log').doc(logId(c.id)), {
       kind: failed ? 'send_failed' : 'admin_refund_alert', event: 'refund_alert',
       ...(failed ? { reason: failed } : {}),
-      to: ADMIN_EMAILS[0] ?? '', bookingId: c.id, title: c.b.title ?? null, amountXof: c.due.total,
+      to: recipients[0] ?? '', recipients: recipients.length, bookingId: c.id, title: c.b.title ?? null, amountXof: c.due.total,
+      // The stage we have told them about; a failed send keeps the old one so it is retried.
+      stage: failed ? (Number(before?.stage) || 0) : refundDeadline(c.due, now).stage,
+      dueBy: c.due.dueBy === null ? null : new Date(c.due.dueBy),
       sentAt: new Date(now),
       firstSentAt: before?.firstSentAt ?? (failed ? null : new Date(now)),
       alerts: (Number(before?.alerts) || 0) + (failed ? 0 : 1),

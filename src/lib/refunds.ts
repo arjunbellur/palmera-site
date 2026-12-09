@@ -125,6 +125,11 @@ export const isCancelledPaid = (b: Pick<Booking, 'status' | 'payment' | 'copayPa
  *  settles in minutes, cards are refunded at once. */
 export const SLOW_REFUND_MS = 6 * 3600 * 1000
 
+/** The promise: a guest who is owed a refund has it within 48 hours of the
+ *  cancellation or decline. The app and the cancellation email both say so,
+ *  and every alert below counts down to it. */
+export const REFUND_PROMISE_MS = 48 * 3600 * 1000
+
 export interface RefundDue {
   /** XOF the processor did not send back — Palmera sends it by hand. */
   manual: number
@@ -134,8 +139,10 @@ export interface RefundDue {
   total: number
   /** The processor's failure code on the host's receipt, when it left one. */
   code: string | null
-  /** When the wait started (ms): the failed attempt, else the cancellation. */
+  /** When the guest's wait started (ms): the cancellation or decline. */
   since: number | null
+  /** `since` + the 48-hour promise: the refund has to be with the guest by then. */
+  dueBy: number | null
 }
 
 const ms = (v: unknown): number | null => {
@@ -146,7 +153,7 @@ const ms = (v: unknown): number | null => {
   return typeof t.seconds === 'number' ? t.seconds * 1000 : null
 }
 
-type DueBooking = Parameters<typeof refundSummary>[0] & { cancelledAt?: unknown; updatedAt?: unknown }
+type DueBooking = Parameters<typeof refundSummary>[0] & { cancelledAt?: unknown; updatedAt?: unknown; notified?: Record<string, unknown> | null }
 
 /** What is still owed to the guests of one booking, or null when nothing is. */
 export function refundDue(b: DueBooking, now = Date.now()): RefundDue | null {
@@ -156,11 +163,32 @@ export function refundDue(b: DueBooking, now = Date.now()): RefundDue | null {
   const started = ms(b.payment?.refundedAt) ?? ms(b.cancelledAt) ?? ms(b.updatedAt)
   const slow = started !== null && now - started > SLOW_REFUND_MS ? of('processing') : 0
   if (manual + slow <= 0) return null
+  // The clock starts when the guest was told the booking was off — the
+  // earliest trace of it we hold — not when the refund attempt failed.
+  const told = [b.cancelledAt, b.notified?.declined_member, b.notified?.cancelled_member, b.payment?.refundedAt, b.payment?.refundSettledAt]
+    .map(ms).filter((t): t is number => t !== null)
+  const since = told.length ? Math.min(...told) : ms(b.updatedAt)
   return {
     manual, slow, total: manual + slow,
     code: b.payment?.refundFailureCode ? String(b.payment.refundFailureCode) : null,
-    since: ms(b.payment?.refundSettledAt) ?? started,
+    since, dueBy: since === null ? null : since + REFUND_PROMISE_MS,
   }
+}
+
+/** "3 hours", "5 days" — for waits and deadlines. */
+export const durationText = (msSpan: number): string => {
+  const h = Math.round(Math.abs(msSpan) / 3600_000)
+  return h < 1 ? 'under an hour' : h < 48 ? `${h} hour${h === 1 ? '' : 's'}` : `${Math.round(h / 24)} days`
+}
+
+/** Where a case stands against the 48-hour promise. Stages drive how loudly
+ *  the admins are told: 0 new · 1 half the time gone · 2 twelve hours left ·
+ *  3 overdue. */
+export function refundDeadline(due: Pick<RefundDue, 'dueBy'>, now = Date.now()): { leftMs: number | null; overdue: boolean; stage: 0 | 1 | 2 | 3; text: string } {
+  if (due.dueBy === null) return { leftMs: null, overdue: false, stage: 0, text: 'promised within 48 hours' }
+  const leftMs = due.dueBy - now
+  const stage = leftMs <= 0 ? 3 : leftMs <= 12 * 3600_000 ? 2 : leftMs <= 24 * 3600_000 ? 1 : 0
+  return { leftMs, overdue: leftMs <= 0, stage, text: leftMs <= 0 ? `overdue by ${durationText(leftMs)}` : `${durationText(leftMs)} left of the 48 promised` }
 }
 
 /** A failure code in plain words, for the people who have to act on it. */

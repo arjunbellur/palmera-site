@@ -20,6 +20,7 @@ import { useSWRLite } from '@/lib/swr-lite'
 import { useSupportUnread } from '@/lib/support'
 import { shortSplits } from '@/lib/splits'
 import { useAdmin } from './AdminContext'
+import { refundDeadline } from '@/lib/refunds'
 import { auth } from '@/lib/firebase'
 
 const fmtXof = formatAmount
@@ -139,6 +140,7 @@ export default function AdminOverview() {
   // Every refund that has not reached a guest (host payment or a guest's
   // share), with no date window — from the admin shell's live list.
   const { refundsDue } = useAdmin()
+  const refundsOverdue = refundsDue.rows.filter((r) => refundDeadline(r.due).overdue).length
   const supportUnread = useSupportUnread()
   const unsigned = providers.filter((p) => !p.signoff).length
   const incompleteCompanies = companies.filter((c) => !c.name || !c.heroPhoto || !c.logo)
@@ -153,7 +155,7 @@ export default function AdminOverview() {
   })
 
   const actions = [
-    ...(refundsDue.rows.length > 0 ? [{ text: `${refundsDue.rows.length} refund(s) have not reached the guest — ${formatAmount(refundsDue.total)} XOF to send back by hand`, href: '/admin/money#refunds' }] : []),
+    ...(refundsDue.rows.length > 0 ? [{ text: `${refundsDue.rows.length} refund(s) have not reached the guest — ${formatAmount(refundsDue.total)} XOF to send back by hand${refundsOverdue > 0 ? ` · ${refundsOverdue} past the 48 hours promised` : ' within the 48 hours promised'}`, href: '/admin/money#refunds' }] : []),
     ...(mail && mail.failed > 0 ? [{ text: `${mail.failed} email(s) failed to send in the last 24h`, href: '/admin/emails' }] : []),
     ...(stalePending.length > 0 ? [{ text: `${stalePending.length} pending booking(s) waiting on a partner for over 24h`, href: '/admin/directory' }] : []),
     ...(unsigned > 0 ? [{ text: `${unsigned} partner(s) haven't signed the agreement`, href: '/admin/directory?agreement=unsigned' }] : []),
