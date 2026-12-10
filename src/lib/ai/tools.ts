@@ -18,6 +18,7 @@ import { MediaError, importMenu, importPhoto, isOwnMedia, photosOnPage } from '@
 import { findPlace, resolveMapsLink } from '@/lib/maps-resolve'
 import { parseMapsLink } from '@/lib/maps-link'
 import { optionHasPrice } from '@/lib/listing-options'
+import { UploadError, createUploadLink, uploadsById, UPLOAD_LINK_HOURS, UPLOAD_MAX_FILES } from '@/lib/upload-links'
 import { PartnerError, addCompany, createPartner, deleteListing, partnerByEmail, setCompanyMedia, updateCompanyProfile, COMPANY_FIELDS, COMPANY_GALLERY_MAX } from '@/lib/admin-partners'
 
 type Doc = FirebaseFirestore.DocumentData
@@ -308,8 +309,29 @@ export const TOOLS: ToolDef[] = [
     },
   },
   {
+    name: 'create_upload_link', title: 'Make an upload link for files', scope: 'write',
+    description: `Use this when the user has photos, logos or a PDF menu as FILES (attached to the chat or on their computer) and no link to them: a file attached to a chat cannot be passed to these tools. It makes a private Palmera page where the user drops the files. Give them the link, wait until they say the files are in, then call get_uploads with the uploadId to get a stored link for each file. Those stored links work in set_company_media, set_listing_media and set_listing_menu. Up to ${UPLOAD_MAX_FILES} files, 4 MB each; the link works for ${UPLOAD_LINK_HOURS} hours. The page attaches nothing by itself.`,
+    inputSchema: { type: 'object', additionalProperties: false, properties: { note: { type: 'string', maxLength: 80, description: 'One short line shown on the page, saying what to add. For example: "Logos for the 15 businesses".' } } },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
+    run: async (a, key) => {
+      const r = await createUploadLink({ by: `ai-connector:${key.name}`, origin: 'https://www.palmeraexp.com', note: a.note ? str(a.note, 80) : '' })
+      await logAudit(key, 'create_upload_link', {}, { ok: true, summary: 'Made an upload link', targetId: r.uploadId })
+      return { link: r.url, uploadId: r.uploadId, expiresAt: r.expiresAt, next: 'Give the user the link. When they say the files are in, call get_uploads with this uploadId.' }
+    },
+  },
+  {
+    name: 'get_uploads', title: 'Read the files added on an upload link', scope: 'read',
+    description: 'The files the user dropped on an upload link, each with its stored link, its kind (image or pdf) and the file name it had. Match files to businesses or listings by name and ask the user when a name does not make it clear. Use the stored links in set_company_media, set_listing_media or set_listing_menu.',
+    inputSchema: { type: 'object', additionalProperties: false, required: ['uploadId'], properties: { uploadId: { type: 'string', description: 'From create_upload_link.' } } },
+    annotations: { readOnlyHint: true },
+    run: async (a) => {
+      try { const r = await uploadsById(str(a.uploadId, 40)); return { count: r.files.length, files: r.files, linkStillOpen: r.linkStillOpen, ...(r.files.length ? {} : { note: 'Nothing has been added yet.' }) } }
+      catch (e) { if (e instanceof UploadError) throw new ToolError(e.message); throw e }
+    },
+  },
+  {
     name: 'set_company_media', title: 'Set a business\'s logo and photos', scope: 'write',
-    description: `Set a business's logo, its cover photo, or add photos to its gallery, from links. Each link is copied into Palmera's storage (JPEG, PNG or WebP, up to 15 MB; a square logo on a transparent PNG looks best). The gallery holds ${COMPANY_GALLERY_MAX} photos. A link already stored by Palmera (from get_partner_form, for example) is reused without copying. The link must open the image file itself, not a page showing it; a file the user only attached to the chat has no link, so ask them for one or to add it on the business's page in the admin. If the business has LIVE listings, members see the change at once: show the user what will change, get their yes, then send confirmLive: true.`,
+    description: `Set a business's logo, its cover photo, or add photos to its gallery, from links. Each link is copied into Palmera's storage (JPEG, PNG or WebP, up to 15 MB; a square logo on a transparent PNG looks best). The gallery holds ${COMPANY_GALLERY_MAX} photos. A link already stored by Palmera (from get_partner_form, for example) is reused without copying. The link must open the image file itself, not a page showing it; a file the user only attached to the chat has no link: use create_upload_link for those. If the business has LIVE listings, members see the change at once: show the user what will change, get their yes, then send confirmLive: true.`,
     inputSchema: { type: 'object', additionalProperties: false, required: ['companyId'], properties: {
       companyId: { type: 'string', description: 'From list_companies.' },
       logoUrl: { type: 'string', description: 'https link to the logo image.' },

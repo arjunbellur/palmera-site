@@ -16,7 +16,7 @@ export class MediaError extends Error {}
 
 const MAX_IMAGE_BYTES = 15 * 1024 * 1024
 /** The platform caps a request body near 4.5 MB; the browser shrinks first. */
-const MAX_UPLOAD_BYTES = 4 * 1024 * 1024
+export const MAX_UPLOAD_BYTES = 4 * 1024 * 1024
 const MAX_MENU_BYTES = 10 * 1024 * 1024   // the dashboard's menu box takes the same
 const MAX_PAGE_BYTES = 2 * 1024 * 1024
 const TIMEOUT_MS = 15_000
@@ -82,7 +82,7 @@ async function safeGet(raw: string, maxBytes: number, accept: string): Promise<{
   } finally { clearTimeout(timer) }
 }
 
-function imageType(buf: Buffer): { ext: string; contentType: string } | null {
+export function imageType(buf: Buffer): { ext: string; contentType: string } | null {
   if (buf.length > 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return { ext: 'jpg', contentType: 'image/jpeg' }
   if (buf.length > 8 && buf.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return { ext: 'png', contentType: 'image/png' }
   if (buf.length > 12 && buf.subarray(0, 4).toString('ascii') === 'RIFF' && buf.subarray(8, 12).toString('ascii') === 'WEBP') return { ext: 'webp', contentType: 'image/webp' }
