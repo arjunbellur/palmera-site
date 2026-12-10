@@ -147,8 +147,6 @@ gets a line here, newest first. Pure-UI dashboard changes are never listed.
   - Tables sets only: `minimumSpend: true` means the option's `price` is a
     minimum spend, paid in full up front and credited at the venue. A label
     for the listing and checkout; the amount charged does not change.
-  - The payment server should refuse an option with `active == false` at
-    checkout (a guest with the listing already open can still pick it).
 
 - 2026-12-02 **No app change needed** — the listing editor now saves a
   listing and its `experiences/{id}/options` in one write batch (it used to

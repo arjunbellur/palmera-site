@@ -240,6 +240,23 @@ export default function ReservationsScreen() {
     { key: 'noshow', label: L('f_noshow') },
   ]
 
+  // The list on screen (same search, date and status) as a spreadsheet:
+  // the guest list for one night, with each party's table or ticket.
+  const exportCsv = () => {
+    const cell = (v: unknown) => { const t = String(v ?? ''); return /[",\n;]/.test(t) || /^[=+\-@]/.test(t) ? `"${(/^[=+\-@]/.test(t) ? "'" : '') + t.replace(/"/g, '""')}"` : t }
+    const rows = [...shown].sort((a, b) => ts(a) - ts(b)).map((b) => {
+      const d = toDate(b.scheduledFor)
+      return [d ? d.toISOString().slice(0, 10) : '', d ? d.toISOString().slice(11, 16) : '', b.title, b.customerName, b.customerPhone || b.checkout?.customerPhone || '', b.guestCount,
+        (b.selections || []).map((x) => `${x.quantity > 1 ? `${x.quantity} x ` : ''}${x.name}`).join(' + '), b.status, b.paymentStatus || '', b.bookingTotal ?? '', b.currency || 'XOF', b.specialRequests || '', b.id || ''].map(cell).join(',')
+    })
+    const blob = new Blob(['\ufeff' + ['date,time,listing,guest,phone,guests,options,status,payment,total,currency,note,booking'].concat(rows).join('\n')], { type: 'text/csv;charset=utf-8' })
+    const a = document.createElement('a')
+    a.href = URL.createObjectURL(blob)
+    a.download = `palmera-bookings-${dateFilter || datePreset || filter}.csv`
+    a.click()
+    URL.revokeObjectURL(a.href)
+  }
+
   return (
     <div className="pf-in">
       <ScreenHeader label={L('res_label')} title={L('res_title')} intro={L('res_intro')}
@@ -257,6 +274,12 @@ export default function ReservationsScreen() {
         ))}
         {view === 'list' && <input type="date" value={dateFilter} onChange={e => { setDateFilter(e.target.value); setDatePreset('') }}
           style={{ background: 'var(--pf-card)', border: '1px solid var(--pf-border)', borderRadius: '10px', padding: '8px 12px', color: dateFilter ? 'var(--pf-text)' : 'var(--pf-faint)', fontFamily: 'var(--font-sans)', fontSize: '12.5px', colorScheme: 'dark' }} />}
+        {view === 'list' && shown.length > 0 && (
+          <button onClick={exportCsv} title={L('export_hint')}
+            style={{ background: 'transparent', border: '1px solid var(--pf-border)', borderRadius: '10px', padding: '8px 13px', color: 'var(--pf-muted)', fontFamily: 'var(--font-sans)', fontSize: '11.5px', cursor: 'pointer' }}>
+            ↓ {L('export_btn')}
+          </button>
+        )}
         {(search || dateFilter || datePreset) && (
           <button onClick={() => { setSearch(''); setDateFilter(''); setDatePreset('') }}
             style={{ background: 'transparent', border: '1px solid var(--pf-border)', borderRadius: '10px', padding: '8px 13px', color: 'var(--pf-faint)', fontFamily: 'var(--font-sans)', fontSize: '11.5px', cursor: 'pointer' }}>
