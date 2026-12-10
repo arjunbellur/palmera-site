@@ -263,6 +263,8 @@ export async function updatePerson(args: { uid: string; patch: Raw; by: string }
       emailChanged = true
     }
   }
+  // The partner's own switch (Settings › Notifications), set on their behalf.
+  if (typeof args.patch.whatsappAlerts === 'boolean') patch['notificationPrefs.whatsapp'] = args.patch.whatsappAlerts
   if (Object.keys(patch).length === 0) return { saved: false, emailChanged: false }
   await ref.update({ ...patch, updatedAt: FieldValue.serverTimestamp() })
   if (patch.fullName) await getAuth().updateUser(uid, { displayName: patch.fullName }).catch(() => {})

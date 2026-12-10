@@ -13,7 +13,7 @@ import { resetPassword } from '@/lib/auth'
 import { setPayoutProfile } from '@/lib/firestore'
 import { getEnabledCategories, getEnabledCities } from '@/lib/config'
 import { useEscape } from '@/lib/use-escape'
-import { PrimaryButton, GhostButton, fieldStyle, fieldLabel, card } from '@/components/partner/ui'
+import { PrimaryButton, GhostButton, fieldStyle, fieldLabel, card, Switch, SettingRow } from '@/components/partner/ui'
 import type { CompanyPayoutProfile, Provider } from '@/lib/schema'
 
 const small: React.CSSProperties = { fontFamily: 'var(--font-sans)', fontSize: '12px', color: 'var(--pf-muted)', lineHeight: 1.55, margin: 0 }
@@ -142,6 +142,15 @@ export function PersonEditor({ provider, onSaved }: { provider: Provider; onSave
   const [error, setError] = useState('')
   const [mailState, setMailState] = useState<'idle' | 'sending' | 'sent' | 'failed'>('idle')
   const set = (k: keyof ReturnType<typeof initial>, v: string) => setForm((f) => ({ ...f, [k]: v }))
+  // The partner's own switch (their Settings › Notifications), set for them.
+  const waOn = provider.notificationPrefs?.whatsapp !== false
+  const setWhatsApp = async (on: boolean) => {
+    setError('')
+    try {
+      await adminApi('POST', '/api/admin/partners', { action: 'update_person', uid: provider.uid, patch: { whatsappAlerts: on } })
+      onSaved({ notificationPrefs: { ...(provider.notificationPrefs || {}), whatsapp: on } })
+    } catch (e) { setError((e as Error).message) }
+  }
 
   const loadLogin = () => adminApi<{ login: Login }>('GET', `/api/admin/partners?uid=${encodeURIComponent(provider.uid)}`)
     .then((r) => setLogin(r.login)).catch(() => setLogin(null))
@@ -188,6 +197,11 @@ export function PersonEditor({ provider, onSaved }: { provider: Provider; onSave
         <PrimaryButton onClick={save} disabled={!dirty || busy}>{busy ? 'Saving…' : 'Save contact person'}</PrimaryButton>
         {note && <span role="status" style={{ ...small, color: 'var(--pf-gold)' }}>✓ {note}</span>}
         {error && <span role="alert" style={errText}>{error}</span>}
+      </div>
+
+      <div style={{ ...card, marginTop: '18px', paddingTop: '4px', paddingBottom: '4px' }}>
+        <SettingRow first label="Booking alerts on WhatsApp" value={waOn ? 'On' : 'Off'}
+          control={<Switch label="Booking alerts on WhatsApp" on={waOn} onChange={setWhatsApp} />} />
       </div>
 
       <div style={{ ...card, marginTop: '18px' }}>

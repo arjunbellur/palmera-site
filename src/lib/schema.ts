@@ -66,10 +66,11 @@ export interface Provider {
   whatsapp: string
   country: string                 // ISO alpha-2
   logo: string | null             // provider-level mark/avatar (distinct from company.logo)
-  /** Notification opt-ins (email today; SMS later). Absent = all on.
-   *  `lang`: the language booking mails are written in (Settings →
+  /** Notification switches. Absent = on. `bookings` is the booking EMAILS,
+   *  `whatsapp` the booking alerts on WhatsApp (sent to `alertWhatsApp`'s
+   *  number). `lang`: the language both are written in (Settings →
    *  Notifications); absent = French. */
-  notificationPrefs?: { bookings?: boolean; payouts?: boolean; marketing?: boolean; lang?: 'fr' | 'en' }
+  notificationPrefs?: { bookings?: boolean; whatsapp?: boolean; payouts?: boolean; marketing?: boolean; lang?: 'fr' | 'en' }
   onboardingStage: 'registered' | 'active' | 'complete'
   signoff: Signoff | null         // create-once, immutable; one agreement covers all companies
   /** The portal's guided tour was finished or skipped (dashboard-only; the

@@ -1,4 +1,5 @@
-// Admin: the last 200 rows of `email_log`, newest first, addresses masked.
+// Admin: the last 200 rows of `email_log` (emails, and the WhatsApp alerts
+// marked `channel: 'whatsapp'`), newest first, addresses and numbers masked.
 //
 // `email_log` has no client read rule (dashboard-owned, server-written), so
 // /admin/emails reads it through here with the admin's ID token rather than
@@ -9,6 +10,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { adminDb } from '@/lib/firebase-admin'
 import { ADMIN_EMAILS } from '@/lib/admin'
 import { maskEmail } from '@/lib/email-templates'
+import { maskPhone } from '@/lib/whatsapp'
 
 export const dynamic = 'force-dynamic'
 
@@ -38,11 +40,15 @@ export async function GET(req: NextRequest) {
     }
     const rows = snap.docs.map(d => {
       const x = d.data()
+      const whatsapp = x.channel === 'whatsapp'
       return {
         id: d.id,
+        channel: whatsapp ? 'whatsapp' : 'email',
+        delivery: whatsapp ? (x.delivery ?? null) : null,
+        deliveryError: whatsapp ? (x.deliveryError ?? null) : null,
         kind: String(x.kind || ''),
         event: x.event ?? null,
-        to: maskEmail(x.to),
+        to: whatsapp ? maskPhone(x.to) : maskEmail(x.to),
         sentAt: toIso(x.sentAt),
         title: x.title ?? null,
         bookingId: x.bookingId ?? (x.party ? d.id.split('_')[0] : null),

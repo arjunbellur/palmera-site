@@ -208,6 +208,48 @@ export function Skeleton({ height, style }: { height: string | number; style?: C
   return <div className="pf-skel" style={{ height, ...style }} />
 }
 
+/** An on/off switch. 44px wide so it is easy to hit with a thumb. */
+export function Switch({ on, onChange, label, disabled }: { on: boolean; onChange: (next: boolean) => void; label: string; disabled?: boolean }) {
+  return (
+    <button type="button" role="switch" aria-checked={on} aria-label={label} disabled={disabled} onClick={() => onChange(!on)}
+      style={{ width: '44px', height: '26px', flexShrink: 0, borderRadius: '999px', border: '1px solid var(--pf-border-strong)', background: on ? 'var(--pf-gold-deep)' : 'var(--pf-card)', position: 'relative', cursor: disabled ? 'default' : 'pointer', padding: 0, opacity: disabled ? 0.5 : 1, transition: 'background 0.15s ease' }}>
+      <span style={{ position: 'absolute', top: '2px', left: on ? '20px' : '2px', width: '20px', height: '20px', borderRadius: '50%', background: on ? '#ebe8db' : 'var(--pf-faint)', transition: 'left 0.15s ease' }} />
+    </button>
+  )
+}
+
+/** Two or three choices side by side, one always chosen. */
+export function Segmented<T extends string>({ value, options, onChange, label }: { value: T; options: { id: T; label: string }[]; onChange: (next: T) => void; label: string }) {
+  return (
+    <div role="radiogroup" aria-label={label} style={{ display: 'flex', border: '1px solid var(--pf-border-strong)', borderRadius: '999px', overflow: 'hidden', flexShrink: 0 }}>
+      {options.map((o) => {
+        const chosen = o.id === value
+        return (
+          <button key={o.id} type="button" role="radio" aria-checked={chosen} onClick={() => !chosen && onChange(o.id)}
+            style={{ padding: '8px 14px', minWidth: '58px', border: 'none', background: chosen ? 'var(--pf-gold-deep)' : 'transparent', color: chosen ? '#ebe8db' : 'var(--pf-faint)', fontFamily: 'var(--font-sans)', fontSize: '11px', letterSpacing: '0.06em', cursor: chosen ? 'default' : 'pointer' }}>
+            {o.label}
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
+/** One row of a settings list: what it is, where it goes, and its control.
+ *  The value is the real thing (the address, the number), never a sentence. */
+export function SettingRow({ icon, label, value, control, first }: { icon?: ReactNode; label: ReactNode; value?: ReactNode; control: ReactNode; first?: boolean }) {
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', gap: '12px', padding: '12px 0', minHeight: '52px', boxSizing: 'border-box', borderTop: first ? 'none' : '1px solid var(--pf-border)' }}>
+      {icon && <span aria-hidden style={{ color: 'var(--pf-gold)', display: 'flex', flexShrink: 0 }}>{icon}</span>}
+      <span style={{ minWidth: 0, flex: 1 }}>
+        <span style={{ fontFamily: 'var(--font-sans)', fontSize: '13px', color: 'var(--pf-text)', display: 'block' }}>{label}</span>
+        {value && <span style={{ fontFamily: 'var(--font-sans)', fontSize: '11.5px', color: 'var(--pf-muted)', display: 'block', marginTop: '2px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{value}</span>}
+      </span>
+      {control}
+    </div>
+  )
+}
+
 export function SectionTitle({ children, action }: { children: ReactNode; action?: ReactNode }) {
   return (
     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', margin: '28px 0 12px' }}>

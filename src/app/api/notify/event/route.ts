@@ -4,7 +4,9 @@
 // real transitions (contract: docs/app-notify-event-contract.md). We load the
 // booking, decide who hears about it, render from email-templates.ts, send
 // through Resend and record `email_log/{bookingId}_{event}_{recipient}` plus
-// a `notified.{event}_{recipient}` stamp on the booking. The scheduled poll
+// a `notified.{event}_{recipient}` stamp on the booking. Partners also get
+// the new-booking and cancellation news on WhatsApp (lib/whatsapp.ts, slot
+// `…_partner_wa`), independently of the mail. The scheduled poll
 // (/api/notify/bookings) is now only a backstop keyed on those stamps.
 //
 // Idempotent: a terminal log row for the slot → `{ ok, skipped }`, so the
@@ -29,6 +31,7 @@ import {
 } from '@/lib/notify'
 import { alertRefundsDue } from '@/lib/refund-alerts'
 import { refundOutcome } from '@/lib/refunds'
+import { alertPartnerWhatsApp, type WaKind, type WaResult } from '@/lib/whatsapp'
 
 export const dynamic = 'force-dynamic'
 // Room for the delayed refund check below (it waits, then reads).
@@ -44,6 +47,14 @@ type Recipient = 'partner' | 'member' | 'attendee'
 
 interface Job { recipient: Recipient; kind: BookingEmailKind }
 interface Result { recipient: Recipient; kind: BookingEmailKind; to?: string; sent?: boolean; skipped?: string; failed?: string }
+
+/** The partner mails that also go out on WhatsApp (the reminder is sent by
+ *  the scheduled check; a refund notice stays email only). */
+const WHATSAPP_FOR: Partial<Record<BookingEmailKind, WaKind>> = {
+  partner_new_pending: 'request',
+  partner_new_confirmed: 'confirmed',
+  partner_cancelled_by_member: 'cancelled',
+}
 
 /** Which mails an event produces, given the booking as it is NOW. The
  *  status is re-checked rather than trusted from the caller: a late or
@@ -175,6 +186,7 @@ export async function POST(req: NextRequest) {
     })
 
     const results: Result[] = []
+    const whatsapp: WaResult[] = []
     const stamps: Record<string, FieldValue> = {}  // nested under `notified`
     const log = async (recipient: Recipient, data: Doc) => {
       if (dry) return
@@ -192,6 +204,15 @@ export async function POST(req: NextRequest) {
     }
 
     for (const [i, job] of jobs.entries()) {
+      // WhatsApp first and on its own slot: it has its own switch, and a
+      // retry after the mail went must still be able to send it.
+      const wa = job.recipient === 'partner' ? WHATSAPP_FOR[job.kind] : undefined
+      if (wa) {
+        whatsapp.push(await alertPartnerWhatsApp(db, {
+          bookingId, b, kind: wa, slot: `${bookingId}_${event}_partner_wa`, provider, company,
+          onlyIfAnnounced: wa === 'cancelled', dry,
+        }))
+      }
       const existing = logSnaps[i]?.exists ? logSnaps[i].data() : undefined
       if (logIsTerminal(existing)) { results.push({ ...job, skipped: 'already sent' }); continue }
 
@@ -244,7 +265,7 @@ export async function POST(req: NextRequest) {
     if (!dry && Object.keys(stamps).length) await bookingRef.set({ notified: stamps }, { merge: true }).catch(e => console.error('notify stamp failed', bookingId, e))
 
     const allSkipped = results.every(r => r.skipped === 'already sent')
-    return NextResponse.json({ ok: true, dry, bookingId, event, ...(allSkipped ? { skipped: 'already sent' } : {}), results })
+    return NextResponse.json({ ok: true, dry, bookingId, event, ...(allSkipped ? { skipped: 'already sent' } : {}), results, ...(whatsapp.length ? { whatsapp } : {}) })
   } catch (e) {
     console.error('notify/event failed:', e)
     const reason = (e instanceof Error ? `${e.name}: ${e.message}` : String(e)).slice(0, 200)

@@ -17,6 +17,9 @@
 //   4. Confirmed and happening in 20–28h → MEMBER day-before reminder (once).
 //   5. A refund that has not reached the guest → ADMINS, when new and then
 //      once a day until it is closed out on Money (refund-alerts.ts).
+//   6. WhatsApp to the PARTNER for a booking still waiting on them: the
+//      request if the event path missed it, one reminder after 12h, never
+//      at night (lib/whatsapp.ts).
 //
 // `email_log` ids: `{id}` (pass 1, legacy slot), `{id}_reminder`,
 // `{id}_member_reminder_24h`; the event route uses `{id}_{event}_{party}`.
@@ -39,6 +42,7 @@ import {
   memberLang, partnerLang,
 } from '@/lib/notify'
 import { alertRefundsDue } from '@/lib/refund-alerts'
+import { whatsappBackstop } from '@/lib/whatsapp'
 
 export const dynamic = 'force-dynamic'
 
@@ -227,6 +231,13 @@ export async function POST(req: NextRequest) {
 
     if (writes > 0) await batch.commit()
 
+    // ── WhatsApp: the request the event path missed, and one reminder ────
+    // On its own try, after the commit: never at the cost of the mails.
+    const whatsapp = await whatsappBackstop(db, bookings, providers, companies, { dry, now }).catch((e) => {
+      console.error('whatsapp pass failed', e)
+      return [{ booking: '-', kind: 'request' as const, failed: (e instanceof Error ? e.message : String(e)).slice(0, 200) }]
+    })
+
     // ── pass 5: refunds that have not reached the guest → admins ─────────
     // After the commit and on its own try: a failure here must never cost
     // the booking mails above.
@@ -234,7 +245,7 @@ export async function POST(req: NextRequest) {
       console.error('refund alert pass failed', e)
       return { due: 0, totalXof: 0, sent: false, fresh: [], failed: (e instanceof Error ? e.message : String(e)).slice(0, 200) }
     })
-    return NextResponse.json({ ok: true, dry, checked: bookings.length, checkedTomorrow: tomorrow.length, sent, reminders, memberReminders, refunds })
+    return NextResponse.json({ ok: true, dry, checked: bookings.length, checkedTomorrow: tomorrow.length, sent, reminders, memberReminders, whatsapp, refunds })
   } catch (e) {
     console.error('notify/bookings failed:', e)
     // The reason (no payload, no addresses) so the Actions log says WHY.

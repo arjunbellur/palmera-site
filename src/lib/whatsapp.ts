@@ -1,0 +1,356 @@
+// WhatsApp booking alerts to partners, through Twilio. Server-only (reads
+// credentials from the environment) — import from API routes, never from a
+// 'use client' file.
+//
+// It rides beside the booking emails: the same events, the same log
+// (`email_log`, rows marked `channel: 'whatsapp'`), its own on/off switch
+// (`providers.notificationPrefs.whatsapp`, on unless switched off).
+//
+// A partner must never be messaged twice or needlessly, so every send:
+//   · claims its slot in a transaction before calling Twilio (an event retry
+//     or the scheduled check arriving at the same moment sends nothing);
+//   · is refused when the same guest, listing and time was already announced
+//     in the last few minutes (the app has written duplicate bookings);
+//   · is never retried once claimed, even if we lose the answer;
+//   · and a cancellation is only announced for a booking the partner was
+//     told about.
+// Reminders are held back at night (Dakar time) and go out once.
+//
+// Environment: TWILIO_ACCOUNT_SID, TWILIO_API_KEY_SID, TWILIO_API_KEY_SECRET,
+// TWILIO_WHATSAPP_FROM. Until all four are set nothing is sent and nothing
+// is written. Templates are found by name in the Twilio account, so adding
+// or re-submitting one needs no change here; TWILIO_WHATSAPP_TEMPLATES
+// (JSON, `{ "<name>": { "fr": "HX…", "en": "HX…" } }`) overrides the lookup.
+import { createHash, createHmac, timingSafeEqual } from 'node:crypto'
+import { SITE, fmtXof, type MailLang } from './email-templates'
+import { alertWhatsApp } from './contact'
+import { isUnpaidCheckoutStub, partnerLang } from './notify'
+
+type Doc = FirebaseFirestore.DocumentData
+type Db = FirebaseFirestore.Firestore
+
+/** The four messages a partner can get. */
+export type WaKind = 'request' | 'reminder' | 'confirmed' | 'cancelled'
+
+/** Template names in the Twilio account. `noTotal` is the wording without
+ *  the amount, for a free reservation; until it exists the first template
+ *  is used and the amount reads "no online payment". */
+export const WA_TEMPLATES: Record<WaKind, { name: string; noTotal?: string }> = {
+  request: { name: 'palmera_booking_request', noTotal: 'palmera_reservation_request' },
+  reminder: { name: 'palmera_booking_reminder' },
+  confirmed: { name: 'palmera_booking_confirmed', noTotal: 'palmera_reservation_confirmed' },
+  cancelled: { name: 'palmera_booking_cancelled' },
+}
+const TEMPLATE_NAMES = Object.values(WA_TEMPLATES).flatMap((t) => (t.noTotal ? [t.name, t.noTotal] : [t.name]))
+
+// ── Configuration ───────────────────────────────────────────────────────────
+export function whatsappConfig() {
+  const accountSid = (process.env.TWILIO_ACCOUNT_SID || '').trim()
+  const keySid = (process.env.TWILIO_API_KEY_SID || '').trim()
+  const keySecret = (process.env.TWILIO_API_KEY_SECRET || '').trim()
+  const raw = (process.env.TWILIO_WHATSAPP_FROM || '').trim()
+  const from = !raw ? '' : raw.startsWith('whatsapp:') ? raw : `whatsapp:${raw}`
+  return { accountSid, keySid, keySecret, from, ready: !!(accountSid && keySid && keySecret && from) }
+}
+const basicAuth = (c: { keySid: string; keySecret: string }) => `Basic ${Buffer.from(`${c.keySid}:${c.keySecret}`).toString('base64')}`
+
+// ── Templates ───────────────────────────────────────────────────────────────
+/** `status` is WhatsApp's review status, lower-case; '' when it is not known
+ *  (a template named in TWILIO_WHATSAPP_TEMPLATES). */
+export interface WaTemplate { name: string; lang: MailLang; sid: string; status: string }
+
+const norm = (v: unknown) => String(v ?? '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '')
+const langOf = (v: unknown): MailLang | null => {
+  const s = String(v ?? '').toLowerCase()
+  return s.startsWith('fr') ? 'fr' : s.startsWith('en') ? 'en' : null
+}
+/** Which of our templates an item in the account is, if any. */
+function templateName(candidates: unknown[]): string | null {
+  for (const c of candidates) {
+    const n = norm(c)
+    if (!n) continue
+    // Longest first: no name here is a prefix of another, but stay safe.
+    const hit = [...TEMPLATE_NAMES].sort((a, z) => z.length - a.length).find((t) => n === t || n.startsWith(`${t}_`))
+    if (hit) return hit
+  }
+  return null
+}
+
+/** One item of Twilio's Content API, read defensively: the approval block
+ *  has been documented under more than one key. */
+export function parseTemplate(item: Doc): WaTemplate | null {
+  const block = item?.approval_requests ?? item?.approvals ?? {}
+  const first = Array.isArray(block) ? block[0] : block
+  const approval = (first?.whatsapp ?? first ?? {}) as Doc
+  const name = templateName([approval.name, item?.friendly_name])
+  const sid = String(item?.sid || '')
+  if (!name || !/^HX[0-9a-f]{32}$/i.test(sid)) return null
+  const tail = norm(item?.friendly_name).split('_').pop()
+  const lang = langOf(item?.language) ?? langOf(tail)
+  if (!lang) return null
+  return { name, lang, sid, status: String(approval.status || '').toLowerCase() }
+}
+
+const TEMPLATE_TTL_MS = 5 * 60 * 1000
+let cached: { at: number; list: WaTemplate[] } | null = null
+
+/** Our templates as they stand in the Twilio account (5-minute cache). */
+export async function whatsappTemplates(opts: { fresh?: boolean } = {}): Promise<WaTemplate[]> {
+  const override = (process.env.TWILIO_WHATSAPP_TEMPLATES || '').trim()
+  if (override) {
+    const map = JSON.parse(override) as Record<string, Partial<Record<MailLang, string>>>
+    return Object.entries(map).flatMap(([name, byLang]) =>
+      (['fr', 'en'] as MailLang[]).filter((l) => byLang?.[l]).map((l) => ({ name: norm(name), lang: l, sid: String(byLang[l]), status: '' })))
+  }
+  if (!opts.fresh && cached && Date.now() - cached.at < TEMPLATE_TTL_MS) return cached.list
+  const cfg = whatsappConfig()
+  if (!cfg.ready) return []
+  const found = new Map<string, WaTemplate>()
+  let url: string | null = 'https://content.twilio.com/v1/ContentAndApprovals?PageSize=100'
+  for (let page = 0; url && page < 10; page++) {
+    const res: Response = await fetch(url, { headers: { authorization: basicAuth(cfg) }, signal: AbortSignal.timeout(10_000) })
+    if (!res.ok) throw new Error(`twilio templates: HTTP ${res.status}`)
+    const body = await res.json() as Doc
+    for (const item of (body.contents ?? body.content ?? []) as Doc[]) {
+      const t = parseTemplate(item)
+      if (!t) continue
+      const key = `${t.name}:${t.lang}`
+      // Two with the same name: an approved one wins.
+      if (!found.has(key) || (t.status === 'approved' && found.get(key)!.status !== 'approved')) found.set(key, t)
+    }
+    const next = body.meta?.next_page_url
+    url = typeof next === 'string' && next.startsWith('https://content.twilio.com/') ? next : null
+  }
+  cached = { at: Date.now(), list: [...found.values()] }
+  return cached.list
+}
+
+/** Approved, or review status unknown (then Twilio is the judge). */
+export const templateSendable = (t: WaTemplate | undefined) => !!t && (t.status === '' || t.status === 'approved')
+
+/** The template for a message, and whether the amount is one of its values. */
+export function pickTemplate(list: WaTemplate[], kind: WaKind, lang: MailLang, hasTotal: boolean): { template?: WaTemplate; withTotal: boolean; reason?: string } {
+  const spec = WA_TEMPLATES[kind]
+  const find = (name: string | undefined) => (name ? list.find((t) => t.name === name && t.lang === lang) : undefined)
+  const takesTotal = kind === 'request' || kind === 'confirmed'
+  if (takesTotal && !hasTotal && templateSendable(find(spec.noTotal))) return { template: find(spec.noTotal), withTotal: false }
+  const main = find(spec.name)
+  if (templateSendable(main)) return { template: main, withTotal: takesTotal }
+  return { withTotal: takesTotal, reason: main ? `template ${spec.name} (${lang}) is ${main.status || 'not usable'} at WhatsApp` : `template ${spec.name} (${lang}) not found in the Twilio account` }
+}
+
+// ── What a message says ─────────────────────────────────────────────────────
+/** WhatsApp refuses a value with a line break, a tab or a run of spaces, and
+ *  an empty one. */
+const value = (v: unknown, max: number, fallback: string) => {
+  const s = String(v ?? '').replace(/[\r\n\t  ]+/g, ' ').replace(/ {2,}/g, ' ').trim().slice(0, max).trim()
+  return s || fallback
+}
+const LOCALE: Record<MailLang, string> = { fr: 'fr-FR', en: 'en-GB' }
+const TZ = 'Africa/Dakar'
+/** "14 déc. 2026 à 20:00" / "14 Dec 2026 at 20:00", Dakar time. */
+export function whenWhatsApp(b: Doc, lang: MailLang): string {
+  const d: Date | undefined = b.scheduledFor instanceof Date ? b.scheduledFor : b.scheduledFor?.toDate?.()
+  if (!d) return lang === 'fr' ? 'date à confirmer' : 'date to be confirmed'
+  const day = d.toLocaleDateString(LOCALE[lang], { day: 'numeric', month: 'short', year: 'numeric', timeZone: TZ })
+  const time = d.toLocaleTimeString(LOCALE[lang], { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: TZ })
+  return `${day} ${lang === 'fr' ? 'à' : 'at'} ${time}`
+}
+export const bookingHasTotal = (b: Doc) => typeof b.bookingTotal === 'number' && b.bookingTotal > 0
+
+/** The numbered values a template is filled with. */
+export function whatsappVariables(kind: WaKind, b: Doc, lang: MailLang, withTotal: boolean): Record<string, string> {
+  const fr = lang === 'fr'
+  const v: Record<string, string> = {
+    1: value(b.customerName, 60, fr ? 'Un client' : 'A guest'),
+    2: value(b.title, 80, 'Palmera'),
+    3: value(whenWhatsApp(b, lang), 60, '—'),
+  }
+  if (kind === 'request' || kind === 'confirmed') {
+    v[4] = String(Math.max(1, Math.round(Number(b.guestCount) || 1)))
+    if (withTotal) v[5] = bookingHasTotal(b) ? value(`${fmtXof(b.bookingTotal)} F CFA`, 40, '—') : (fr ? 'aucun paiement en ligne' : 'no online payment')
+  }
+  return v
+}
+
+// ── Sending ─────────────────────────────────────────────────────────────────
+/** A slot's token in its delivery-report address: only we can make one. */
+export function statusToken(slot: string): string {
+  const secret = process.env.NOTIFY_SECRET
+  return secret ? createHmac('sha256', secret).update(`whatsapp-status:${slot}`).digest('hex').slice(0, 40) : ''
+}
+export function statusTokenMatches(slot: string, given: string | null): boolean {
+  const want = Buffer.from(statusToken(slot))
+  const got = Buffer.from(given || '')
+  return want.length > 0 && want.length === got.length && timingSafeEqual(want, got)
+}
+const statusCallback = (slot: string) => {
+  const k = statusToken(slot)
+  return k ? `${SITE}/api/whatsapp/status?slot=${encodeURIComponent(slot)}&k=${k}` : undefined
+}
+
+export async function sendWhatsApp(opts: { to: string; contentSid: string; variables: Record<string, string>; slot?: string }): Promise<{ sid: string; status: string }> {
+  const cfg = whatsappConfig()
+  if (!cfg.ready) throw new Error('WhatsApp is not configured (TWILIO_* environment variables)')
+  const form = new URLSearchParams({
+    From: cfg.from,
+    To: `whatsapp:${opts.to}`,
+    ContentSid: opts.contentSid,
+    ContentVariables: JSON.stringify(opts.variables),
+  })
+  const callback = opts.slot ? statusCallback(opts.slot) : undefined
+  if (callback) form.set('StatusCallback', callback)
+  const res = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${cfg.accountSid}/Messages.json`, {
+    method: 'POST',
+    headers: { authorization: basicAuth(cfg), 'content-type': 'application/x-www-form-urlencoded' },
+    body: form.toString(),
+    signal: AbortSignal.timeout(12_000),
+  })
+  const body = await res.json().catch(() => ({})) as Doc
+  if (!res.ok || body.error_code) {
+    throw new Error(`twilio ${res.status}: ${body.code ?? body.error_code ?? ''} ${body.message ?? body.error_message ?? ''}`.trim().slice(0, 200))
+  }
+  return { sid: String(body.sid || ''), status: String(body.status || 'queued') }
+}
+
+/** "+221 •••• 67" — enough to recognise a number in a log. */
+export const maskPhone = (n: unknown) => {
+  const s = String(n ?? '')
+  return s.length < 8 ? (s ? '•••' : '') : `${s.slice(0, 4)} •••• ${s.slice(-2)}`
+}
+
+// ── One alert, end to end ───────────────────────────────────────────────────
+export const partnerWhatsAppOff = (provider: Doc | undefined) => provider?.notificationPrefs?.whatsapp === false
+
+export interface WaResult { kind: WaKind; sent?: boolean; skipped?: string; failed?: string; to?: string; template?: string }
+
+const DUPLICATE_WINDOW_MS = 10 * 60 * 1000
+const partyKey = (b: Doc) => `${b.customerId}__${b.experienceId}__${b.scheduledFor?.toMillis?.() ?? ''}`
+/** A WhatsApp slot that must never be sent again. A claimed slot counts even
+ *  if we never learned how the send ended: silence beats a second message. */
+const slotSettled = (l: Doc | undefined) => !!l && l.kind !== 'send_failed' && l.kind !== 'skipped'
+
+/** Decide, claim, send and log one alert. Never throws.
+ *  `slot` is the `email_log` document id; the callers keep it stable per
+ *  booking and occasion (`{bookingId}_created_partner_wa`, …). */
+export async function alertPartnerWhatsApp(db: Db, a: {
+  bookingId: string; b: Doc; kind: WaKind; slot: string
+  provider: Doc | undefined; company: Doc | undefined
+  /** Only send if the partner was told about this booking (cancellations). */
+  onlyIfAnnounced?: boolean
+  via?: string; dry?: boolean; now?: number
+}): Promise<WaResult> {
+  const { bookingId, b, kind, slot } = a
+  const out = (r: Omit<WaResult, 'kind'>): WaResult => ({ kind, ...r })
+  try {
+    if (!whatsappConfig().ready) return out({ skipped: 'WhatsApp not configured' })
+    const now = a.now ?? Date.now()
+    const slotRef = db.collection('email_log').doc(slot)
+    const base = { channel: 'whatsapp', bookingId, title: b.title ?? null, party: partyKey(b), sentAt: new Date(now), ...(a.via ? { via: a.via } : {}) }
+    const note = async (data: Doc) => { if (!a.dry) await slotRef.set({ ...base, ...data }) }
+
+    const existing = (await slotRef.get()).data()
+    if (slotSettled(existing)) return out({ skipped: 'already sent' })
+    if (partnerWhatsAppOff(a.provider)) { await note({ kind: 'opted_out' }); return out({ skipped: 'partner switched WhatsApp off' }) }
+    const to = alertWhatsApp(a.provider, a.company)
+    if (!to) { await note({ kind: 'skipped', reason: 'no WhatsApp number' }); return out({ skipped: 'no WhatsApp number' }) }
+    if (a.onlyIfAnnounced && !b.notified?.created_partner) {
+      const told = (await db.collection('email_log').doc(`${bookingId}_created_partner_wa`).get()).data()
+      if (!told || !String(told.kind || '').startsWith('wa_')) return out({ skipped: 'partner was never told about this booking' })
+    }
+    const lang = partnerLang(a.provider)
+    const picked = pickTemplate(await whatsappTemplates(), kind, lang, bookingHasTotal(b))
+    if (!picked.template) { await note({ kind: 'skipped', reason: picked.reason }); return out({ skipped: picked.reason }) }
+    const template = picked.template
+    const variables = whatsappVariables(kind, b, lang, picked.withTotal)
+    if (a.dry) return out({ sent: false, skipped: 'dry run', to: maskPhone(to), template: `${template.name} (${lang})` })
+
+    // Claim the slot, and the guest-listing-time it stands for, before sending.
+    const lockRef = db.collection('email_log').doc(`walock_${createHash('sha1').update(`${kind}:${partyKey(b)}`).digest('hex').slice(0, 24)}`)
+    const claim = await db.runTransaction(async (tx) => {
+      const [s, lock] = await Promise.all([tx.get(slotRef), tx.get(lockRef)])
+      if (slotSettled(s.data())) return 'already sent'
+      const l = lock.data()
+      if (l && l.bookingId !== bookingId && now - Number(l.at || 0) < DUPLICATE_WINDOW_MS) {
+        tx.set(slotRef, { ...base, kind: 'duplicate_suppressed', reason: `same guest, listing and time as ${l.bookingId}` })
+        return 'duplicate of a booking announced a moment ago'
+      }
+      tx.set(slotRef, { ...base, kind: 'sending', to, template: template.name, lang })
+      tx.set(lockRef, { at: now, bookingId, waKind: kind })
+      return null
+    })
+    if (claim) return out({ skipped: claim })
+
+    try {
+      const sent = await sendWhatsApp({ to, contentSid: template.sid, variables, slot })
+      // merge: a delivery report can land before this write.
+      await slotRef.set({ ...base, kind: `wa_${kind}`, to, template: template.name, lang, sid: sent.sid }, { merge: true })
+      return out({ sent: true, to: maskPhone(to), template: `${template.name} (${lang})` })
+    } catch (e) {
+      const reason = (e instanceof Error ? e.message : String(e)).slice(0, 200)
+      console.error('whatsapp send failed', bookingId, kind, reason)
+      // Twilio refused it, so nothing reached the partner: the slot may be tried again.
+      // A timeout is different — the message may have gone — so that slot stays claimed.
+      const refused = /^twilio \d/.test(reason)
+      await slotRef.set({ ...base, kind: refused ? 'send_failed' : 'sending', reason, to, template: template.name, lang }).catch(() => {})
+      return out({ failed: reason, to: maskPhone(to) })
+    }
+  } catch (e) {
+    const reason = (e instanceof Error ? e.message : String(e)).slice(0, 200)
+    console.error('whatsapp alert failed', bookingId, kind, reason)
+    return out({ failed: reason })
+  }
+}
+
+// ── The scheduled check ─────────────────────────────────────────────────────
+const HOUR = 3600 * 1000
+const REMIND_AFTER_MS = 12 * HOUR
+const SETTLE_MS = 5 * 60 * 1000       // give the event path time to send first
+const MAX_PER_RUN = 20
+/** 22:00–07:00 in Dakar (UTC+0, no summer time). */
+export const quietHours = (now: number) => { const h = new Date(now).getUTCHours(); return h >= 22 || h < 7 }
+
+/** What the scheduled check adds on WhatsApp, for bookings still waiting on
+ *  the partner: the request if the event path missed it, and one reminder
+ *  after 12 hours. Nothing is sent about a booking that is already answered,
+ *  already past, or (reminders) at night. */
+export async function whatsappBackstop(db: Db, rows: { id: string; b: Doc }[], providers: Map<string, Doc>, companies: Map<string, Doc>, opts: { dry?: boolean; now?: number } = {}): Promise<(WaResult & { booking: string })[]> {
+  if (!whatsappConfig().ready) return []
+  const now = opts.now ?? Date.now()
+  const jobs: { id: string; b: Doc; kind: WaKind; slot: string }[] = []
+  for (const { id, b } of rows) {
+    if (b.status !== 'pending' || isUnpaidCheckoutStub(b)) continue
+    const created = b.createdAt?.toMillis?.() ?? 0
+    const at = b.scheduledFor?.toMillis?.() ?? 0
+    if (!created || (at && at < now)) continue
+    const age = now - created
+    if (age >= REMIND_AFTER_MS) {
+      // The partner already answered with another time: the ball is with the guest.
+      if (b.proposedTime?.status === 'open' || quietHours(now)) continue
+      jobs.push({ id, b, kind: 'reminder', slot: `${id}_reminder_wa` })
+    } else if (age >= SETTLE_MS) {
+      jobs.push({ id, b, kind: 'request', slot: `${id}_created_partner_wa` })
+    }
+  }
+  if (jobs.length === 0) return []
+  const logs = await db.getAll(...jobs.map((j) => db.collection('email_log').doc(j.slot)))
+  const results: (WaResult & { booking: string })[] = []
+  for (const [i, j] of jobs.entries()) {
+    if (slotSettled(logs[i]?.data())) continue
+    if (results.length >= MAX_PER_RUN) break
+    const r = await alertPartnerWhatsApp(db, { bookingId: j.id, b: j.b, kind: j.kind, slot: j.slot, provider: providers.get(j.b.providerId), company: companies.get(j.b.companyId), via: 'backstop', dry: opts.dry, now })
+    results.push({ booking: j.id, ...r })
+  }
+  return results
+}
+
+// ── Delivery reports ────────────────────────────────────────────────────────
+const RANK: Record<string, number> = { accepted: 1, queued: 1, sending: 2, sent: 3, delivered: 4, read: 5 }
+/** Whether a newly reported status should replace the one on record: reports
+ *  arrive out of order, and "delivered" must not undo "read". */
+export function deliveryAdvances(current: unknown, next: string): boolean {
+  const cur = String(current || '')
+  if (next === 'failed' || next === 'undelivered') return !(RANK[cur] >= RANK.delivered)
+  if (!(next in RANK)) return false
+  return cur === 'failed' || cur === 'undelivered' ? RANK[next] >= RANK.delivered : (RANK[next] ?? 0) > (RANK[cur] ?? 0)
+}

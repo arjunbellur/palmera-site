@@ -7,7 +7,7 @@ import { useTheme } from '@/lib/theme'
 import { formatDate } from '@/lib/money'
 import { changePassword, resendVerification, refreshVerified } from '@/lib/auth'
 import { auth } from '@/lib/firebase'
-import { MailCheck, MailWarning } from 'lucide-react'
+import { MailCheck, MailWarning, Mail, MessageCircle, Languages, Wallet, Sparkles } from 'lucide-react'
 import { updateProvider, updateCompany, getPayoutProfile, setPayoutProfile, getExperiencesByCompany, updateExperience, syncListingWhatsapp, getCompanyAdmin, getStaffByCompany, inviteStaff, revokeStaff } from '@/lib/firestore'
 import { getEnabledCategories, getEnabledCities } from '@/lib/config'
 import { useSWRLite } from '@/lib/swr-lite'
@@ -15,11 +15,16 @@ import type { CompanyPayoutProfile } from '@/lib/schema'
 import { MAIN_CATEGORIES, type MainCategoryId } from '@/lib/categories'
 import PhotoUpload from '@/components/dashboard/PhotoUpload'
 import GalleryUpload from '@/components/dashboard/GalleryUpload'
-import { ScreenHeader, SectionTitle, card, cardShape, eyebrow, GhostButton, PrimaryButton, bodyText, Chip } from '@/components/partner/ui'
+import { ScreenHeader, SectionTitle, card, cardShape, eyebrow, GhostButton, PrimaryButton, bodyText, Chip, Switch, Segmented, SettingRow } from '@/components/partner/ui'
+import { alertWhatsApp, prettyPhone } from '@/lib/contact'
 
 const inputStyle: React.CSSProperties = { width: '100%', background: 'var(--pf-card)', border: '1px solid var(--pf-border)', borderRadius: '10px', padding: '9px 13px', color: 'var(--pf-text)', fontFamily: 'var(--font-sans)', fontSize: '12.5px', boxSizing: 'border-box' }
 
 type PoMethod = CompanyPayoutProfile['method']
+/** A card that holds a list of setting rows. */
+const listShape: React.CSSProperties = { padding: '4px 18px', borderRadius: '16px' }
+/** A value that is also the way to change it. */
+const linkValue: React.CSSProperties = { background: 'none', border: 'none', padding: 0, cursor: 'pointer', color: 'var(--pf-gold)', fontFamily: 'var(--font-sans)', fontSize: '11.5px', textDecoration: 'underline', textUnderlineOffset: '3px' }
 
 const EMPTY_CO = { name: '', legalName: '', category: '', categories: [] as MainCategoryId[], city: '', address: '', mapsLink: '', websiteOrSocial: '', phone: '', whatsapp: '', email: '', instagram: '', tiktok: '', description: '' }
 
@@ -28,6 +33,13 @@ export default function SettingsScreen() {
   const { uid, provider, email, company, companies, locale, setLocale, setCompanyId, refresh, startTour } = usePartner()
   const { theme, toggle } = useTheme()
   const L = (k: string) => t(locale, k)
+  // Notifications: the switches live on the provider, absent = on.
+  const prefs = provider?.notificationPrefs || {}
+  const setPref = async (patch: Partial<NonNullable<typeof prefs>>) => {
+    await updateProvider(uid, { notificationPrefs: { ...prefs, ...patch } })
+    await refresh()
+  }
+  const waNumber = alertWhatsApp(provider, company)
   const [logo, setLogo] = useState(provider?.logo || '')
 
   // Airbnb "Menu" pattern: a grouped link list; each row opens ONE focused
@@ -629,46 +641,33 @@ export default function SettingsScreen() {
       </>)}
 
       {section === 'notifications' && (<>
-      {/* Notification preferences — stored on the provider; email-only today. */}
+      {/* A map of what is sent, where it goes, and its switch. Stored on the
+          provider; the WhatsApp number is the business's (Contact section). */}
       <SectionTitle>{L('np_title')}</SectionTitle>
-      <div className="pf-glass" style={cardShape}>
-        <p style={{ ...bodyText, fontSize: '0.75rem', margin: '0 0 6px' }}>{L('np_hint')}</p>
-        {/* Language of the emails — independent of the dashboard's display language. */}
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '14px', padding: '10px 0', borderBottom: '1px solid var(--pf-border)', marginBottom: '2px' }}>
-          <span style={{ minWidth: 0 }}>
-            <span style={eyebrow}>{L('np_lang')}</span>
-            <span style={{ ...bodyText, fontSize: '0.72rem', display: 'block', marginTop: '3px' }}>{L('np_lang_hint')}</span>
-          </span>
-          <div role="radiogroup" aria-label={L('np_lang')} style={{ display: 'flex', border: '1px solid var(--pf-border-strong)', borderRadius: '999px', overflow: 'hidden', flexShrink: 0 }}>
-            {(['fr', 'en'] as const).map((l) => {
-              const chosen = (provider?.notificationPrefs?.lang ?? 'fr') === l
-              return (
-                <button key={l} role="radio" aria-checked={chosen} onClick={async () => {
-                  await updateProvider(uid, { notificationPrefs: { ...(provider?.notificationPrefs || {}), lang: l } })
-                  await refresh()
-                }} style={{ padding: '7px 14px', minWidth: '58px', border: 'none', background: chosen ? 'var(--pf-gold-deep)' : 'transparent', color: chosen ? '#ebe8db' : 'var(--pf-faint)', fontFamily: 'var(--font-sans)', fontSize: '11px', letterSpacing: '0.06em', cursor: 'pointer' }}>
-                  {l === 'fr' ? 'Français' : 'English'}
-                </button>
-              )
-            })}
-          </div>
-        </div>
-        {(['bookings', 'payouts', 'marketing'] as const).map((k, i) => {
-          const on = provider?.notificationPrefs?.[k] ?? true
-          return (
-            <div key={k} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '14px', padding: '10px 0', borderTop: i === 0 ? 'none' : '1px solid var(--pf-border)' }}>
-              <span style={eyebrow}>{L(`np_${k}`)}</span>
-              <button onClick={async () => {
-                await updateProvider(uid, { notificationPrefs: { ...(provider?.notificationPrefs || {}), [k]: !on } })
-                await refresh()
-              }}
-                aria-pressed={on}
-                style={{ width: '38px', height: '22px', borderRadius: '999px', border: '1px solid var(--pf-border-strong)', background: on ? 'var(--pf-gold-deep)' : 'var(--pf-card)', position: 'relative', cursor: 'pointer', padding: 0 }}>
-                <span style={{ position: 'absolute', top: '2px', left: on ? '18px' : '2px', width: '16px', height: '16px', borderRadius: '50%', background: on ? '#ebe8db' : 'var(--pf-faint)', transition: 'left 0.15s ease' }} />
-              </button>
-            </div>
-          )
-        })}
+      <div className="pf-glass" style={listShape}>
+        <SettingRow first icon={<Languages size={16} strokeWidth={1.75} />} label={L('np_lang')} control={
+          <Segmented label={L('np_lang')} value={prefs.lang ?? 'fr'} onChange={(lang) => setPref({ lang })}
+            options={[{ id: 'fr', label: 'Français' }, { id: 'en', label: 'English' }]} />
+        } />
+      </div>
+
+      <SectionTitle>{L('np_bookings')}</SectionTitle>
+      <div className="pf-glass" style={listShape}>
+        <SettingRow first icon={<Mail size={16} strokeWidth={1.75} />} label={L('np_email')} value={provider?.email || email}
+          control={<Switch label={`${L('np_bookings')} · ${L('np_email')}`} on={prefs.bookings ?? true} onChange={(bookings) => setPref({ bookings })} />} />
+        <SettingRow icon={<MessageCircle size={16} strokeWidth={1.75} />} label="WhatsApp"
+          value={waNumber ? <button type="button" onClick={() => setSection('contact')} style={linkValue}>{prettyPhone(waNumber)}</button> : undefined}
+          control={waNumber
+            ? <Switch label={`${L('np_bookings')} · WhatsApp`} on={prefs.whatsapp ?? true} onChange={(whatsapp) => setPref({ whatsapp })} />
+            : <GhostButton tone="gold" onClick={() => setSection('contact')}>{L('np_add_number')}</GhostButton>} />
+      </div>
+
+      <SectionTitle>{L('np_other')}</SectionTitle>
+      <div className="pf-glass" style={listShape}>
+        <SettingRow first icon={<Wallet size={16} strokeWidth={1.75} />} label={L('np_payouts')}
+          control={<Switch label={L('np_payouts')} on={prefs.payouts ?? true} onChange={(payouts) => setPref({ payouts })} />} />
+        <SettingRow icon={<Sparkles size={16} strokeWidth={1.75} />} label={L('np_marketing')}
+          control={<Switch label={L('np_marketing')} on={prefs.marketing ?? true} onChange={(marketing) => setPref({ marketing })} />} />
       </div>
       </>)}
 

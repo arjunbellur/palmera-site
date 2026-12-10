@@ -69,6 +69,13 @@ day) is the backstop keyed on missing `notified.*` stamps, and sends the
 time-based mails (12h partner reminder, member day-before reminder).
 
 ## Rules sync log
+- 2026-12-10 **WhatsApp booking alerts to partners (Arjun).** Dashboard-side only; switched on by four `TWILIO_*` settings in Vercel, dormant until then.
+  - Same triggers as the partner booking emails: the app's `created` and `cancelled` events to `/api/notify/event`, plus the scheduled check for one reminder after 12 hours (never between 22:00 and 07:00 Dakar time). Refund notices stay email only.
+  - Goes to the business's operations-contact WhatsApp (`companies.operations.opsContactWhatsapp`), else `companies.whatsapp`, else the account holder's `providers.whatsapp`. No number, no message.
+  - New optional field: `providers/{uid}.notificationPrefs.whatsapp` (boolean, absent = on). The partner's switch is in Settings › Notifications; an admin can set it from the business page. Language follows `notificationPrefs.lang`, as the emails do.
+  - Logged in `email_log` beside the emails, marked `channel: 'whatsapp'` (slot ids end in `_wa`; `walock_…` rows are short-lived duplicate guards). Delivery reports arrive at `POST /api/whatsapp/status`.
+  - `/api/notify/event` now also returns a `whatsapp` array next to `results`. Additive; callers can ignore it.
+  - **Samson:** nothing to change. One thing to know: a duplicate booking for the same guest, listing and time within ten minutes is announced once.
 - 2026-12-09 **Menus from the admin and the AI connector (Arjun, Eric Dec 9 item 2).** No new field and no rule change: the same `menuUrl` + `menuType` (`'pdf' | 'image'`) on `experiences/{id}`, files under `partners/{uid}/experience_<id>_menu/`.
   - The connector has a new tool, `set_listing_menu`: a menu from a link (PDF, JPEG, PNG or WebP, 10 MB), on one listing or on up to 20 at once, or removing it. A live listing needs the publish permission and `confirmLive`.
   - The dashboard and the connector now offer the menu exactly where the iPhone app shows its Menu button (1.82, `ExperienceView`: stored `category` of `dining`, `lifestyle` or `nightlife`). Before, the editor offered it on every Entertainment listing (festivals, concerts, shows), where the app never shows it. The list lives in `MENU_CATEGORIES` in `src/lib/categories.ts`.
