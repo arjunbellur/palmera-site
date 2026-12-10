@@ -50,16 +50,15 @@ export const mono: CSSProperties = { fontFamily: 'var(--font-sans)', color: 'var
 /** Page header — eyebrow with a gold rule, display title with a sheen, serif
  *  intro; an optional `aside` slot (actions, a chip) sits on the right. The
  *  page ground behind it carries the ambient light (.pf-ambient on <main>). */
-export function ScreenHeader({ label, title, intro, aside }: { label: string; title: string; intro?: string; aside?: ReactNode }) {
+export function ScreenHeader({ title, intro, aside }: { label?: string; title: string; intro?: string; aside?: ReactNode }) {
+  // An app title, not a letterhead: the name of the screen, one quiet line
+  // under it at most, the screen's own controls on the right. (`label` is
+  // still accepted so callers need no change; it is no longer drawn.)
   return (
-    <header style={{ marginBottom: '26px', display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: '18px', flexWrap: 'wrap' }}>
+    <header style={{ marginBottom: '20px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '16px', flexWrap: 'wrap' }}>
       <div style={{ minWidth: 0 }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '10px' }}>
-          <span aria-hidden style={{ width: '22px', height: '1px', background: 'var(--pf-gold)', transformOrigin: 'left', animation: 'pfRule 0.5s cubic-bezier(0.22,1,0.36,1)' }} />
-          <span style={{ ...eyebrow, color: 'var(--pf-gold)', letterSpacing: '0.18em' }}>{label}</span>
-        </div>
-        <h1 className="pf-title-sheen" style={{ fontFamily: 'var(--font-display)', fontSize: 'clamp(1.75rem, 3.8vw, 2.5rem)', fontWeight: 600, letterSpacing: '0.03em', lineHeight: 1.08, margin: 0 }}>{title}</h1>
-        {intro && <p style={{ ...bodyText, color: 'var(--pf-muted)', margin: '12px 0 0', maxWidth: '40rem' }}>{intro}</p>}
+        <h1 style={{ fontFamily: 'var(--font-display)', color: 'var(--pf-head)', fontSize: 'clamp(1.5rem, 2.6vw, 1.875rem)', fontWeight: 600, letterSpacing: '-0.01em', lineHeight: 1.15, margin: 0 }}>{title}</h1>
+        {intro && <p style={{ fontFamily: 'var(--font-sans)', fontSize: '12px', lineHeight: 1.5, color: 'var(--pf-faint)', margin: '6px 0 0', maxWidth: '44rem' }}>{intro}</p>}
       </div>
       {aside && <div style={{ flexShrink: 0 }}>{aside}</div>}
     </header>

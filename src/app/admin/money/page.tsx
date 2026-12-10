@@ -192,7 +192,7 @@ function AdminMoney() {
 
   return (
     <div className="pf-in">
-      <ScreenHeader label="Palmera HQ" title="Money" intro="Every booking on the platform, the revenue behind it, and what Palmera owes each partner." />
+      <ScreenHeader label="Palmera HQ" title="Bookings & money" intro="Every booking on the platform, the revenue behind it, and what Palmera owes each partner." />
 
       {/* The money position — how it actually flows: guests pay the full
           amount into Palmera's Stripe; Palmera keeps its commission; the net

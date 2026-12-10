@@ -337,6 +337,11 @@ body {
   .pf-tabbar .pf-tablabel { display: none; }
   .pf-tabbar > a { min-height: 44px; }
 }
+/* A whole row that is a link: it answers the pointer before the click. */
+.pf-row { transition: background 0.15s ease; }
+.pf-row:hover { background: rgba(255,255,255,0.05); }
+.pf-row:active { background: rgba(255,255,255,0.08); }
+[data-theme="light"] .pf-row:hover { background: rgba(0,0,0,0.04); }
 /* Sidebar nav item (desktop): a clear capsule, gold glass when active. */
 .pf-navpill { transition: background 0.18s ease, box-shadow 0.18s ease, color 0.18s ease; }
 .pf-navpill:hover { background: rgba(255,255,255,0.05); }

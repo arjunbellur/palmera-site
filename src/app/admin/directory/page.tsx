@@ -12,7 +12,6 @@ import {
 } from '@/lib/firestore'
 import { isAdminEmail } from '@/lib/admin'
 import ConfirmDialog from '@/components/dashboard/ConfirmDialog'
-import PartnersTabs from '@/components/admin/PartnersTabs'
 import { AddPartnerDialog } from '@/components/admin/PartnerSetup'
 import { ScreenHeader, Chip, EmptyState, Skeleton, GhostButton, PrimaryButton, eyebrow } from '@/components/partner/ui'
 import { CountTile, FilterChip, DangerButton, inputStyle, formatDate, glass } from '../ui'
@@ -170,7 +169,7 @@ function AdminDirectory() {
   return (
     <div className="pf-in">
       <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '14px', flexWrap: 'wrap' }}>
-        <ScreenHeader label="Partners" title="Businesses" intro="Every partner on Palmera — their companies live inside each row." />
+        <ScreenHeader label="Partners" title="Partners" intro="Every partner on Palmera — their companies live inside each row." />
         <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginTop: '4px' }}>
           <Chip tone="green">● Live</Chip>
           <PrimaryButton onClick={() => setAdding(true)}>+ Add partner</PrimaryButton>
@@ -179,7 +178,6 @@ function AdminDirectory() {
 
       {/* Composition: the directory list is the working column; the stat
           tiles ride the sticky rail on wide screens (single column below). */}
-      <PartnersTabs />
       <div className="pf-cols">
       <div style={{ minWidth: 0 }}>
       {/* Search + filter chips — all mirrored in the URL */}

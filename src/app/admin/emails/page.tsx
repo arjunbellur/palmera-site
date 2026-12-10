@@ -190,7 +190,7 @@ export default function AdminEmailsPage() {
 
   return (
     <div className="pf-in">
-      <ScreenHeader label="Palmera HQ" title="Emails & WhatsApp" intro="The last 200 messages Palmera sent, skipped or failed to send, and why." />
+      <ScreenHeader label="Palmera HQ" title="Notifications" intro="The last 200 messages Palmera sent, skipped or failed to send, and why." />
 
       <WhatsAppPanel />
 

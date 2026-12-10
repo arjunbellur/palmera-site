@@ -1,5 +1,4 @@
 'use client'
-import Link from 'next/link'
 // Overview ("Pulse") — the screen Arjun + Jordan open every morning: app
 // growth (Samson's live data), the business numbers, what needs action, and
 // a feed of what just happened. App + booking tiles are LIVE listeners;
@@ -11,10 +10,10 @@ import {
 } from '@/lib/firestore'
 import { isAdminEmail } from '@/lib/admin'
 import { docDate, countSince, startOfToday, startOfWeek, startOfMonth, isRealBooking, sumField, bucketByPeriod } from '@/lib/analytics'
-import { ScreenHeader, Chip, Skeleton, Money, SectionTitle, Disclosure, eyebrow } from '@/components/partner/ui'
-import { CountTile, SparkTile, timeAgo, glass } from './ui'
+import { Skeleton } from '@/components/partner/ui'
+import TodayBoard, { type TodayAction, type TodayStat } from '@/components/admin/TodayBoard'
 import type { AppProfile, AppDoc, Booking, Provider, Company } from '@/lib/schema'
-import { Sparkles, CalendarDays, Camera, Star, Users, TrendingUp, CalendarRange, Gem, Clock, Check } from 'lucide-react'
+import { Sparkles, CalendarDays, Camera, Star } from 'lucide-react'
 import { formatAmount } from '@/lib/money'
 import { useSWRLite } from '@/lib/swr-lite'
 import { useSupportUnread } from '@/lib/support'
@@ -154,15 +153,22 @@ export default function AdminOverview() {
     return { sent: recent.filter((r) => r.kind !== 'send_failed' && r.kind !== 'skipped').length, failed: recent.filter((r) => r.kind === 'send_failed').length }
   })
 
-  const actions = [
-    ...(refundsDue.rows.length > 0 ? [{ text: `${refundsDue.rows.length} refund(s) have not reached the guest — ${formatAmount(refundsDue.total)} XOF to send back by hand${refundsOverdue > 0 ? ` · ${refundsOverdue} past the 48 hours promised` : ' within the 48 hours promised'}`, href: '/admin/money#refunds' }] : []),
-    ...(mail && mail.failed > 0 ? [{ text: `${mail.failed} email(s) failed to send in the last 24h`, href: '/admin/emails' }] : []),
-    ...(stalePending.length > 0 ? [{ text: `${stalePending.length} pending booking(s) waiting on a partner for over 24h`, href: '/admin/directory' }] : []),
-    ...(unsigned > 0 ? [{ text: `${unsigned} partner(s) haven't signed the agreement`, href: '/admin/directory?agreement=unsigned' }] : []),
-    ...((uncountersigned ?? 0) > 0 ? [{ text: `${uncountersigned} signed agreement(s) awaiting your countersignature`, href: '/admin/directory?agreement=signed' }] : []),
-    ...(incompleteCompanies.length > 0 ? [{ text: `${incompleteCompanies.length} company profile(s) missing name or photos`, href: '/admin/directory' }] : []),
-    ...(shortSplitCount > 0 ? [{ text: `${shortSplitCount} group booking(s) not fully covered after a guest left — settle the partner payout`, href: '/admin/money' }] : []),
-    ...(supportUnread > 0 ? [{ text: `${supportUnread} support message(s) waiting for a reply`, href: '/admin/messages' }] : []),
+  const plural = (n: number, one: string, many: string) => (n === 1 ? one : many)
+  const actions: TodayAction[] = [
+    ...(refundsDue.rows.length > 0 ? [{ n: refundsDue.rows.length, label: plural(refundsDue.rows.length, 'Refund to send', 'Refunds to send'), sub: `${formatAmount(refundsDue.total)} XOF · ${refundsOverdue > 0 ? `${refundsOverdue} past the 48 hours promised` : 'within the 48 hours promised'}`, href: '/admin/money#refunds', urgent: true }] : []),
+    ...(mail && mail.failed > 0 ? [{ n: mail.failed, label: plural(mail.failed, 'Email failed to send', 'Emails failed to send'), sub: 'last 24 hours', href: '/admin/emails', urgent: true }] : []),
+    ...(stalePending.length > 0 ? [{ n: stalePending.length, label: plural(stalePending.length, 'Request unanswered', 'Requests unanswered'), sub: 'waiting on a partner for over 24 hours', href: '/admin/money' }] : []),
+    ...(supportUnread > 0 ? [{ n: supportUnread, label: plural(supportUnread, 'Message waiting', 'Messages waiting'), sub: 'members waiting for a reply', href: '/admin/messages' }] : []),
+    ...(shortSplitCount > 0 ? [{ n: shortSplitCount, label: plural(shortSplitCount, 'Split payment short', 'Split payments short'), sub: 'a guest left; settle the partner payout', href: '/admin/money' }] : []),
+    ...((uncountersigned ?? 0) > 0 ? [{ n: uncountersigned ?? 0, label: plural(uncountersigned ?? 0, 'Agreement to countersign', 'Agreements to countersign'), href: '/admin/directory?agreement=signed' }] : []),
+    ...(unsigned > 0 ? [{ n: unsigned, label: plural(unsigned, 'Partner has not signed', 'Partners have not signed'), sub: 'the partner agreement', href: '/admin/directory?agreement=unsigned' }] : []),
+    ...(incompleteCompanies.length > 0 ? [{ n: incompleteCompanies.length, label: plural(incompleteCompanies.length, 'Profile incomplete', 'Profiles incomplete'), sub: 'name or photos missing', href: '/admin/directory' }] : []),
+  ]
+  const stats: TodayStat[] = [
+    { label: 'Bookings this week', value: String(weekBookings.length), spark: bookingSpark, sub: `${byStatus('pending')} pending · ${byStatus('confirmed')} confirmed · ${byStatus('completed')} done`, href: '/admin/money' },
+    { label: 'Booked this month', value: fmtXof(gmvMonth), unit: 'XOF', sub: 'completed', href: '/admin/money' },
+    { label: 'Commission', value: fmtXof(commissionMonth), unit: 'XOF', sub: 'this month', href: '/admin/money' },
+    { label: 'Members', value: String(profiles.length), spark: signupSpark, sub: `+${signupsToday} today · +${signupsWeek} this week · ${plusCount} Plus`, href: '/admin/app' },
   ]
 
   if (loading) return (
@@ -176,115 +182,7 @@ export default function AdminOverview() {
   )
 
   return (
-    <div className="pf-in">
-      <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '14px', flexWrap: 'wrap' }}>
-        <ScreenHeader label="Palmera HQ" title="Overview" intro="The pulse of the app and the business — live." />
-        <span style={{ marginTop: '4px', display: 'flex', alignItems: 'center', gap: '10px' }}>
-          <Link href="/admin/ai" style={{ fontFamily: 'var(--font-sans)', fontSize: '11.5px', color: 'var(--pf-gold)', textDecoration: 'none', letterSpacing: '0.03em' }}>AI access →</Link>
-          <Chip tone="green">● Live</Chip>
-        </span>
-      </div>
-
-      {/* Overview-first: the App + Business tiles are the headline; actions,
-          mail health and the feed are collapsed sections with a digest. */}
-      {/* App growth */}
-      <SectionTitle>App</SectionTitle>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 160px), 1fr))', gap: '12px' }}>
-        <SparkTile icon={<Users size={14} strokeWidth={1.75} />} label="App users" value={profiles.length} spark={signupSpark} featured />
-        <CountTile icon={<TrendingUp size={14} strokeWidth={1.75} />} label="Signups today" value={signupsToday} tone={signupsToday > 0 ? 'gold' : undefined} />
-        <CountTile icon={<CalendarRange size={14} strokeWidth={1.75} />} label="This week" value={signupsWeek} />
-        <CountTile icon={<Gem size={14} strokeWidth={1.75} />} label="Plus members" value={plusCount} />
-      </div>
-
-      {/* Business */}
-      <SectionTitle>Business · this week</SectionTitle>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 160px), 1fr))', gap: '12px' }}>
-        <SparkTile icon={<CalendarDays size={14} strokeWidth={1.75} />} label="New bookings" value={weekBookings.length} spark={bookingSpark} />
-        <CountTile icon={<Clock size={14} strokeWidth={1.75} />} label="Pending" value={byStatus('pending')} tone={byStatus('pending') > 0 ? 'gold' : undefined} />
-        <CountTile icon={<Check size={14} strokeWidth={1.75} />} label="Confirmed" value={byStatus('confirmed')} />
-        <CountTile icon={<Sparkles size={14} strokeWidth={1.75} />} label="Completed" value={byStatus('completed')} />
-      </div>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 15rem), 1fr))', gap: '12px', marginTop: '12px' }}>
-        <div className="pf-glass pf-glass-gold" style={glass}>
-          <div style={eyebrow}>GMV this month · completed</div>
-          <div style={{ marginTop: '8px' }}><Money amount={fmtXof(gmvMonth)} size={34} /></div>
-        </div>
-        <div className="pf-glass pf-glass-gold" style={glass}>
-          <div style={eyebrow}>Palmera commission this month</div>
-          <div style={{ marginTop: '8px' }}><Money amount={fmtXof(commissionMonth)} size={34} /></div>
-        </div>
-      </div>
-
-      <div style={{ height: '6px' }} />
-
-      {/* Pending actions — open by default whenever there is something to do. */}
-      <Disclosure id="overview.actions" title="Needs attention" needsAction={actions.length > 0}
-        summary={actions.length > 0 ? `${actions.length} item(s)` : 'nothing pending'}>
-        {actions.length > 0 ? (
-          <div className="pf-glass" style={{ ...glass, padding: '14px 16px' }}>
-            {actions.map((a, i) => (
-              <a key={a.text} href={a.href} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', padding: '8px 0', textDecoration: 'none', borderTop: i > 0 ? '1px solid var(--pf-border)' : 'none' }}>
-                <span style={{ fontFamily: 'var(--font-serif)', color: 'var(--pf-text)', fontSize: '13.5px' }}>{a.text}</span>
-                <span style={{ color: 'var(--pf-gold)', fontSize: '13px', flexShrink: 0 }}>→</span>
-              </a>
-            ))}
-          </div>
-        ) : (
-          <p style={{ fontFamily: 'var(--font-sans)', fontSize: '12px', color: 'var(--pf-faint)', fontStyle: 'italic', margin: 0 }}>Nothing needs attention.</p>
-        )}
-      </Disclosure>
-
-      <Disclosure id="overview.mail" title="Emails · last 24h"
-        summary={mail ? `${mail.sent} sent · ${mail.failed} failed` : '…'}>
-        <div className="pf-glass" style={{ ...glass, padding: '12px 16px' }}>
-          <Link href="/admin/emails" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', textDecoration: 'none' }}>
-            <span style={{ fontFamily: 'var(--font-sans)', fontSize: '12.5px', color: 'var(--pf-text)' }}>
-              <span style={{ ...eyebrow, display: 'block', marginBottom: '3px' }}>Emails · last 24h</span>
-              {mail ? `${mail.sent} sent${mail.failed ? ` · ${mail.failed} failed` : ''}` : '…'}
-            </span>
-            <span style={{ color: mail?.failed ? 'var(--pf-alert)' : 'var(--pf-gold)', fontSize: '13px' }}>→</span>
-          </Link>
-        </div>
-      </Disclosure>
-
-      {/* Activity feed */}
-      <Disclosure id="overview.activity" title="Latest activity"
-        summary={activity === null ? '…' : activity[0] ? `${activity[0].title} ${activity[0].detail}` : 'nothing yet'}
-        action={<button onClick={loadSocial} style={{ background: 'transparent', border: 'none', color: 'var(--pf-gold)', fontFamily: 'var(--font-sans)', fontSize: '11.5px', cursor: 'pointer', padding: 0, whiteSpace: 'nowrap' }}>↻ Refresh</button>}>
-      {activity === null ? (
-        <Skeleton height="220px" />
-      ) : activity.length === 0 ? (
-        <p style={{ fontFamily: 'var(--font-sans)', fontSize: '12px', color: 'var(--pf-faint)', fontStyle: 'italic' }}>Nothing yet.</p>
-      ) : (
-        <div className="pf-glass" style={{ ...glass, padding: '8px' }}>
-          {/* Push-notification idiom: avatar chip with an event badge, bold
-              sans title + muted meta line, status/amount on the right. Rows
-              stagger in and lift on hover (.pf-note). */}
-          {activity.map((a, i) => (
-            <div key={`${a.title}_${a.when.getTime()}`} className="pf-note" style={{ display: 'flex', alignItems: 'center', gap: '12px', padding: '10px 12px', animationDelay: `${Math.min(i * 45, 500)}ms` }}>
-              <div style={{ position: 'relative', flexShrink: 0 }}>
-                <span style={{ width: '36px', height: '36px', borderRadius: '12px', background: 'var(--pf-green-soft)', border: '1px solid var(--pf-border-strong)', color: 'var(--pf-gold)', display: 'grid', placeItems: 'center', fontSize: '14px', overflow: 'hidden' }}>
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  {a.avatar ? <img loading="lazy" decoding="async" src={a.avatar} alt="" style={{ width: '36px', height: '36px', objectFit: 'cover', display: 'block' }} /> : a.icon}
-                </span>
-                {/* Event badge on the avatar corner — the notification tell. */}
-                <span style={{ position: 'absolute', right: '-4px', bottom: '-4px', width: '16px', height: '16px', borderRadius: '6px', background: 'var(--pf-gold-deep)', color: '#0a0e18', display: 'grid', placeItems: 'center', fontSize: '10px', border: '2px solid var(--pf-card-solid)' }}>{a.icon}</span>
-              </div>
-              <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ fontFamily: 'var(--font-sans)', color: 'var(--pf-text)', fontSize: '12.5px', letterSpacing: '0.01em', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                  {a.title} <span style={{ color: 'var(--pf-muted)' }}>{a.detail}</span>
-                </div>
-                <div style={{ fontFamily: 'var(--font-sans)', fontSize: '10px', color: 'var(--pf-faint)', marginTop: '3px' }}>{timeAgo(a.when)}</div>
-              </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
-                {a.amount != null && <span style={{ fontFamily: 'var(--font-sans)', fontSize: '11.5px', color: 'var(--pf-gold)' }}>+{fmtXof(a.amount)}</span>}
-                {a.chip && <Chip tone={a.chip.tone}>{a.chip.label}</Chip>}
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
-      </Disclosure>
-    </div>
+    <TodayBoard actions={actions} stats={stats} mail={mail ?? null} onRefresh={loadSocial}
+      activity={activity ? activity.map((a) => ({ ...a, amount: a.amount != null ? `${fmtXof(a.amount)} XOF` : undefined })) : null} />
   )
 }
