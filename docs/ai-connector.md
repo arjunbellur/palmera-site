@@ -62,13 +62,17 @@ does: the server tells it to confirm first.
 | `create_listing` | write | New draft listing for a business, with every field the dashboard editor has (ticket and table sets, per-night extras, cut-off times, seasons, prices by guests for the listing and for each option (`occupancyPrices` on an option: a hotel rate card; the apps charge the first row until they read it), coming soon, minimum age, price on request, map pin); `dryRun` previews without saving |
 | `update_listing` | write (`publish` if the listing is live) | Change any fields; `dryRun` previews. A live listing also needs `confirmLive: true`, sent only after the person approved the change in the chat |
 | `set_listing_media` | write (`publish` if the listing is live) | Main photo and gallery from links, gallery order, removing photos |
+| `set_listing_menu` | write (`publish` if a listing is live) | A menu (PDF or image) from a link, on one listing or on up to 20 at once, or removing it. One menu per listing. Dining and nightlife listings only, where the app shows its Menu button |
 | `set_listing_status` | publish | Publish, unpublish or return to draft; refuses to publish a listing with no photo, no map link or no price |
 | `set_featured` | publish | Set or clear Featured tonight for a city |
 
 ## What the connector will not do
 
-- Upload a file from a chat, or add videos. Photos come in from links
-  (`set_listing_media`); videos are uploaded in the dashboard.
+- Upload a file from a chat, or add videos. Photos and menus come in from
+  links (`set_listing_media`, `set_listing_menu`); videos are uploaded in
+  the dashboard. A menu that only exists as a file on someone's computer is
+  uploaded in the dashboard: open the listing from the business's page in
+  the admin, third step, "Menu".
 - Delete anything.
 - Touch money: no refunds, payouts, commission rates or payment settings.
 - Show member contact details. Bookings carry the guest's first name only.

@@ -274,3 +274,16 @@ export function classifyListing(input: ClassifyInput): { main: MainCategoryId; s
 //   { category: 'sports',    title: 'Match tickets Lions' }            → entertainment / sporting_events
 //   { category: 'sports',    title: 'Golf tee time' }                  → sports_wellness / golf
 //   { category: 'yachts',    title: 'Sunset cruise' }                  → rentals / yachts
+
+// ─── Menus ───────────────────────────────────────────────────────────────────
+/** The stored `category` ids on which the apps show the Menu button (iOS 1.82,
+ *  ExperienceView: dining, lifestyle, nightlife). A menu saved on any other
+ *  listing is stored but never shown, so the editor and the AI connector only
+ *  offer the menu here. Widen this when the app widens its rule. */
+export const MENU_CATEGORIES = ['dining', 'nightlife', 'lifestyle']
+
+export function takesMenu(e: { category?: string | null; mainCategory?: string | null; subcategory?: string | null }): boolean {
+  const stored = String(e.category || '').toLowerCase()
+  const legacy = stored || (isMainCategoryId(e.mainCategory) ? legacyCategoryFor(e.mainCategory, e.subcategory) : '')
+  return MENU_CATEGORIES.includes(legacy)
+}

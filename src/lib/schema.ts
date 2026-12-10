@@ -302,8 +302,9 @@ export interface Experience {
   subcategory?: SubcategoryId | null
   city: string                    // config id; enabled only
   mapsLink: string | null         // Google Maps link — what the PARTNER enters; required at publish
-  // Menu attachment for restaurant-style listings (dining/nightlife) —
-  // optional; the app shows a "View menu" affordance when present.
+  // Menu attachment (PDF or image), optional. The apps show a Menu button on
+  // dining and nightlife listings only (see takesMenu in categories.ts), so
+  // the editor and the AI connector's set_listing_menu offer it only there.
   menuUrl?: string | null
   menuType?: 'pdf' | 'image' | null
   lat: number | null              // the app's map pin: set with the pin picker, or read from mapsLink when it carries coordinates. The apps never read mapsLink.

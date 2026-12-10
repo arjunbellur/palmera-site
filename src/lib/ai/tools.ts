@@ -10,11 +10,11 @@
 import { FieldValue } from 'firebase-admin/firestore'
 import { adminDb } from '@/lib/firebase-admin'
 import type { CancellationTier, Experience, Option } from '@/lib/schema'
-import { MAIN_CATEGORIES, subcategoriesFor } from '@/lib/categories'
+import { MAIN_CATEGORIES, subcategoriesFor, takesMenu, categoryLabel, isMainCategoryId } from '@/lib/categories'
 import { buildListing, inputFromExisting, publishBlockers, DAYS, LISTING_LANGUAGES, SET_TYPES, TIERS, type ListingInput, type ListingRefs } from './listing'
 import { logAudit, type AiKeyCtx, type AiScope } from './keys'
 import { IntakeError, createIntakeLink, intakeForCompany } from '@/lib/partner-intake'
-import { MediaError, importPhoto, isOwnMedia, photosOnPage } from '@/lib/media-import'
+import { MediaError, importMenu, importPhoto, isOwnMedia, photosOnPage } from '@/lib/media-import'
 import { findPlace, resolveMapsLink } from '@/lib/maps-resolve'
 import { parseMapsLink } from '@/lib/maps-link'
 import { optionHasPrice } from '@/lib/listing-options'
@@ -351,7 +351,7 @@ export const TOOLS: ToolDef[] = [
     run: async (a) => {
       const id = idArg(a.listingId, 'listingId')
       const { e, options } = await loadListing(id)
-      return { ...listingRow(id, e), fields: inputFromExisting(e as Partial<Experience>, options), photos: { main: e.img || null, gallery: Array.isArray(e.gallery) ? e.gallery : [] }, updatedAt: iso(e.updatedAt), createdVia: e.createdVia ?? 'dashboard' }
+      return { ...listingRow(id, e), fields: inputFromExisting(e as Partial<Experience>, options), photos: { main: e.img || null, gallery: Array.isArray(e.gallery) ? e.gallery : [] }, menu: e.menuUrl ? { url: String(e.menuUrl), type: e.menuType === 'pdf' ? 'pdf' : 'image' } : null, canHaveMenu: takesMenu(e), updatedAt: iso(e.updatedAt), createdVia: e.createdVia ?? 'dashboard' }
     },
   },
   {
@@ -506,6 +506,50 @@ export const TOOLS: ToolDef[] = [
       }
       return { saved: changedSomething, listingId: id, main: img || null, gallery, notCopied: failed, ...(dropped.length ? { leftOutBecauseGalleryIsFull: dropped.length } : {}),
         stillNeededToPublish: publishBlockers({ ...e, img } as Partial<Experience>), usedStoredLinks: [main, ...adds].filter((u) => u && isOwnMedia(u)).length }
+    },
+  },
+  {
+    name: 'set_listing_menu', title: 'Set a listing\'s menu', scope: 'write',
+    description: 'Attach a menu (food, drinks, bottles) to one listing or to several at once, from a link to a PDF or an image, or take the menu off. The file is copied into Palmera\'s storage (PDF, JPEG, PNG or WebP, up to 10 MB). The link must be the file itself, not a web page that shows it. A listing holds ONE menu and a new one replaces the old one, so a venue with separate food and drinks menus needs them as a single file: say so to the user rather than choosing one. The app shows its Menu button on dining and nightlife listings only (restaurants, cafés, brunch, beach clubs, nightclubs, lounges, parties); get_listing says canHaveMenu, and any other listing is refused. Changing a live listing needs the publish permission and confirmLive.',
+    inputSchema: { type: 'object', additionalProperties: false, required: ['listingIds'], properties: {
+      listingIds: { type: 'array', minItems: 1, maxItems: 20, items: { type: 'string' }, description: 'The listings that get this menu, for example every listing of one venue.' },
+      menuUrl: { type: 'string', description: 'https link to the PDF or image. A menu link already stored by Palmera (menu.url from get_listing) is reused without copying, which is how to give one listing\'s menu to another.' },
+      remove: { type: 'boolean', description: 'Send true, without menuUrl, to take the menu off these listings.' },
+      dryRun: { type: 'boolean' }, confirmLive: CONFIRM_LIVE } },
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
+    run: async (a, key) => {
+      const ids = [...new Set((Array.isArray(a.listingIds) ? a.listingIds : []).map((v) => idArg(v, 'listingIds')))]
+      if (!ids.length) throw new ToolError('listingIds is required (ids from list_listings)')
+      if (ids.length > 20) throw new ToolError('at most 20 listings per call')
+      const link = a.menuUrl ? str(a.menuUrl, 2000) : ''
+      const remove = a.remove === true
+      if (remove === !!link) throw new ToolError('send either menuUrl (to set the menu) or remove: true (to take it off), not both and not neither')
+      const loaded = await Promise.all(ids.map(async (id) => ({ id, ...(await loadListing(id)) })))
+      const archived = loaded.filter((l) => l.e.status === 'archived')
+      if (archived.length) throw new ToolError(`archived listings cannot be edited: ${archived.map((l) => `"${l.e.title}"`).join(', ')}. Nothing was changed.`)
+      if (!remove) {
+        const noButton = loaded.filter((l) => !takesMenu(l.e))
+        if (noButton.length) throw new ToolError(`The app shows no Menu button on ${noButton.map((l) => `"${l.e.title}" (filed under ${categoryLabel(isMainCategoryId(l.e.mainCategory) ? l.e.mainCategory : null, l.e.subcategory)})`).join(', ')}, so a menu there would never be seen. Nothing was changed. The Menu button is on dining and nightlife listings only; leave these out, or tell the user the app would need to add the button for that category first.`)
+      }
+      const live = loaded.filter((l) => l.e.status === 'published')
+      if (live.length) {
+        needScope(key, 'publish', 'change the menu of a listing that is live')
+        needLiveConfirm(a, live.map((l) => `"${l.e.title}"`).join(', '), [remove ? 'menu removed' : 'menu set or replaced'])
+      }
+      const rows = loaded.map((l) => ({ listingId: l.id, title: String(l.e.title || ''), status: String(l.e.status || 'draft'), hadMenu: !!l.e.menuUrl }))
+      if (a.dryRun === true) return { saved: false, dryRun: true, would: remove ? 'remove the menu' : `set the menu from ${link}`, listings: rows }
+
+      let menu: { url: string; kind: 'pdf' | 'image' } | null = null
+      if (!remove) {
+        // One copy, shared by every listing in the call.
+        try { menu = await importMenu(link, String(loaded[0].e.providerId || ''), loaded[0].id) }
+        catch (e) { if (e instanceof MediaError) throw new ToolError(`${e.message} Nothing was changed.`); throw e }
+      }
+      const batch = adminDb().batch()
+      for (const l of loaded) batch.update(l.ref, { menuUrl: menu ? menu.url : null, menuType: menu ? menu.kind : null, updatedAt: FieldValue.serverTimestamp() })
+      await batch.commit()
+      await Promise.all(loaded.map((l) => logAudit(key, 'set_listing_menu', { listingId: l.id, remove, from: remove ? null : link }, { ok: true, summary: `Menu ${remove ? 'removed from' : (l.e.menuUrl ? 'replaced on' : 'added to')} "${l.e.title}" (${l.e.status})`, targetId: l.id })))
+      return { saved: true, menu: menu ? { url: menu.url, type: menu.kind } : null, listings: rows.map(({ hadMenu, ...r }) => ({ ...r, change: remove ? (hadMenu ? 'removed' : 'had none') : (hadMenu ? 'replaced' : 'added') })) }
     },
   },
   {

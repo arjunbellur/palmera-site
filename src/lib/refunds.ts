@@ -197,6 +197,7 @@ export const refundFailureText = (code: string | null | undefined): string => {
     case '': return 'The automatic refund did not go through.'
     case 'NOT_FOUND': return 'The refund request never reached the payment processor.'
     case 'NO_DEPOSIT': case 'NO_CHECKOUT': return 'The payment record is missing the reference needed to refund it.'
+    case 'PAWAPAY_WALLET_OUT_OF_FUNDS': return 'The pawaPay wallet that refunds are paid from did not have enough money in it.'
     default: return `The payment processor refused the refund (${String(code).slice(0, 60)}).`
   }
 }

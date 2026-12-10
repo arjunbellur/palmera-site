@@ -16,7 +16,7 @@ import MenuUpload from './MenuUpload'
 import GalleryUpload from './GalleryUpload'
 import ListingPreview from './ListingPreview'
 import { availabilityFromSchedule } from '@/lib/availability'
-import { MAIN_CATEGORIES, subcategoriesFor, classifyListing, legacyCategoryFor, isMainCategoryId, isSubcategoryId, categoryLabel, type MainCategoryId } from '@/lib/categories'
+import { MAIN_CATEGORIES, subcategoriesFor, classifyListing, legacyCategoryFor, isMainCategoryId, isSubcategoryId, categoryLabel, takesMenu, type MainCategoryId } from '@/lib/categories'
 import { useEscape } from '@/lib/use-escape'
 import PriceInput from './PriceInput'
 import dynamic from 'next/dynamic'
@@ -114,7 +114,7 @@ const M = {
     doubleCharge: 'Attention : cette expérience a un prix par nombre de personnes ET un ensemble « Personnes en plus ». Une même personne serait facturée deux fois. Gardez l’un des deux.',
     soonOnly: 'Bientôt disponible : seule la photo principale est requise pour publier.',
     mainPhoto: 'Photo principale', photoHint: 'C’est la première photo que voient les clients — soignez-la.',
-    menuLabel: 'Votre menu', menuHint: 'PDF ou image — les clients pourront le consulter avant de réserver.',
+    menuLabel: 'Menu', menuHint: 'PDF ou image. Les clients l’ouvrent avec le bouton Menu de l’annonce, avant de réserver.',
     morePhotos: 'Autres photos',
     describe: 'Décrivez-la à un client', describePh: 'Que vont-ils faire ? Qu’est-ce qui la rend spéciale ?',
     included: 'Ce qui est inclus (un par ligne)', includedPh: 'Gilets de sauvetage\nBoissons',
@@ -259,7 +259,7 @@ const M = {
     doubleCharge: 'Careful: this listing has a price by number of guests AND an “Extra guests” set. The same person would be charged twice. Keep one of the two.',
     soonOnly: 'Coming soon: only the main photo is needed to publish.',
     mainPhoto: 'Main photo', photoHint: 'This is the photo guests see first — make it count.',
-    menuLabel: 'Your menu', menuHint: 'PDF or image — guests can browse it before booking.',
+    menuLabel: 'Menu', menuHint: 'PDF or image. Guests open it from the Menu button on the listing, before they book.',
     morePhotos: 'More photos',
     describe: 'Describe it to a guest', describePh: 'What will they do? What makes it special?',
     included: "What's included (one per line)", includedPh: 'Life jackets\nDrinks',
@@ -1180,8 +1180,11 @@ export default function ExperienceModal({ providerId, storageUid, companyId, com
       </div>
 
       <div style={{ marginBottom: '1rem' }}>
-        {/* Menu — restaurant-style categories only. Optional; PDF or image. */}
-        {(form.mainCategory ? ['dining', 'entertainment'].includes(form.mainCategory) : ['dining', 'nightlife'].includes(form.category || '')) && (
+        {/* Menu: wherever the app shows its Menu button (restaurants, cafés,
+            beach clubs, nightclubs, lounges, parties), for the partner and for
+            an admin alike. A menu already attached stays reachable so it can
+            be replaced or removed. Optional; PDF or image. */}
+        {(takesMenu(form) || !!form.menuUrl) && (
           <div style={{ marginBottom: '1.25rem' }}>
             <label style={labelStyle}>{T.menuLabel}</label>
             <p style={{ ...hintStyle, margin: '0 0 0.625rem' }}>{T.menuHint}</p>
