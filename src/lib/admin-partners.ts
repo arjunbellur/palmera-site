@@ -17,6 +17,7 @@ import { adminDb } from '@/lib/firebase-admin'
 import { ADMIN_EMAILS } from '@/lib/admin'
 import { MAIN_CATEGORIES } from '@/lib/categories'
 import { whatsappNumber } from '@/lib/contact'
+import { isOwnMedia } from '@/lib/media-import'
 
 export class PartnerError extends Error {
   constructor(message: string, public status = 400) { super(message) }
@@ -237,6 +238,62 @@ export async function updateCompanyProfile(args: { companyId: string; patch: Raw
   }
   await audit('company_updated', args.by, { companyId, changed })
   return { saved: true, changed, patch }
+}
+
+// ── business photos: logo, cover, gallery ───────────────────────────────────
+// A partner uploads these from their own Business Profile. This is the same
+// three fields set on their behalf. Every link must already be in Palmera's
+// storage (the callers copy or upload first), so the app never hot-links.
+export const COMPANY_GALLERY_MAX = 12
+export async function setCompanyMedia(args: { companyId: string; logo?: string | null; heroPhoto?: string | null; gallery?: string[]; by: string; dryRun?: boolean }) {
+  const companyId = partnerId(args.companyId, 'companyId')
+  const ref = adminDb().collection('companies').doc(companyId)
+  const snap = await ref.get()
+  if (!snap.exists) throw new PartnerError('that business no longer exists', 404)
+  const own = (u: string) => { if (!isOwnMedia(u)) throw new PartnerError('a photo link is not in Palmera\'s storage'); return u }
+  const patch: Record<string, unknown> = {}
+  if (args.logo !== undefined) patch.logo = args.logo ? own(args.logo) : null
+  if (args.heroPhoto !== undefined) patch.heroPhoto = args.heroPhoto ? own(args.heroPhoto) : null
+  if (args.gallery !== undefined) patch.gallery = [...new Set(args.gallery.map(own))].slice(0, COMPANY_GALLERY_MAX)
+  const changed = Object.keys(patch)
+  if (changed.length === 0) throw new PartnerError('nothing to change: send a logo, a cover photo or gallery photos')
+  const d = snap.data() ?? {}
+  const after = { logo: d.logo ?? null, heroPhoto: d.heroPhoto ?? null, gallery: Array.isArray(d.gallery) ? d.gallery : [], ...patch } as { logo: string | null; heroPhoto: string | null; gallery: string[] }
+  if (args.dryRun) return { saved: false, changed, ...after }
+  await ref.update({ ...patch, updatedAt: FieldValue.serverTimestamp() })
+  await audit('company_media', args.by, { companyId, changed })
+  return { saved: true, changed, ...after }
+}
+/** Who owns the business: uploads are filed under that partner's folder. */
+export async function companyOwner(companyIdRaw: string): Promise<string> {
+  const snap = await adminDb().collection('companies').doc(partnerId(companyIdRaw, 'companyId')).get()
+  if (!snap.exists) throw new PartnerError('that business no longer exists', 404)
+  return String(snap.data()?.providerId || '')
+}
+
+// ── delete a listing ────────────────────────────────────────────────────────
+// Only what members cannot see and nobody has booked. A live listing is
+// unpublished first; a listing with bookings stays, because each booking
+// points at it (unpublish it instead).
+export async function deleteListing(args: { listingId: string; by: string; dryRun?: boolean }) {
+  const db = adminDb()
+  const id = partnerId(args.listingId, 'listingId')
+  const ref = db.collection('experiences').doc(id)
+  const snap = await ref.get()
+  if (!snap.exists) throw new PartnerError('that listing no longer exists', 404)
+  const e = snap.data() ?? {}
+  const title = String(e.title || 'Untitled')
+  if (e.status === 'published' || e.active === true) throw new PartnerError(`"${title}" is live. Unpublish it first, then delete it.`)
+  const booked = await db.collection('bookings').where('experienceId', '==', id).limit(1).get()
+  if (!booked.empty) throw new PartnerError(`"${title}" has bookings, so it cannot be deleted. It is unpublished, so members no longer see it.`)
+  if (args.dryRun) return { deleted: false, listingId: id, title }
+  const opts = await ref.collection('options').get()
+  const batch = db.batch()
+  opts.docs.forEach((o) => batch.delete(o.ref))
+  batch.delete(ref)
+  await batch.commit()
+  await audit('listing_deleted', args.by, { listingId: id, title, companyId: e.companyId ?? null, status: e.status ?? null })
+  return { deleted: true, listingId: id, title }
 }
 
 // ── edit the contact person, including their login email ────────────────────

@@ -9,12 +9,14 @@
 //                            { action: 'duplicate_company', companyId }
 //                            { action: 'update_person', uid, patch }
 //                            { action: 'intake_link', companyId, lang }   → the partner form link (shown once)
+//                            { action: 'company_media', companyId, logo?, heroPhoto?, gallery? }   → remove or reorder
+//                            { action: 'delete_listing', listingId }
 //   GET  /api/admin/partners?intake=<companyId>   → the partner form's answers
 import { NextRequest, NextResponse } from 'next/server'
 import { getAuth } from 'firebase-admin/auth'
 import { adminDb } from '@/lib/firebase-admin'
 import { ADMIN_EMAILS } from '@/lib/admin'
-import { PartnerError, addCompany, createPartner, duplicateCompany, loginStatus, partnerId, updatePerson } from '@/lib/admin-partners'
+import { PartnerError, addCompany, createPartner, deleteListing, duplicateCompany, loginStatus, partnerId, setCompanyMedia, updatePerson } from '@/lib/admin-partners'
 import { IntakeError, createIntakeLink, intakeForCompany } from '@/lib/partner-intake'
 
 export const dynamic = 'force-dynamic'
@@ -68,6 +70,21 @@ export async function POST(req: NextRequest) {
     }
     if (action === 'intake_link') {
       const r = await createIntakeLink({ companyId: partnerId(body.companyId, 'companyId'), by, origin: req.nextUrl.origin, lang: body.lang === 'en' ? 'en' : 'fr' })
+      return NextResponse.json({ ok: true, ...r })
+    }
+    if (action === 'company_media') {
+      // Remove or reorder. New photos arrive through /api/admin/partners/media.
+      const str = (v: unknown) => (v === null ? null : typeof v === 'string' ? v : undefined)
+      const r = await setCompanyMedia({
+        companyId: String(body.companyId ?? ''), by,
+        logo: 'logo' in body ? str(body.logo) : undefined,
+        heroPhoto: 'heroPhoto' in body ? str(body.heroPhoto) : undefined,
+        gallery: Array.isArray(body.gallery) ? body.gallery.map(String) : undefined,
+      })
+      return NextResponse.json({ ok: true, ...r })
+    }
+    if (action === 'delete_listing') {
+      const r = await deleteListing({ listingId: String(body.listingId ?? ''), by })
       return NextResponse.json({ ok: true, ...r })
     }
     return fail(400, 'unknown action')

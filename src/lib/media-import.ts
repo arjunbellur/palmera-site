@@ -15,6 +15,8 @@ import { storeImage } from '@/lib/partner-intake'
 export class MediaError extends Error {}
 
 const MAX_IMAGE_BYTES = 15 * 1024 * 1024
+/** The platform caps a request body near 4.5 MB; the browser shrinks first. */
+const MAX_UPLOAD_BYTES = 4 * 1024 * 1024
 const MAX_MENU_BYTES = 10 * 1024 * 1024   // the dashboard's menu box takes the same
 const MAX_PAGE_BYTES = 2 * 1024 * 1024
 const TIMEOUT_MS = 15_000
@@ -103,6 +105,17 @@ export async function importPhoto(url: string, ownerUid: string): Promise<string
   if (!type) throw new MediaError('That link is not a JPEG, PNG or WebP photo. If it is a web page, use find_photos_on_page to get the photo addresses on it.')
   const owner = ownerUid.replace(/[^A-Za-z0-9_-]/g, '') || 'unassigned'
   return storeImage(`partners/${owner}/gallery/${Date.now()}_${randomBytes(6).toString('hex')}.${type.ext}`, buf, type.contentType)
+}
+
+/** Store a photo that arrived as bytes (an upload from the admin screen)
+ *  under the partner's own folder. JPEG, PNG or WebP by its first bytes. */
+export async function storePhotoBytes(buf: Buffer, ownerUid: string, folder: string): Promise<string> {
+  if (buf.length === 0 || buf.length > MAX_UPLOAD_BYTES) throw new MediaError('That photo is too large. Try a smaller one.')
+  const type = imageType(buf)
+  if (!type) throw new MediaError('Only JPEG, PNG or WebP photos can be added.')
+  const owner = ownerUid.replace(/[^A-Za-z0-9_-]/g, '') || 'unassigned'
+  const dir = folder.replace(/[^A-Za-z0-9_-]/g, '') || 'gallery'
+  return storeImage(`partners/${owner}/${dir}/${Date.now()}_${randomBytes(6).toString('hex')}.${type.ext}`, buf, type.contentType)
 }
 
 /** Copy the menu at `url` (a PDF, or a photo of the menu) into the partner's

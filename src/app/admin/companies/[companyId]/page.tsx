@@ -28,6 +28,7 @@ import { Field, Grid, SectionHeading, DangerButton, inputStyle, formatDate } fro
 import { useAdmin } from '../../AdminContext'
 import { PersonEditor, PayoutEditor } from '@/components/admin/PartnerSetup'
 import PartnerFormPanel from '@/components/admin/PartnerFormPanel'
+import CompanyPhotos from '@/components/admin/CompanyPhotos'
 import { adminApi } from '@/lib/admin-client'
 import { DEFAULT_COMMISSION_RATE } from '@/lib/money'
 import { notifyDashboard } from '@/lib/notify-client'
@@ -66,6 +67,9 @@ export default function AdminCompanyDetailPage({ params }: { params: Promise<{ c
   const [tab, setTab] = useState<Tab>('overview')
 
   const [confirmDelete, setConfirmDelete] = useState(false)
+  const [listingToDelete, setListingToDelete] = useState<Experience | null>(null)
+  const [deletingListing, setDeletingListing] = useState(false)
+  const [listingDeleteError, setListingDeleteError] = useState('')
   const [deleting, setDeleting] = useState(false)
   const [duplicating, setDuplicating] = useState(false)
   const [deleteError, setDeleteError] = useState('')
@@ -188,6 +192,17 @@ export default function AdminCompanyDetailPage({ params }: { params: Promise<{ c
     ...(!e.mapsLink ? ['a Google Maps link'] : []),
     ...(!e.cancellationPolicy?.tier ? ['cancellation policy'] : []),
   ]
+  const handleDeleteListing = async () => {
+    if (!listingToDelete?.id) return
+    setDeletingListing(true); setListingDeleteError('')
+    try {
+      await adminApi('POST', '/api/admin/partners', { action: 'delete_listing', listingId: listingToDelete.id })
+      setExperiences((prev) => prev.filter((x) => x.id !== listingToDelete.id))
+      setListingToDelete(null)
+    } catch (err) { setListingDeleteError((err as Error).message) }
+    setDeletingListing(false)
+  }
+
   const handlePublish = async (id: string, status: Experience['status']) => {
     setPublishError('')
     if (status === 'published') {
@@ -311,6 +326,13 @@ export default function AdminCompanyDetailPage({ params }: { params: Promise<{ c
           You&apos;re about to permanently delete <strong style={{ color: 'var(--db-text)' }}>{company.name}</strong> and {experiences.length} experience(s). This cannot be undone.
         </ConfirmDialog>
       )}
+      {listingToDelete && (
+        <ConfirmDialog locale="en" title="Delete this listing?" note="Only a listing that is not live and has no bookings can be deleted."
+          error={listingDeleteError} confirmLabel="Delete permanently" busyLabel="Deleting…" busy={deletingListing}
+          onConfirm={handleDeleteListing} onCancel={() => { setListingToDelete(null); setListingDeleteError('') }}>
+          <strong style={{ color: 'var(--db-text)' }}>{listingToDelete.title || 'Untitled'}</strong> and its options will be removed. This cannot be undone.
+        </ConfirmDialog>
+      )}
       {confirmOffline && (
         <ConfirmDialog locale="en" title="Take every listing offline?" note="Nothing is deleted. Bookings already made are not affected. Publish listings again from the Experiences tab."
           error={deleteError} confirmLabel="Take offline" busyLabel="Working…" busy={takingOffline}
@@ -350,6 +372,8 @@ export default function AdminCompanyDetailPage({ params }: { params: Promise<{ c
           </p>
           <CompanyForm initial={company} submitLabel="Save company profile" saving={savingProfile} onSubmit={handleSaveProfile} />
           {savedProfile && <p style={{ fontSize: '13px', color: 'var(--pf-gold)', fontFamily: 'var(--font-sans)', marginTop: '12px' }}>✓ Saved</p>}
+          <SectionHeading>Photos</SectionHeading>
+          <CompanyPhotos companyId={companyId} initial={{ logo: company.logo ?? null, heroPhoto: company.heroPhoto ?? null, gallery: company.gallery ?? [] }} onChange={(m) => setCompany((c) => (c ? { ...c, ...m } : c))} />
           <SectionHeading>Contact person and login</SectionHeading>
           {provider ? (
             <>
@@ -411,6 +435,7 @@ export default function AdminCompanyDetailPage({ params }: { params: Promise<{ c
                 })()}
                 <input defaultValue={e.tag || ''} placeholder="Curation tag" onBlur={(ev) => { if (ev.target.value !== (e.tag || '')) handleTag(e.id!, ev.target.value) }}
                   style={{ ...inputStyle, width: '10rem' }} />
+                {e.status !== 'published' && <span style={{ marginLeft: 'auto' }}><DangerButton onClick={() => { setListingDeleteError(''); setListingToDelete(e) }}>Delete</DangerButton></span>}
               </div>
             </div>
           ))}

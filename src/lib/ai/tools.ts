@@ -18,7 +18,7 @@ import { MediaError, importMenu, importPhoto, isOwnMedia, photosOnPage } from '@
 import { findPlace, resolveMapsLink } from '@/lib/maps-resolve'
 import { parseMapsLink } from '@/lib/maps-link'
 import { optionHasPrice } from '@/lib/listing-options'
-import { PartnerError, addCompany, createPartner, partnerByEmail, updateCompanyProfile, COMPANY_FIELDS } from '@/lib/admin-partners'
+import { PartnerError, addCompany, createPartner, deleteListing, partnerByEmail, setCompanyMedia, updateCompanyProfile, COMPANY_FIELDS, COMPANY_GALLERY_MAX } from '@/lib/admin-partners'
 
 type Doc = FirebaseFirestore.DocumentData
 type Json = Record<string, unknown>
@@ -303,6 +303,55 @@ export const TOOLS: ToolDef[] = [
     },
   },
   {
+    name: 'set_company_media', title: 'Set a business\'s logo and photos', scope: 'write',
+    description: `Set a business's logo, its cover photo, or add photos to its gallery, from links. Each link is copied into Palmera's storage (JPEG, PNG or WebP, up to 15 MB; a square logo on a transparent PNG looks best). The gallery holds ${COMPANY_GALLERY_MAX} photos. A link already stored by Palmera (from get_partner_form, for example) is reused without copying. The link must open the image file itself, not a page showing it; a file the user only attached to the chat has no link, so ask them for one or to add it on the business's page in the admin. If the business has LIVE listings, members see the change at once: show the user what will change, get their yes, then send confirmLive: true.`,
+    inputSchema: { type: 'object', additionalProperties: false, required: ['companyId'], properties: {
+      companyId: { type: 'string', description: 'From list_companies.' },
+      logoUrl: { type: 'string', description: 'https link to the logo image.' },
+      coverPhotoUrl: { type: 'string', description: 'https link to the wide photo shown at the top of the business card.' },
+      addPhotoUrls: { type: 'array', maxItems: 6, items: { type: 'string' }, description: 'Photos to add to the end of the business gallery.' },
+      dryRun: { type: 'boolean' }, confirmLive: CONFIRM_LIVE } },
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
+    run: async (a, key) => {
+      const companyId = idArg(a.companyId, 'companyId')
+      const logo = a.logoUrl ? str(a.logoUrl, 2000) : ''
+      const cover = a.coverPhotoUrl ? str(a.coverPhotoUrl, 2000) : ''
+      const adds = (Array.isArray(a.addPhotoUrls) ? a.addPhotoUrls : []).map((u) => str(u, 2000)).filter(Boolean).slice(0, 6)
+      if (!logo && !cover && !adds.length) throw new ToolError('nothing to change: send logoUrl, coverPhotoUrl or addPhotoUrls')
+      const db = adminDb()
+      const snap = await db.collection('companies').doc(companyId).get()
+      if (!snap.exists) throw new ToolError('that business does not exist (list_companies shows the ids)')
+      const c = snap.data() ?? {}
+      const what = [logo && 'logo', cover && 'cover photo', adds.length && `${adds.length} gallery photo(s)`].filter(Boolean) as string[]
+      const live = await db.collection('experiences').where('companyId', '==', companyId).where('status', '==', 'published').limit(1).get()
+      if (!live.empty) {
+        needScope(key, 'publish', 'change the photos of a business that has live listings')
+        needLiveConfirm(a, 'This business has live listings, so its card', what)
+      }
+      if (a.dryRun === true) return { saved: false, dryRun: true, would: { setLogo: logo || null, setCover: cover || null, addToGallery: adds } }
+      const owner = String(c.providerId || '')
+      const links = [...(logo ? [logo] : []), ...(cover ? [cover] : []), ...adds]
+      const results = await Promise.allSettled(links.map((u) => importPhoto(u, owner)))
+      const failed: { url: string; why: string }[] = []
+      const got = (i: number) => {
+        const r = results[i]
+        if (r.status === 'fulfilled') return r.value
+        failed.push({ url: links[i], why: r.reason instanceof MediaError ? r.reason.message : 'could not be copied' })
+        return null
+      }
+      let i = 0
+      const newLogo = logo ? got(i++) : null
+      const newCover = cover ? got(i++) : null
+      const added = adds.map(() => got(i++)).filter((u): u is string => !!u)
+      const before: string[] = Array.isArray(c.gallery) ? c.gallery : []
+      const gallery = [...before, ...added.filter((u) => !before.includes(u))]
+      if (!newLogo && !newCover && !added.length) throw new ToolError(`Nothing was changed: ${failed.map((f) => `${f.url}: ${f.why}`).join('; ')}`)
+      const r = await asTool(() => setCompanyMedia({ companyId, by: `ai-connector:${key.name}`, ...(newLogo ? { logo: newLogo } : {}), ...(newCover ? { heroPhoto: newCover } : {}), ...(added.length ? { gallery } : {}) }))
+      await logAudit(key, 'set_company_media', { companyId, logo: !!newLogo, cover: !!newCover, added: added.length }, { ok: true, summary: `Photos on business ${c.name || companyId}: ${[newLogo && 'logo set', newCover && 'cover set', added.length && `${added.length} added to gallery`].filter(Boolean).join(', ')}`, targetId: companyId })
+      return { saved: true, companyId, logo: r.logo, coverPhoto: r.heroPhoto, gallery: r.gallery, notCopied: failed, ...(gallery.length > COMPANY_GALLERY_MAX ? { leftOutBecauseGalleryIsFull: gallery.length - COMPANY_GALLERY_MAX } : {}) }
+    },
+  },
+  {
     name: 'get_partner_form', title: 'Read a business\'s partner form', scope: 'read',
     description: 'The answers a business gave in the partner form Palmera sent it: booking WhatsApp, what it offers with prices, check-in and check-out, extra guest prices per night, cancellation terms, notes, and how many photos it sent (they are in the company photo library). Use it to build that business\'s listings without asking the same questions again. Returns status "none" when no form was sent.',
     inputSchema: { type: 'object', additionalProperties: false, required: ['companyId'], properties: { companyId: { type: 'string', description: 'From list_companies.' } } },
@@ -550,6 +599,19 @@ export const TOOLS: ToolDef[] = [
       await batch.commit()
       await Promise.all(loaded.map((l) => logAudit(key, 'set_listing_menu', { listingId: l.id, remove, from: remove ? null : link }, { ok: true, summary: `Menu ${remove ? 'removed from' : (l.e.menuUrl ? 'replaced on' : 'added to')} "${l.e.title}" (${l.e.status})`, targetId: l.id })))
       return { saved: true, menu: menu ? { url: menu.url, type: menu.kind } : null, listings: rows.map(({ hadMenu, ...r }) => ({ ...r, change: remove ? (hadMenu ? 'removed' : 'had none') : (hadMenu ? 'replaced' : 'added') })) }
+    },
+  },
+  {
+    name: 'delete_listing', title: 'Delete a listing', scope: 'publish',
+    description: 'Delete a listing for good, with its options. Only a listing that is not live and has no bookings can be deleted: unpublish a live one first with set_listing_status, and a listing that was ever booked stays (unpublished, members do not see it). This cannot be undone. First call without confirm to see what would be deleted, show the user the title and get their yes in the chat, then call again with confirm: true.',
+    inputSchema: { type: 'object', additionalProperties: false, required: ['listingId'], properties: { listingId: { type: 'string' }, confirm: { type: 'boolean', description: 'Send true only after the user has approved deleting this exact listing in the chat.' } } },
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true },
+    run: async (a, key) => {
+      const listingId = idArg(a.listingId, 'listingId')
+      const r = await asTool(() => deleteListing({ listingId, by: `ai-connector:${key.name}`, dryRun: a.confirm !== true }))
+      if (!r.deleted) return { deleted: false, wouldDelete: { listingId, title: r.title }, next: 'Show the user this title and ask them to approve. When they say yes, call again with confirm: true.' }
+      await logAudit(key, 'delete_listing', { listingId }, { ok: true, summary: `Deleted listing "${r.title}"`, targetId: listingId })
+      return { deleted: true, listingId, title: r.title }
     },
   },
   {
