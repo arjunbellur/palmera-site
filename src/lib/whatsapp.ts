@@ -18,12 +18,13 @@
 //
 // Environment: TWILIO_ACCOUNT_SID, TWILIO_API_KEY_SID, TWILIO_API_KEY_SECRET,
 // TWILIO_WHATSAPP_FROM. Until all four are set nothing is sent and nothing
-// is written. Templates are found by name in the Twilio account, so adding
+// is written. TWILIO_AUTH_TOKEN is only for answering a partner's reply
+// (the last section here): Twilio signs what it posts to us with it. Templates are found by name in the Twilio account, so adding
 // or re-submitting one needs no change here; TWILIO_WHATSAPP_TEMPLATES
 // (JSON, `{ "<name>": { "fr": "HX…", "en": "HX…" } }`) overrides the lookup.
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto'
 import { SITE, fmtXof, type MailLang } from './email-templates'
-import { alertWhatsApp } from './contact'
+import { alertWhatsApp, sendableWhatsApp } from './contact'
 import { isUnpaidCheckoutStub, partnerLang } from './notify'
 
 type Doc = FirebaseFirestore.DocumentData
@@ -355,4 +356,52 @@ export function deliveryAdvances(current: unknown, next: string): boolean {
   if (next === 'failed' || next === 'undelivered') return !(RANK[cur] >= RANK.delivered)
   if (!(next in RANK)) return false
   return cur === 'failed' || cur === 'undelivered' ? RANK[next] >= RANK.delivered : (RANK[next] ?? 0) > (RANK[cur] ?? 0)
+}
+
+// ── When a partner answers ──────────────────────────────────────────────────
+/** Twilio's `X-Twilio-Signature`: HMAC-SHA1, keyed with the account's Auth
+ *  Token, over the address it called followed by every posted field, name
+ *  then value, in name order. False when the token is not configured. */
+export function twilioSignatureValid(url: string, params: Record<string, string>, signature: string | null): boolean {
+  const token = (process.env.TWILIO_AUTH_TOKEN || '').trim()
+  if (!token || !signature) return false
+  const data = url + Object.keys(params).sort().map((k) => k + params[k]).join('')
+  const want = Buffer.from(createHmac('sha1', token).update(Buffer.from(data, 'utf-8')).digest('base64'))
+  const got = Buffer.from(signature)
+  return want.length === got.length && timingSafeEqual(want, got)
+}
+
+export const AUTO_REPLY_EVERY_MS = 24 * HOUR
+const RESERVATIONS = `${SITE}/partner/reservations`
+export const autoReplyText = (lang: MailLang) => lang === 'fr'
+  ? `Merci pour votre message. Ce numéro envoie uniquement les alertes de réservation Palmera et les réponses ne sont pas lues. Pour confirmer ou refuser une demande : ${RESERVATIONS}`
+  : `Thanks for your message. This number only sends Palmera booking alerts, and replies are not read. To confirm or decline a request: ${RESERVATIONS}`
+
+/** An incoming WhatsApp message, already verified as Twilio's. Keeps it in
+ *  the log for the admins and returns the automatic answer, or none when
+ *  this number was answered in the last 24 hours (two auto-responders must
+ *  not be able to talk to each other all night). */
+export async function answerInboundWhatsApp(db: Db, params: Record<string, string>, now = Date.now()): Promise<{ reply?: string }> {
+  const from = sendableWhatsApp(String(params.From || '').replace(/^whatsapp:/, ''))
+  if (!from) return {}
+  // Whose number is it? Two small collections; replies are rare.
+  const [companies, providers] = await Promise.all([db.collection('companies').get(), db.collection('providers').get()])
+  const company = companies.docs.find((d) => { const c = d.data(); return [c.operations?.opsContactWhatsapp, c.whatsapp].some((n) => sendableWhatsApp(n) === from) })
+  const provider = (company ? providers.docs.find((d) => d.id === company.data().providerId) : providers.docs.find((d) => sendableWhatsApp(d.data().whatsapp) === from))?.data()
+
+  const gate = db.collection('email_log').doc(`wareply_${createHash('sha1').update(from).digest('hex').slice(0, 24)}`)
+  const answer = await db.runTransaction(async (tx) => {
+    const last = Number((await tx.get(gate)).data()?.at || 0)
+    if (now - last < AUTO_REPLY_EVERY_MS) return false
+    tx.set(gate, { at: now })
+    return true
+  })
+  const sid = /^[A-Za-z0-9]{10,64}$/.test(params.MessageSid || '') ? params.MessageSid : String(now)
+  await db.collection('email_log').doc(`wain_${sid}`).set({
+    channel: 'whatsapp', kind: 'wa_reply', to: from,
+    title: company?.data().name ?? provider?.fullName ?? null,
+    body: value(params.Body, 500, Number(params.NumMedia) > 0 ? '(photo or file)' : '(empty)'),
+    autoReplied: answer, sentAt: new Date(now),
+  })
+  return answer ? { reply: autoReplyText(partnerLang(provider)) } : {}
 }

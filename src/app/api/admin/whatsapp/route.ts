@@ -62,6 +62,7 @@ export async function GET(req: NextRequest) {
       missing: [!cfg.accountSid && 'TWILIO_ACCOUNT_SID', !cfg.keySid && 'TWILIO_API_KEY_SID', !cfg.keySecret && 'TWILIO_API_KEY_SECRET', !cfg.from && 'TWILIO_WHATSAPP_FROM'].filter(Boolean),
       sender: cfg.from.replace(/^whatsapp:/, ''),
       reports: !!process.env.NOTIFY_SECRET,
+      replies: !!(process.env.TWILIO_AUTH_TOKEN || '').trim(),
       templates, templatesError,
       approved: required.filter((t) => t.status === 'approved' || t.status === 'listed').length, required: required.length,
       businesses,

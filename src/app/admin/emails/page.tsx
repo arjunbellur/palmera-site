@@ -26,11 +26,14 @@ interface Row {
   bookingId: string | null
   reason: string | null
   via: string | null
+  /** A partner's reply to an alert (kind `wa_reply`): what they wrote. */
+  body: string | null
 }
 
 type Status = 'sent' | 'skipped' | 'failed'
 const SKIP_KINDS = new Set(['skipped', 'opted_out', 'duplicate_suppressed'])
 const statusOf = (r: Row): { status: Status; label: string; chip: string } => {
+  if (r.kind === 'wa_reply') return { status: 'sent', label: 'received', chip: 'received' }
   if (r.kind === 'send_failed') return { status: 'failed', label: `failed: ${r.reason || 'unknown'}`, chip: 'failed' }
   if (r.delivery === 'failed' || r.delivery === 'undelivered') return { status: 'failed', label: `failed: not delivered${r.deliveryError ? ` (Twilio ${r.deliveryError})` : ''}`, chip: 'failed' }
   if (SKIP_KINDS.has(r.kind)) return { status: 'skipped', label: `skipped: ${r.reason || r.kind.replace('_', ' ')}`, chip: 'skipped' }
@@ -39,11 +42,11 @@ const statusOf = (r: Row): { status: Status; label: string; chip: string } => {
 }
 const TONE: Record<Status, Tone> = { sent: 'green', skipped: 'neutral', failed: 'alert' }
 /** The template name — for skip/failure rows the event tells which mail it was. */
-const kindOf = (r: Row) => (r.kind === 'send_failed' || r.kind === 'skipped' ? r.event || r.kind : r.kind).replace(/^wa_/, '').replace(/_/g, ' ')
+const kindOf = (r: Row) => r.kind === 'wa_reply' ? 'reply from partner' : (r.kind === 'send_failed' || r.kind === 'skipped' ? r.event || r.kind : r.kind).replace(/^wa_/, '').replace(/_/g, ' ')
 
 // ── WhatsApp alerts: what is connected, and a test ──────────────────────────
 interface WaStatus {
-  connected: boolean; missing: string[]; sender: string
+  connected: boolean; missing: string[]; sender: string; replies: boolean
   templates: { name: string; lang: 'fr' | 'en'; optional: boolean; status: string }[]
   templatesError: string; approved: number; required: number
   businesses: { id: string; name: string; number: boolean; off: boolean }[]
@@ -93,6 +96,11 @@ function WhatsAppPanel() {
         <SettingRow first icon={<MessageCircle size={16} strokeWidth={1.75} />} label="Twilio"
           value={wa.connected ? `Sends from ${wa.sender}` : `Missing in Vercel: ${wa.missing.join(', ')}`}
           control={<Chip tone={wa.connected ? 'green' : 'alert'}>{wa.connected ? 'Connected' : 'Not connected'}</Chip>} />
+
+        {wa.connected && (
+          <SettingRow label="When a partner replies" value={wa.replies ? 'Answered once a day, and shown in the list below' : 'Missing in Vercel: TWILIO_AUTH_TOKEN'}
+            control={<Chip tone={wa.replies ? 'green' : 'neutral'}>{wa.replies ? 'Auto-reply on' : 'Not set'}</Chip>} />
+        )}
 
         {wa.connected && (
           <div style={{ padding: '12px 0', borderTop: '1px solid var(--pf-border)' }}>
@@ -174,10 +182,11 @@ export default function AdminEmailsPage() {
   const visible = rows.filter((r) => {
     if (status !== 'all' && statusOf(r).status !== status) return false
     if (channel !== 'all' && r.channel !== channel) return false
-    if (needle && ![r.to, r.title, r.bookingId, r.kind, r.event, r.reason].some(v => String(v || '').toLowerCase().includes(needle))) return false
+    if (needle && ![r.to, r.title, r.bookingId, r.kind, r.event, r.reason, r.body].some(v => String(v || '').toLowerCase().includes(needle))) return false
     return true
   })
-  const counts = rows.reduce((m, r) => { m[statusOf(r).status]++; return m }, { sent: 0, skipped: 0, failed: 0 } as Record<Status, number>)
+  // What a partner wrote back is in the list, not in the sent count.
+  const counts = rows.reduce((m, r) => { if (r.kind !== 'wa_reply') m[statusOf(r).status]++; return m }, { sent: 0, skipped: 0, failed: 0 } as Record<Status, number>)
 
   return (
     <div className="pf-in">
@@ -240,9 +249,10 @@ export default function AdminEmailsPage() {
                 <div style={{ minWidth: 0 }}>
                   <div style={{ fontFamily: 'var(--font-sans)', fontSize: '12px', color: 'var(--pf-text)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{r.title || '—'}</div>
                   {r.bookingId && <div style={{ fontFamily: 'var(--font-sans)', fontSize: '10px', color: 'var(--pf-faint)', marginTop: '2px' }}>{r.bookingId}</div>}
+                  {r.body && <div style={{ fontFamily: 'var(--font-sans)', fontSize: '11.5px', color: 'var(--pf-muted)', marginTop: '2px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={r.body}>“{r.body}”</div>}
                 </div>
                 <div style={{ minWidth: 0, display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  <Chip tone={TONE[s.status]}>{s.chip}</Chip>
+                  <Chip tone={r.kind === 'wa_reply' ? 'gold' : TONE[s.status]}>{s.chip}</Chip>
                   {s.status !== 'sent' && <span style={{ fontFamily: 'var(--font-sans)', fontSize: '10.5px', color: s.status === 'failed' ? 'var(--pf-alert)' : 'var(--pf-faint)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={s.label}>{s.label.replace(/^(failed|skipped): /, '')}</span>}
                 </div>
               </div>

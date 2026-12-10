@@ -53,6 +53,7 @@ export async function GET(req: NextRequest) {
         title: x.title ?? null,
         bookingId: x.bookingId ?? (x.party ? d.id.split('_')[0] : null),
         reason: x.reason ?? null,
+        body: x.kind === 'wa_reply' ? String(x.body || '').slice(0, 240) : null,
         via: x.via ?? null,
       }
     })

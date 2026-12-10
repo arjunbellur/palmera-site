@@ -75,6 +75,7 @@ time-based mails (12h partner reminder, member day-before reminder).
   - New optional field: `providers/{uid}.notificationPrefs.whatsapp` (boolean, absent = on). The partner's switch is in Settings › Notifications; an admin can set it from the business page. Language follows `notificationPrefs.lang`, as the emails do.
   - Logged in `email_log` beside the emails, marked `channel: 'whatsapp'` (slot ids end in `_wa`; `walock_…` rows are short-lived duplicate guards). Delivery reports arrive at `POST /api/whatsapp/status`.
   - `/api/notify/event` now also returns a `whatsapp` array next to `results`. Additive; callers can ignore it.
+  - A partner who replies to an alert gets one automatic answer a day pointing to the reservations screen (`POST /api/whatsapp/inbound`, Twilio-signed, needs `TWILIO_AUTH_TOKEN`). The reply is kept in `email_log` as `kind: 'wa_reply'`.
   - **Samson:** nothing to change. One thing to know: a duplicate booking for the same guest, listing and time within ten minutes is announced once.
 - 2026-12-09 **Menus from the admin and the AI connector (Arjun, Eric Dec 9 item 2).** No new field and no rule change: the same `menuUrl` + `menuType` (`'pdf' | 'image'`) on `experiences/{id}`, files under `partners/{uid}/experience_<id>_menu/`.
   - The connector has a new tool, `set_listing_menu`: a menu from a link (PDF, JPEG, PNG or WebP, 10 MB), on one listing or on up to 20 at once, or removing it. A live listing needs the publish permission and `confirmLive`.
