@@ -164,11 +164,28 @@ export default function AdminOverview() {
     ...(unsigned > 0 ? [{ n: unsigned, label: plural(unsigned, 'Partner has not signed', 'Partners have not signed'), sub: 'the partner agreement', href: '/admin/directory?agreement=unsigned' }] : []),
     ...(incompleteCompanies.length > 0 ? [{ n: incompleteCompanies.length, label: plural(incompleteCompanies.length, 'Profile incomplete', 'Profiles incomplete'), sub: 'name or photos missing', href: '/admin/directory' }] : []),
   ]
+  // Change against the same stretch before, in percent (undefined = nothing
+  // to compare with, so no colour is shown).
+  const pct = (nowV: number, before: number) => before > 0 ? Math.round(((nowV - before) / before) * 100) : undefined
+  // Last 7 days against the 7 before: a part-week is never held up against
+  // a whole one, which would paint every Monday red.
+  const DAY = 24 * 3600 * 1000
+  const rolling = (docs: Parameters<typeof docDate>[0][]) => {
+    const t = Date.now(); let a = 0; let b = 0
+    docs.forEach((x) => { const d = docDate(x)?.getTime(); if (!d) return; if (d >= t - 7 * DAY) a++; else if (d >= t - 14 * DAY) b++ })
+    return pct(a, b)
+  }
+  const prevMonthStart = new Date(month); prevMonthStart.setMonth(prevMonthStart.getMonth() - 1)
+  const prevMonthEnd = new Date(prevMonthStart.getTime() + (Date.now() - month.getTime()))
+  const completedPrev = bookings.filter((b) => {
+    if (b.status !== 'completed') return false
+    const d = docDate(b, 'scheduledFor'); return d !== null && d >= prevMonthStart && d < prevMonthEnd
+  })
   const stats: TodayStat[] = [
-    { label: 'Bookings this week', value: String(weekBookings.length), spark: bookingSpark, sub: `${byStatus('pending')} pending · ${byStatus('confirmed')} confirmed · ${byStatus('completed')} done`, href: '/admin/money' },
-    { label: 'Booked this month', value: fmtXof(gmvMonth), unit: 'XOF', sub: 'completed', href: '/admin/money' },
-    { label: 'Commission', value: fmtXof(commissionMonth), unit: 'XOF', sub: 'this month', href: '/admin/money' },
-    { label: 'Members', value: String(profiles.length), spark: signupSpark, sub: `+${signupsToday} today · +${signupsWeek} this week · ${plusCount} Plus`, href: '/admin/app' },
+    { label: 'Bookings this week', value: String(weekBookings.length), spark: bookingSpark, delta: rolling(bookings), sub: `${byStatus('pending')} pending · ${byStatus('confirmed')} confirmed · ${byStatus('completed')} done`, href: '/admin/money' },
+    { label: 'Booked this month', value: fmtXof(gmvMonth), unit: 'XOF', delta: pct(gmvMonth, sumField(completedPrev, 'bookingTotal')), sub: 'completed', href: '/admin/money' },
+    { label: 'Commission', value: fmtXof(commissionMonth), unit: 'XOF', delta: pct(commissionMonth, sumField(completedPrev, 'commissionAmount')), sub: 'this month', href: '/admin/money' },
+    { label: 'Members', value: String(profiles.length), spark: signupSpark, delta: rolling(profiles), sub: `+${signupsToday} today · +${signupsWeek} this week · ${plusCount} Plus`, href: '/admin/app' },
   ]
 
   if (loading) return (

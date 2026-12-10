@@ -1,7 +1,8 @@
 'use client'
 // Today: one board that fits the window. The eye gets an order to follow:
-// first what needs you (the largest block, the only one with colour), then
-// four numbers, then what just happened, quiet, on the right.
+// first what needs you (the largest block), then four numbers, then what
+// just happened, quiet, on the right. Cards are neutral; colour is kept for
+// meaning: red for urgent or falling, green for rising.
 import Link from 'next/link'
 import type { ReactNode } from 'react'
 import { Check, ChevronRight, RefreshCw } from 'lucide-react'
@@ -13,32 +14,40 @@ export interface TodayActivity {
   icon: ReactNode; title: string; detail: string; when: Date; avatar?: string | null
   chip?: { label: string; tone: 'gold' | 'green' | 'alert' | 'neutral' }; amount?: string
 }
-export interface TodayStat { label: string; value: string; unit?: string; sub?: string; spark?: number[]; href?: string }
+/** `delta` is the change against the same stretch before, in percent: the
+ *  one place colour speaks (green up, red down). Leave it out when there is
+ *  nothing to compare with. */
+export interface TodayStat { label: string; value: string; unit?: string; sub?: string; spark?: number[]; delta?: number; href?: string }
 
 const display = 'var(--font-display)'
 const mono = 'var(--font-sans)'
 const card = { borderRadius: '18px', minWidth: 0 } as const
 const cardTitle = { fontFamily: display, fontSize: '13px', fontWeight: 500, color: 'var(--pf-muted)', margin: 0 } as const
 
-function Spark({ data }: { data: number[] }) {
+function Spark({ data, tone }: { data: number[]; tone: string }) {
   const max = Math.max(...data, 1)
   return (
     <span aria-hidden style={{ display: 'flex', alignItems: 'flex-end', gap: '3px', height: '24px' }}>
-      {data.map((v, i) => <span key={i} style={{ width: '4px', borderRadius: '2px', height: `${Math.max((v / max) * 100, 10)}%`, background: i === data.length - 1 ? 'var(--pf-gold)' : 'var(--pf-border-strong)' }} />)}
+      {data.map((v, i) => <span key={i} style={{ width: '4px', borderRadius: '2px', height: `${Math.max((v / max) * 100, 10)}%`, background: i === data.length - 1 ? tone : 'var(--pf-border-strong)' }} />)}
     </span>
   )
 }
 
 function Stat({ s }: { s: TodayStat }) {
+  const d = s.delta
+  const tone = d === undefined || d === 0 ? 'var(--pf-muted)' : d > 0 ? 'var(--pf-success)' : 'var(--pf-alert)'
   const body = (
     <>
-      <div style={{ ...cardTitle, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{s.label}</div>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
+        <div style={{ ...cardTitle, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{s.label}</div>
+        {d !== undefined && d !== 0 && <span aria-label={`${d > 0 ? 'up' : 'down'} ${Math.abs(d)} percent`} style={{ fontFamily: mono, fontSize: '11px', fontWeight: 600, color: tone, background: d > 0 ? 'var(--pf-green-soft)' : 'var(--pf-alert-soft)', padding: '2px 7px', borderRadius: '999px', whiteSpace: 'nowrap', flexShrink: 0 }}>{d > 0 ? '▲' : '▼'} {Math.abs(d)}%</span>}
+      </div>
       <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: '10px', marginTop: '8px' }}>
         <span style={{ display: 'inline-flex', alignItems: 'baseline', gap: '5px', minWidth: 0 }}>
           <span style={{ fontFamily: display, fontSize: '28px', fontWeight: 600, letterSpacing: '-0.02em', lineHeight: 1, color: 'var(--pf-head)', whiteSpace: 'nowrap' }}>{s.value}</span>
           {s.unit && <span style={{ fontFamily: mono, fontSize: '11px', color: 'var(--pf-faint)' }}>{s.unit}</span>}
         </span>
-        {s.spark && <Spark data={s.spark} />}
+        {s.spark && <Spark data={s.spark} tone={tone} />}
       </div>
       {s.sub && <div style={{ fontFamily: mono, fontSize: '11px', lineHeight: 1.45, color: 'var(--pf-faint)', marginTop: '9px' }}>{s.sub}</div>}
     </>
@@ -76,18 +85,18 @@ export default function TodayBoard({ actions, stats, activity, mail, onRefresh }
       </header>
 
       <div ref={ref} className="pf-today" style={{ display: 'grid', gap: '14px', height: fit ? `${height}px` : undefined, gridTemplateColumns: fit ? 'minmax(0, 1.5fr) minmax(0, 1fr)' : 'minmax(0, 1fr)', gridTemplateRows: fit ? 'minmax(0, 1fr) auto' : undefined }}>
-          {/* 1 — what needs you. The only block that carries colour. */}
-          <section aria-label="Needs you" className={total > 0 ? 'pf-glass pf-glass-gold' : 'pf-glass'} style={{ ...card, ...(fit ? { gridColumn: 1, gridRow: 1 } : {}), minHeight: 0, display: 'flex', flexDirection: 'column', padding: '20px 20px 10px' }}>
+          {/* 1 — what needs you. Red only where something is urgent. */}
+          <section aria-label="Needs you" className="pf-glass" style={{ ...card, ...(fit ? { gridColumn: 1, gridRow: 1 } : {}), minHeight: 0, display: 'flex', flexDirection: 'column', padding: '20px 20px 10px' }}>
             {total > 0 ? (
               <>
                 <div style={{ display: 'flex', alignItems: 'baseline', gap: '12px', padding: '0 4px 14px' }}>
-                  <span style={{ fontFamily: display, fontSize: '52px', fontWeight: 600, letterSpacing: '-0.03em', lineHeight: 0.9, color: urgent ? 'var(--pf-alert)' : 'var(--pf-gold)' }}>{total}</span>
+                  <span style={{ fontFamily: display, fontSize: '52px', fontWeight: 600, letterSpacing: '-0.03em', lineHeight: 0.9, color: urgent ? 'var(--pf-alert)' : 'var(--pf-head)' }}>{total}</span>
                   <span style={{ fontFamily: display, fontSize: '19px', fontWeight: 500, color: 'var(--pf-head)' }}>{total === 1 ? 'thing needs you' : 'things need you'}</span>
                 </div>
                 <div className="pf-scroll" style={{ flex: 1, minHeight: 0, overflowY: fit ? 'auto' : 'visible', margin: '0 -8px' }}>
                   {actions.map((a) => (
                     <a key={a.label} href={a.href} className="pf-row" style={{ display: 'flex', alignItems: 'center', gap: '14px', minHeight: '54px', padding: '8px 12px', borderRadius: '12px', textDecoration: 'none' }}>
-                      <span style={{ minWidth: '34px', height: '34px', padding: '0 8px', borderRadius: '10px', display: 'grid', placeItems: 'center', flexShrink: 0, fontFamily: display, fontSize: '15px', fontWeight: 600, background: a.urgent ? 'var(--pf-alert)' : 'var(--pf-gold-soft)', color: a.urgent ? '#fff' : 'var(--pf-gold)' }}>{a.n}</span>
+                      <span style={{ minWidth: '34px', height: '34px', padding: '0 8px', borderRadius: '10px', display: 'grid', placeItems: 'center', flexShrink: 0, fontFamily: display, fontSize: '15px', fontWeight: 600, background: a.urgent ? 'var(--pf-alert)' : 'var(--pf-neutral-soft)', color: a.urgent ? '#fff' : 'var(--pf-head)' }}>{a.n}</span>
                       <span style={{ flex: 1, minWidth: 0 }}>
                         <span style={{ display: 'block', fontFamily: display, fontSize: '15px', fontWeight: 500, color: 'var(--pf-head)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{a.label}</span>
                         {a.sub && <span style={{ display: 'block', fontFamily: mono, fontSize: '11.5px', color: a.urgent ? 'var(--pf-alert)' : 'var(--pf-faint)', marginTop: '2px', lineHeight: 1.4 }}>{a.sub}</span>}
@@ -122,11 +131,11 @@ export default function TodayBoard({ actions, stats, activity, mail, onRefresh }
               : activity.map((a, i) => (
                 <div key={`${a.title}_${a.when.getTime()}_${i}`} className="pf-note" style={{ display: 'flex', alignItems: 'center', gap: '11px', padding: '8px 10px', animationDelay: `${Math.min(i * 35, 400)}ms` }}>
                   <div style={{ position: 'relative', flexShrink: 0 }}>
-                    <span style={{ width: '32px', height: '32px', borderRadius: '50%', background: 'var(--pf-green-soft)', color: 'var(--pf-gold)', display: 'grid', placeItems: 'center', overflow: 'hidden' }}>
+                    <span style={{ width: '32px', height: '32px', borderRadius: '50%', background: 'var(--pf-neutral-soft)', color: 'var(--pf-muted)', display: 'grid', placeItems: 'center', overflow: 'hidden' }}>
                       {/* eslint-disable-next-line @next/next/no-img-element */}
                       {a.avatar ? <img loading="lazy" decoding="async" src={a.avatar} alt="" style={{ width: '32px', height: '32px', objectFit: 'cover', display: 'block' }} /> : a.icon}
                     </span>
-                    {a.avatar && <span style={{ position: 'absolute', right: '-3px', bottom: '-3px', width: '15px', height: '15px', borderRadius: '50%', background: 'var(--pf-gold-deep)', color: '#0a0e18', display: 'grid', placeItems: 'center', border: '2px solid var(--pf-card-solid)' }}>{a.icon}</span>}
+                    {a.avatar && <span style={{ position: 'absolute', right: '-3px', bottom: '-3px', width: '15px', height: '15px', borderRadius: '50%', background: 'var(--pf-card-solid)', color: 'var(--pf-muted)', display: 'grid', placeItems: 'center', border: '2px solid var(--pf-card-solid)' }}>{a.icon}</span>}
                   </div>
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div style={{ fontFamily: display, fontSize: '13px', color: 'var(--pf-text)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>

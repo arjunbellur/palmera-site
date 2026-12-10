@@ -199,8 +199,11 @@ body {
   --pf-head: #f0e2c4;
   --pf-muted: rgba(223,201,166,0.75);
   --pf-faint: rgba(223,201,166,0.62);
-  --pf-border: rgba(190,154,86,0.15);
-  --pf-border-strong: rgba(190,154,86,0.28);
+  /* Neutral on purpose (2026-12-10): cards and lines carry no colour, so
+     colour is free to mean something: green up, red down or urgent. */
+  --pf-border: rgba(255,255,255,0.09);
+  --pf-border-strong: rgba(255,255,255,0.18);
+  --pf-neutral-soft: rgba(255,255,255,0.07);
   --pf-gold: #be9a56;
   --pf-gold-deep: #9e763b;
   --pf-eyebrow: #be9a56;
@@ -255,7 +258,7 @@ body {
 @media (max-width: 768px) { .pf-glass, .pf-glass-gold { backdrop-filter: blur(6px) saturate(130%); } }
 .pf-glass {
   background:
-    linear-gradient(165deg, rgba(255,255,255,0.075), rgba(255,255,255,0.02) 45%, rgba(190,154,86,0.06));
+    linear-gradient(165deg, rgba(255,255,255,0.07), rgba(255,255,255,0.025) 45%, rgba(255,255,255,0.035));
   border: 1px solid rgba(255,255,255,0.10);
   box-shadow:
     inset 0 1px 0 rgba(255,255,255,0.20),
@@ -278,7 +281,7 @@ body {
   box-shadow:
     inset 0 1px 0 rgba(255,255,255,0.26),
     inset 0 -1px 0 rgba(255,255,255,0.04),
-    0 18px 40px rgba(0,0,0,0.38), 0 0 30px rgba(190,154,86,0.10);
+    0 18px 40px rgba(0,0,0,0.38);
 }
 /* Gold-tinted glass for featured/hero cards — the warm Apple Card face. */
 .pf-glass-gold {
@@ -373,7 +376,7 @@ body {
 .pf-cap-field:focus { outline: none; box-shadow: inset 0 1px 2px rgba(0,0,0,0.35), 0 0 0 2px rgba(190,154,86,0.35); }
 
 [data-theme="light"] .pf-glass {
-  background: linear-gradient(165deg, rgba(255,255,255,0.78), rgba(255,255,255,0.50) 45%, rgba(190,154,86,0.10));
+  background: linear-gradient(165deg, rgba(255,255,255,0.80), rgba(255,255,255,0.55) 45%, rgba(255,255,255,0.62));
   border-color: rgba(255,255,255,0.9);
   box-shadow: inset 0 1px 0 rgba(255,255,255,1), inset 0 0 0 1px rgba(20,24,20,0.06), 0 10px 28px rgba(30,32,28,0.10);
 }
@@ -460,8 +463,9 @@ body {
   --pf-head: #1f4436;
   --pf-muted: rgba(42,33,25,0.72);
   --pf-faint: rgba(42,33,25,0.62);
-  --pf-border: rgba(158,118,59,0.2);
-  --pf-border-strong: rgba(158,118,59,0.34);
+  --pf-border: rgba(42,33,25,0.10);
+  --pf-border-strong: rgba(42,33,25,0.20);
+  --pf-neutral-soft: rgba(42,33,25,0.06);
   --pf-gold: #9e763b;
   --pf-gold-deep: #7d5b2b;
   --pf-eyebrow: #9a5f34;
