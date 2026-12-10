@@ -6,7 +6,7 @@
 // `guests`, `currency`, `needsReview`. Photos are never set here: a listing
 // made through the connector stays a draft until a person adds them.
 import type { CancellationTier, Experience, Option, OptionGroup, OptionGroupKind } from '@/lib/schema'
-import { cheapestFirst, cleanGuestPrices, guestPricesAllowed, optionHasPrice } from '@/lib/listing-options'
+import { cheapestFirst, cleanGuestPrices, guestPricesAllowed, optionHasPrice, tableFields } from '@/lib/listing-options'
 import { mapsLinkFor, parseMapsLink } from '@/lib/maps-link'
 import { whatsappNumber } from '@/lib/contact'
 import { DEFAULT_TIER_HOURS } from '@/lib/schema'
@@ -33,6 +33,15 @@ export interface OptionGroupInput {
     availableUntil?: string | null
     /** People a table includes. */
     peopleIncluded?: number | null
+    /** A table's party range; peopleMax replaces peopleIncluded. */
+    peopleMin?: number | null
+    peopleMax?: number | null
+    /** Tables: the price is a minimum spend. */
+    minimumSpend?: boolean
+    /** Still listed, greyed, not bookable. */
+    soldOut?: boolean
+    /** Switched off: not shown in the app, kept for later. */
+    hidden?: boolean
     /** The option's price by number of guests (a hotel rate card). Replaces `price`. */
     occupancyPrices?: { guests: number; price: number }[]
   }[]
@@ -232,6 +241,12 @@ export function buildListing(input: ListingInput, refs: ListingRefs, existing?: 
           const mq = o?.maxQuantity == null ? 1 : int(o.maxQuantity)
           const pi = o?.peopleIncluded == null ? null : int(o.peopleIncluded)
           if (pi !== null && (Number.isNaN(pi) || pi < 1 || pi > 100)) problems.push(`optionGroups[${gi}].options[${oi}].peopleIncluded must be a whole number from 1 to 100`)
+          const pmin = o?.peopleMin == null ? null : int(o.peopleMin), pmax = o?.peopleMax == null ? null : int(o.peopleMax)
+          for (const [k, v] of [['peopleMin', pmin], ['peopleMax', pmax]] as const) if (v !== null && (Number.isNaN(v) || v < 1 || v > 100)) problems.push(`optionGroups[${gi}].options[${oi}].${k} must be a whole number from 1 to 100`)
+          if (pmin !== null && pmax !== null && pmin > pmax) problems.push(`optionGroups[${gi}].options[${oi}]: peopleMin cannot be larger than peopleMax`)
+          const isTable = g?.type === 'tables'
+          if (!isTable && (pmin !== null || pmax !== null || o?.minimumSpend === true)) problems.push(`optionGroups[${gi}].options[${oi}]: peopleMin, peopleMax and minimumSpend belong to a tables set (type: "tables")`)
+          if (o?.soldOut === true && o?.hidden === true) problems.push(`optionGroups[${gi}].options[${oi}]: send soldOut or hidden, not both`)
           let until: Date | null = null
           if (o?.availableUntil) {
             // Dakar is UTC all year, so the wall-clock time IS the UTC time.
@@ -252,9 +267,12 @@ export function buildListing(input: ListingInput, refs: ListingRefs, existing?: 
           return { groupId: id, name: oname, description: clean(o?.description, 300), img: null, gallery: [],
             // With a table, `price` is the smallest party's price (the "from" price).
             price: byGuests.length ? byGuests[0].price : Number.isNaN(p) ? 0 : p, occupancyPrices: byGuests.length ? byGuests : null,
-            maxQuantityPerBooking: Number.isNaN(mq) || mq < 1 ? 1 : Math.min(mq, 99), active: true, sortOrder: oi,
+            maxQuantityPerBooking: Number.isNaN(mq) || mq < 1 ? 1 : Math.min(mq, 99), sortOrder: oi,
+            // Sold out is off sale too, so a build that does not read
+            // `soldOut` hides it rather than selling it.
+            active: !(o?.soldOut === true || o?.hidden === true), soldOut: o?.soldOut === true,
             perNight: o?.perNight === true, availableUntil: until as unknown as Option['availableUntil'],
-            peopleIncluded: pi !== null && !Number.isNaN(pi) ? pi : null }
+            ...tableFields({ peopleIncluded: pi !== null && !Number.isNaN(pi) ? pi : null, peopleMin: pmin !== null && !Number.isNaN(pmin) ? pmin : null, peopleMax: pmax !== null && !Number.isNaN(pmax) ? pmax : null, minimumSpend: o?.minimumSpend === true }, isTable) }
         }),
       }
     })
@@ -365,6 +383,8 @@ export function inputFromExisting(e: Partial<Experience>, options: Option[]): Li
       options: options.filter((o) => o.groupId === g.id).sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0))
         .map((o) => ({ name: o.name, price: o.price, ...(o.description ? { description: o.description } : {}), ...(o.maxQuantityPerBooking > 1 ? { maxQuantity: o.maxQuantityPerBooking } : {}),
           ...(o.perNight ? { perNight: true } : {}), ...(o.availableUntil ? { availableUntil: stamp(o.availableUntil) } : {}), ...(o.peopleIncluded ? { peopleIncluded: o.peopleIncluded } : {}),
+          ...(o.peopleMin && o.peopleMax ? { peopleMin: o.peopleMin, peopleMax: o.peopleMax } : {}), ...(o.minimumSpend ? { minimumSpend: true } : {}),
+          ...(o.soldOut ? { soldOut: true } : o.active === false ? { hidden: true } : {}),
           ...(o.occupancyPrices?.length ? { occupancyPrices: o.occupancyPrices.map((r) => ({ guests: r.guests, price: r.price })) } : {}) })),
     })),
   }

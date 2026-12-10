@@ -362,6 +362,19 @@ export interface Option {
   availableUntil?: TS | null
   /** Eric (Dec 4) P1-3: people a table includes (entry included). */
   peopleIncluded?: number | null
+  // ── Jordan, Dec 10 Part 3 (Seven's tables). All optional and additive. ──
+  /** Sold out by hand: still on the listing, greyed, not bookable. Written
+   *  together with `active: false`, so an app build that does not read this
+   *  yet simply hides the option instead of selling it. `active: false`
+   *  WITHOUT `soldOut` means hidden (a table type switched off for now). */
+  soldOut?: boolean | null
+  /** A table's party range ("9 to 12 people"). `peopleIncluded` keeps the
+   *  maximum, for builds that read one number. */
+  peopleMin?: number | null
+  peopleMax?: number | null
+  /** The table's price is a minimum spend: paid in full up front and
+   *  credited at the venue. A label on the listing and at checkout. */
+  minimumSpend?: boolean | null
   /** Eric (Dec 6): the option's price by number of guests, like a hotel
    *  rate card (half board +10,000 for 1 guest, +20,000 for 2). Same shape and
    *  same pick rule as the listing's `occupancyPrices`: the row for exactly

@@ -152,6 +152,8 @@ const M = {
     presetExtraGuests: '+ Personnes en plus par âge',
     perNight: 'Par nuit',
     peopleIncluded: 'Personnes incluses',
+    peopleRange: 'Personnes', peopleFrom: 'de', peopleTo: 'à', minimumSpend: 'Minimum de consommation',
+    optOnSale: 'En vente', optSoldOut: 'Complet', optHidden: 'Masqué', optState: 'Statut',
     availableUntil: 'Disponible jusqu’au',
     availableUntilHint: 'Vide = toujours. L’option disparaît de l’app à cette heure.',
     videoHint: 'Photos et vidéos (MP4 ou MOV, 100 Mo max). Les vidéos se lancent sans le son dans l’app.',
@@ -297,6 +299,8 @@ const M = {
     presetExtraGuests: '+ Extra guests by age',
     perNight: 'Per night',
     peopleIncluded: 'People included',
+    peopleRange: 'People', peopleFrom: 'from', peopleTo: 'to', minimumSpend: 'Minimum spend',
+    optOnSale: 'On sale', optSoldOut: 'Sold out', optHidden: 'Hidden', optState: 'Status',
     availableUntil: 'Available until',
     availableUntilHint: 'Empty = always. The option disappears from the app at this time.',
     videoHint: 'Photos and videos (MP4 or MOV, 100 MB max). Videos play muted in the app.',
@@ -1423,13 +1427,51 @@ export default function ExperienceModal({ providerId, storageUid, companyId, com
                             onChange={(e) => updateOptionAt(g.id, i, { perNight: e.target.checked })} />{T.perNight}
                         </label>
                       )}
-                      {g.kind === 'tables' && (
-                        <div style={{ flex: '0 1 7rem' }}>
-                          <label style={miniLabel}>{T.peopleIncluded}</label>
-                          <input style={inputStyle} type="number" min="1" value={o.peopleIncluded ?? ''}
-                            onChange={(e) => updateOptionAt(g.id, i, { peopleIncluded: parseInt(e.target.value) || null })} />
-                        </div>
-                      )}
+                      {g.kind === 'tables' && (() => {
+                        // A table seats a range ("9 to 12"). One number is
+                        // still fine: leave "from" empty.
+                        const num = (v: string) => { const n = parseInt(v.replace(/[^0-9]/g, ''), 10); return n > 0 ? Math.min(100, n) : null }
+                        const max = o.peopleMax ?? o.peopleIncluded ?? null
+                        const box: React.CSSProperties = { ...inputStyle, width: '3.5rem', textAlign: 'center', padding: '0.375rem 0.25rem' }
+                        const word: React.CSSProperties = { fontFamily: 'var(--font-sans)', fontSize: '0.75rem', color: 'var(--db-text-muted)' }
+                        return (
+                          <>
+                            <div>
+                              <label style={miniLabel}>{T.peopleRange}</label>
+                              <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                                <span style={word}>{T.peopleFrom}</span>
+                                <input inputMode="numeric" aria-label={`${T.peopleRange} ${T.peopleFrom}`} style={box} value={o.peopleMin ?? ''} onChange={(e) => updateOptionAt(g.id, i, { peopleMin: num(e.target.value) })} />
+                                <span style={word}>{T.peopleTo}</span>
+                                <input inputMode="numeric" aria-label={`${T.peopleRange} ${T.peopleTo}`} style={box} value={max ?? ''} onChange={(e) => { const n = num(e.target.value); updateOptionAt(g.id, i, { peopleMax: n, peopleIncluded: n }) }} />
+                              </div>
+                            </div>
+                            <label style={{ display: 'flex', gap: '0.375rem', alignItems: 'center', fontFamily: 'var(--font-sans)', fontSize: '0.75rem', color: 'var(--db-text)', cursor: 'pointer', minHeight: '2rem' }}>
+                              <input type="checkbox" checked={!!o.minimumSpend} style={{ accentColor: 'var(--db-gold)' }}
+                                onChange={(e) => updateOptionAt(g.id, i, { minimumSpend: e.target.checked })} />{T.minimumSpend}
+                            </label>
+                          </>
+                        )
+                      })()}
+                      {/* On sale / Sold out / Hidden: one choice, always in view
+                          (Jordan, Dec 10: Seven had to delete a sold-out ticket). */}
+                      {(() => {
+                        const state = o.soldOut ? 'sold' : o.active === false ? 'hidden' : 'sale'
+                        const set = (v: string) => updateOptionAt(g.id, i, v === 'sold' ? { soldOut: true, active: false } : v === 'hidden' ? { soldOut: false, active: false } : { soldOut: false, active: true })
+                        const items: [string, string][] = [['sale', T.optOnSale], ['sold', T.optSoldOut], ['hidden', T.optHidden]]
+                        return (
+                          <div style={{ marginLeft: 'auto' }}>
+                            <label style={miniLabel}>{T.optState}</label>
+                            <div role="radiogroup" aria-label={T.optState} style={{ display: 'inline-flex', padding: '2px', borderRadius: '0.5rem', border: '1px solid var(--db-border)', gap: '2px' }}>
+                              {items.map(([v, l]) => (
+                                <button key={v} type="button" role="radio" aria-checked={state === v} onClick={() => set(v)}
+                                  style={{ minHeight: '1.875rem', padding: '0 0.7rem', borderRadius: '0.375rem', border: 'none', cursor: 'pointer', fontFamily: 'var(--font-sans)', fontSize: '0.75rem',
+                                    background: state === v ? (v === 'sale' ? 'var(--db-gold)' : 'var(--db-border-gold)') : 'transparent',
+                                    color: state === v ? (v === 'sale' ? '#1a1408' : 'var(--db-text)') : 'var(--db-text-muted)' }}>{l}</button>
+                              ))}
+                            </div>
+                          </div>
+                        )
+                      })()}
                       {kind === 'extras' && (() => {
                         const v = toDateTimeInputs(o.availableUntil)
                         const val = v.date ? `${v.date}T${v.time || '00:00'}` : ''
@@ -1490,11 +1532,12 @@ export default function ExperienceModal({ providerId, storageUid, companyId, com
                   <div style={{ color: APP_PREV.dim, fontFamily: 'var(--font-sans)', fontSize: '0.625rem', margin: '0.125rem 0 0.5rem' }}>{kind === 'choice' ? T.ao_prev_pickone : T.ao_prev_optional}</div>
                   {g.options.every((o) => !o.name) ? (
                     <div style={{ color: APP_PREV.dim, fontSize: '0.6875rem', fontFamily: 'var(--font-sans)', fontStyle: 'italic' }}>{T.ao_prev_empty}</div>
-                  ) : g.options.filter((o) => o.name).map((o, i) => (
+                  ) : g.options.filter((o) => o.name && (o.active !== false || o.soldOut)).map((o, i) => (
                     <div key={i} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.75rem', padding: '0.4375rem 0', borderTop: i > 0 ? `1px solid ${APP_PREV.line}` : 'none' }}>
                       <span style={{ color: APP_PREV.cream, fontFamily: 'var(--font-sans)', fontSize: '0.75rem' }}>
                         <span style={{ color: APP_PREV.gold, marginRight: '0.5rem' }}>{kind === 'choice' ? (i === 0 ? '●' : '○') : '＋'}</span>
-                        {o.name}
+                        <span style={o.soldOut ? { opacity: 0.5 } : undefined}>{o.name}</span>
+                        {o.soldOut && <span style={{ marginLeft: '0.5rem', color: APP_PREV.dim, fontSize: '0.625rem', letterSpacing: '0.06em', textTransform: 'uppercase' }}>{T.optSoldOut}</span>}
                       </span>
                       <span style={{ color: APP_PREV.gold, fontFamily: 'var(--font-sans)', fontSize: '0.6875rem', whiteSpace: 'nowrap' }}>
                         {(o.occupancyPrices?.length ?? 0) > 0 && guestPricesAllowed(g)

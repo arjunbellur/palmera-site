@@ -138,6 +138,11 @@ const LISTING_PROPS: Json = {
         perNight: { type: 'boolean', description: 'Stays: charged once per night instead of once per booking.' },
         availableUntil: { type: ['string', 'null'], pattern: '^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}$', description: 'The option leaves the app at this moment (an early bird ticket). YYYY-MM-DDTHH:MM, Dakar time.' },
         peopleIncluded: { type: ['integer', 'null'], minimum: 1, maximum: 100, description: 'Tables: people the table includes.' },
+        peopleMin: { type: ['integer', 'null'], minimum: 1, maximum: 100, description: 'Tables that seat a range ("9 to 12 people"): the smallest party. Send with peopleMax.' },
+        peopleMax: { type: ['integer', 'null'], minimum: 1, maximum: 100, description: 'Tables that seat a range: the largest party.' },
+        minimumSpend: { type: 'boolean', description: 'Tables: the price is a minimum spend, paid in full up front and credited at the venue.' },
+        soldOut: { type: 'boolean', description: 'Sold out: taken off sale now. It stays on the listing so it can go back on sale; apps that support it show it greyed.' },
+        hidden: { type: 'boolean', description: 'Switched off: not shown in the app, kept on the listing for later (a table type not offered for now).' },
         occupancyPrices: { type: 'array', maxItems: 20, description: 'The option\'s price by number of guests, like a hotel rate card: half board is [{guests:1,price:10000},{guests:2,price:20000}]. A party pays the row for its size, else the next larger row, else the last row. Use this instead of price (price is then set to the smallest party\'s row). Not for tickets, tables or extra_guests sets. With perNight the amounts are per night. The apps do not read this table yet: until they do, every party is charged the first row, so say so when you set it on a live listing.',
           items: { type: 'object', additionalProperties: false, required: ['guests', 'price'], properties: { guests: { type: 'integer', minimum: 1, maximum: 50 }, price: { type: 'integer', minimum: 0 } } } } } } } } } },
 }

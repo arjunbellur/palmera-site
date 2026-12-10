@@ -133,6 +133,23 @@ time-based mails (12h partner reminder, member day-before reminder).
 Every dashboard change that touches documents/rules/indexes the app consumes
 gets a line here, newest first. Pure-UI dashboard changes are never listed.
 
+- 2026-12-10 ⚠ **Options: sold out, hidden, table range, minimum spend**
+  (all optional and additive on `experiences/{id}/options/{optionId}`).
+  - `soldOut: true` is always written together with `active: false`. Builds
+    that skip `active == false` options (today's behaviour) hide a sold-out
+    option, so it can no longer be bought. **To show it greyed and not
+    bookable instead, read `soldOut` before the `active` check.**
+    `active: false` without `soldOut` means hidden: do not show it.
+    The partner switches each option between On sale / Sold out / Hidden.
+  - Tables sets only: `peopleMin` and `peopleMax` (whole numbers, min below
+    max) for "9 to 12 people". `peopleIncluded` is still written and now
+    holds the maximum, so a build reading one number keeps working.
+  - Tables sets only: `minimumSpend: true` means the option's `price` is a
+    minimum spend, paid in full up front and credited at the venue. A label
+    for the listing and checkout; the amount charged does not change.
+  - The payment server should refuse an option with `active == false` at
+    checkout (a guest with the listing already open can still pick it).
+
 - 2026-12-02 **No app change needed** — the listing editor now saves a
   listing and its `experiences/{id}/options` in one write batch (it used to
   delete every option and re-create them one by one, so an interrupted save

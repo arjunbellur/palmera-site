@@ -14,6 +14,17 @@ export interface OptionPlan {
   deletes: string[]
 }
 
+/** A table's people range, tidied: whole numbers, min no larger than max,
+ *  and `peopleIncluded` kept as the maximum for builds that read one number. */
+export function tableFields(o: { peopleIncluded?: number | null; peopleMin?: number | null; peopleMax?: number | null; minimumSpend?: boolean | null }, isTable: boolean) {
+  const n = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.min(100, Math.floor(v)) : null)
+  if (!isTable) return { peopleIncluded: n(o.peopleIncluded), peopleMin: null, peopleMax: null, minimumSpend: false }
+  const max = n(o.peopleMax) ?? n(o.peopleIncluded)
+  const min = n(o.peopleMin)
+  const ranged = max !== null && min !== null && min < max
+  return { peopleIncluded: max ?? min, peopleMin: ranged ? min : null, peopleMax: ranged ? max : null, minimumSpend: o.minimumSpend === true }
+}
+
 export function planOptionWrites(existing: Option[], groups: EditorGroups): OptionPlan {
   const existingIds = new Set(existing.map((o) => o.id).filter((x): x is string => !!x))
   const kept = new Set<string>()
@@ -27,7 +38,9 @@ export function planOptionWrites(existing: Option[], groups: EditorGroups): Opti
       // Eric (Dec 4): never write undefined to Firestore.
       const byGuests = guestPricesAllowed(g) ? cleanGuestPrices(raw.occupancyPrices) : []
       const data = { ...raw, sortOrder: index, perNight: !!raw.perNight, availableUntil: raw.availableUntil ?? null,
-                     peopleIncluded: raw.peopleIncluded && raw.peopleIncluded > 0 ? raw.peopleIncluded : null,
+                     ...tableFields(raw, g.kind === 'tables'),
+                     // Sold out is always off sale too (see Option.soldOut).
+                     soldOut: raw.soldOut === true, active: raw.soldOut === true ? false : raw.active !== false,
                      // With prices by guests, `price` is the price for the
                      // smallest party listed: the "from" price, and what an
                      // app build that does not read the table charges.
