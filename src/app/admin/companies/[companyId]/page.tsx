@@ -28,13 +28,14 @@ import { Field, Grid, SectionHeading, DangerButton, inputStyle, formatDate } fro
 import { useAdmin } from '../../AdminContext'
 import { PersonEditor, PayoutEditor } from '@/components/admin/PartnerSetup'
 import PartnerFormPanel from '@/components/admin/PartnerFormPanel'
+import BillsPanel from '@/components/admin/BillsPanel'
 import CompanyPhotos from '@/components/admin/CompanyPhotos'
 import { adminApi } from '@/lib/admin-client'
 import { DEFAULT_COMMISSION_RATE } from '@/lib/money'
 import { notifyDashboard } from '@/lib/notify-client'
 import type { Company, Provider, CompanyPrivateAdmin, CompanyPayoutProfile, Experience, Option, OptionGroup } from '@/lib/schema'
 
-type Tab = 'overview' | 'experiences' | 'form' | 'signoff' | 'admin'
+type Tab = 'overview' | 'experiences' | 'bills' | 'form' | 'signoff' | 'admin'
 
 /** 0.118 → "11.8" (no rounding, no trailing zeros). Jordan sets rates like
  *  11.8% — Math.round was showing them as 12%. */
@@ -293,6 +294,7 @@ export default function AdminCompanyDetailPage({ params }: { params: Promise<{ c
   const TABS: { key: Tab; label: string }[] = [
     { key: 'overview', label: 'Overview' },
     { key: 'experiences', label: `Experiences (${experiences.length})` },
+    { key: 'bills', label: 'Bills' },
     { key: 'form', label: 'Partner form' },
     { key: 'signoff', label: 'Sign-off' },
     { key: 'admin', label: 'Admin controls' },
@@ -442,6 +444,7 @@ export default function AdminCompanyDetailPage({ params }: { params: Promise<{ c
         </div>
       )}
 
+      {tab === 'bills' && <BillsPanel companyId={companyId} />}
       {tab === 'form' && <PartnerFormPanel companyId={companyId} />}
 
       {tab === 'signoff' && (

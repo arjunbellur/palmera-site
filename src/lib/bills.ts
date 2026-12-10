@@ -1,0 +1,168 @@
+// Bills: a business bills a group for a stay or an event (a facture), and
+// the group pays it between them in the app. This file is the dashboard's
+// side: write the bill, its lines and the people paying, send it, follow it.
+// Paying, claiming a line and refunds belong to the app and its server; the
+// dashboard never writes `paidTotal`, `claims` or `payments`.
+//
+// bills/{id}: no client rule, so everything goes through the Admin SDK.
+import { randomBytes } from 'crypto'
+import { FieldValue } from 'firebase-admin/firestore'
+import { adminDb } from '@/lib/firebase-admin'
+
+export class BillError extends Error {
+  constructor(message: string, public status = 400) { super(message) }
+}
+export type BillStatus = 'draft' | 'sent' | 'part_paid' | 'paid' | 'cancelled'
+export interface BillPayer { id: string; name: string; phone: string }
+export interface BillLine { id: string; description: string; unitPrice: number; qty: number; /** Set = this person owes the line. Empty = anyone on the bill can take it. */ payerId: string | null }
+export interface BillInput { title?: unknown; startDate?: unknown; endDate?: unknown; dueDate?: unknown; experienceId?: unknown; note?: unknown; payers?: unknown; lines?: unknown }
+export interface BillView {
+  id: string; companyId: string; companyName: string; number: string; title: string; status: BillStatus
+  startDate: string | null; endDate: string | null; dueDate: string | null; experienceId: string | null; note: string
+  currency: 'XOF'; payers: BillPayer[]; lines: BillLine[]
+  total: number; paidTotal: number
+  /** What each person owes from the lines given to them, and what is still open to anyone. */
+  owed: { payerId: string; name: string; amount: number }[]; unassigned: number
+  createdAt: string | null; sentAt: string | null
+}
+export const BILL_MAX_LINES = 60
+export const BILL_MAX_PAYERS = 40
+
+const COL = 'bills'
+const DAY = /^\d{4}-\d{2}-\d{2}$/
+const text = (v: unknown, max: number) => String(v ?? '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, max)
+const day = (v: unknown, what: string, problems: string[]) => { const t = text(v, 10); if (!t) return null; if (!DAY.test(t) || Number.isNaN(Date.parse(t))) { problems.push(`${what} must be a date, YYYY-MM-DD`); return null } return t }
+const key = () => randomBytes(5).toString('hex')
+const iso = (v: unknown) => { const t = v as { toDate?: () => Date } | null; return t && typeof t.toDate === 'function' ? t.toDate().toISOString() : null }
+const phoneOf = (v: unknown) => { const t = text(v, 24).replace(/[^\d+]/g, ''); return /^\+?\d{7,15}$/.test(t) ? (t.startsWith('+') ? t : `+${t}`) : '' }
+
+/** Whatever was typed, checked and tidied. Throws one message listing every problem. */
+export function cleanBill(input: BillInput) {
+  const problems: string[] = []
+  const title = text(input.title, 120)
+  if (!title) problems.push('the bill needs a title')
+  const startDate = day(input.startDate, 'startDate', problems), endDate = day(input.endDate, 'endDate', problems), dueDate = day(input.dueDate, 'dueDate', problems)
+  if (startDate && endDate && endDate < startDate) problems.push('endDate is before startDate')
+  const rawPayers = Array.isArray(input.payers) ? input.payers : []
+  if (rawPayers.length > BILL_MAX_PAYERS) problems.push(`at most ${BILL_MAX_PAYERS} people on one bill`)
+  const seen = new Set<string>()
+  const payers: BillPayer[] = rawPayers.slice(0, BILL_MAX_PAYERS).map((p, i) => {
+    const name = text(p?.name, 80), phone = phoneOf(p?.phone)
+    if (!name) problems.push(`person ${i + 1} needs a name`)
+    if (text(p?.phone, 24) && !phone) problems.push(`${name || `person ${i + 1}`}: the phone number needs its country code, for example +221 77 000 00 00`)
+    let id = text(p?.id, 20).replace(/[^A-Za-z0-9_-]/g, '')
+    if (!id || seen.has(id)) id = key()
+    seen.add(id)
+    return { id, name, phone }
+  })
+  const rawLines = Array.isArray(input.lines) ? input.lines : []
+  if (rawLines.length > BILL_MAX_LINES) problems.push(`at most ${BILL_MAX_LINES} lines on one bill`)
+  const lineIds = new Set<string>()
+  const lines: BillLine[] = rawLines.slice(0, BILL_MAX_LINES).map((l, i) => {
+    const description = text(l?.description, 160)
+    const unitPrice = Math.round(Number(l?.unitPrice)), qty = l?.qty == null || l?.qty === '' ? 1 : Math.round(Number(l.qty))
+    if (!description) problems.push(`line ${i + 1} needs a description`)
+    if (!Number.isFinite(unitPrice) || unitPrice < 0 || unitPrice > 100_000_000) problems.push(`line ${i + 1}: the price is a whole number of XOF`)
+    if (!Number.isFinite(qty) || qty < 1 || qty > 999) problems.push(`line ${i + 1}: the quantity is a whole number from 1 to 999`)
+    // A line can name its payer by id, or by the person's name as typed.
+    const want = text(l?.payerId ?? l?.payer, 80)
+    const who = want ? payers.find((p) => p.id === want) ?? payers.find((p) => p.name.toLowerCase() === want.toLowerCase()) : null
+    if (want && !who) problems.push(`line ${i + 1}: "${want}" is not one of the people on the bill`)
+    let id = text(l?.id, 20).replace(/[^A-Za-z0-9_-]/g, '')
+    if (!id || lineIds.has(id)) id = key()
+    lineIds.add(id)
+    return { id, description, unitPrice: Number.isFinite(unitPrice) ? unitPrice : 0, qty: Number.isFinite(qty) ? qty : 1, payerId: who ? who.id : null }
+  })
+  if (problems.length) throw new BillError(problems.join('; '))
+  return { title, startDate, endDate, dueDate, experienceId: text(input.experienceId, 40).replace(/[^A-Za-z0-9_-]/g, '') || null, note: text(input.note, 500), payers, lines }
+}
+
+export const billTotal = (lines: BillLine[]) => lines.reduce((s, l) => s + l.unitPrice * l.qty, 0)
+
+function view(id: string, d: FirebaseFirestore.DocumentData): BillView {
+  const payers: BillPayer[] = Array.isArray(d.payers) ? d.payers : []
+  const lines: BillLine[] = Array.isArray(d.lines) ? d.lines : []
+  return {
+    id, companyId: String(d.companyId || ''), companyName: String(d.companyName || ''), number: String(d.number || ''), title: String(d.title || ''), status: (d.status || 'draft') as BillStatus,
+    startDate: d.startDate ?? null, endDate: d.endDate ?? null, dueDate: d.dueDate ?? null, experienceId: d.experienceId ?? null, note: String(d.note || ''),
+    currency: 'XOF', payers, lines, total: billTotal(lines), paidTotal: Number(d.paidTotal) || 0,
+    owed: payers.map((p) => ({ payerId: p.id, name: p.name, amount: billTotal(lines.filter((l) => l.payerId === p.id)) })),
+    unassigned: billTotal(lines.filter((l) => !l.payerId)),
+    createdAt: iso(d.createdAt), sentAt: iso(d.sentAt),
+  }
+}
+
+async function load(billId: string) {
+  if (!/^[A-Za-z0-9_-]{6,40}$/.test(billId)) throw new BillError('that bill does not exist', 404)
+  const ref = adminDb().collection(COL).doc(billId)
+  const snap = await ref.get()
+  if (!snap.exists) throw new BillError('that bill does not exist', 404)
+  return { ref, d: snap.data()! }
+}
+const audit = (kind: string, by: string, extra: Record<string, unknown>) => adminDb().collection('admin_actions').add({ kind, by, at: new Date(), ...extra }).catch(() => {})
+
+/** Bills reach the people paying only once the apps can show them. */
+export async function billsLive(): Promise<boolean> {
+  const snap = await adminDb().collection('config').doc('features').get()
+  return snap.data()?.billsLive === true
+}
+
+export async function createBill(args: { companyId: string; by: string; input: BillInput }): Promise<BillView> {
+  const db = adminDb()
+  const co = await db.collection('companies').doc(args.companyId).get()
+  if (!co.exists) throw new BillError('that business does not exist', 404)
+  const clean = cleanBill(args.input)
+  const now = new Date()
+  const number = `PB-${String(now.getUTCFullYear()).slice(2)}${String(now.getUTCMonth() + 1).padStart(2, '0')}-${randomBytes(3).toString('hex').toUpperCase()}`
+  const ref = db.collection(COL).doc()
+  const doc = { ...clean, number, companyId: args.companyId, providerId: String(co.data()?.providerId || ''), companyName: String(co.data()?.name || ''), currency: 'XOF',
+    total: billTotal(clean.lines), paidTotal: 0, status: 'draft' as BillStatus, revisionOf: null, createdBy: args.by,
+    createdAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp(), sentAt: null, cancelledAt: null }
+  await ref.set(doc)
+  audit('bill_created', args.by, { billId: ref.id, companyId: args.companyId })
+  return view(ref.id, { ...doc, createdAt: null })
+}
+
+/** Change a bill. Free while nobody has paid; after the first payment the
+ *  amounts are fixed and a correction is a new bill. */
+export async function updateBill(args: { billId: string; by: string; input: BillInput }): Promise<BillView> {
+  const { ref, d } = await load(args.billId)
+  if (d.status === 'cancelled') throw new BillError('a cancelled bill cannot be changed')
+  if ((Number(d.paidTotal) || 0) > 0 || d.status === 'part_paid' || d.status === 'paid') throw new BillError('someone has already paid on this bill, so it can no longer be changed')
+  const clean = cleanBill({ title: d.title, startDate: d.startDate, endDate: d.endDate, dueDate: d.dueDate, experienceId: d.experienceId, note: d.note, payers: d.payers, lines: d.lines, ...Object.fromEntries(Object.entries(args.input).filter(([, v]) => v !== undefined)) })
+  const patch = { ...clean, total: billTotal(clean.lines), updatedAt: FieldValue.serverTimestamp() }
+  await ref.update(patch)
+  audit('bill_updated', args.by, { billId: args.billId })
+  return view(args.billId, { ...d, ...patch })
+}
+
+export async function sendBill(args: { billId: string; by: string }): Promise<BillView> {
+  const { ref, d } = await load(args.billId)
+  if (d.status !== 'draft') throw new BillError(d.status === 'cancelled' ? 'a cancelled bill cannot be sent' : 'this bill was already sent')
+  const v = view(args.billId, d)
+  if (!v.lines.length || v.total <= 0) throw new BillError('add at least one line with a price before sending')
+  if (!v.payers.length) throw new BillError('add at least one person who pays before sending')
+  const noPhone = v.payers.filter((p) => !p.phone)
+  if (noPhone.length) throw new BillError(`a phone number is needed to reach ${noPhone.map((p) => p.name).join(', ')}`)
+  if (!(await billsLive())) throw new BillError('Bills cannot be sent yet: the app update that shows them is not live. The bill is saved as a draft.', 409)
+  await ref.update({ status: 'sent', sentAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp() })
+  audit('bill_sent', args.by, { billId: args.billId })
+  return view(args.billId, { ...d, status: 'sent' })
+}
+
+export async function cancelBill(args: { billId: string; by: string }): Promise<BillView> {
+  const { ref, d } = await load(args.billId)
+  if (d.status === 'cancelled') return view(args.billId, d)
+  if ((Number(d.paidTotal) || 0) > 0 || d.status === 'part_paid' || d.status === 'paid') throw new BillError('someone has already paid on this bill. Cancelling it means refunds, which Palmera handles: write to support.')
+  await ref.update({ status: 'cancelled', cancelledAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp() })
+  audit('bill_cancelled', args.by, { billId: args.billId })
+  return view(args.billId, { ...d, status: 'cancelled' })
+}
+
+export async function getBill(billId: string): Promise<BillView> { const { d } = await load(billId); return view(billId, d) }
+
+export async function listBills(companyId?: string): Promise<BillView[]> {
+  const col = adminDb().collection(COL)
+  const snap = await (companyId ? col.where('companyId', '==', companyId) : col).limit(200).get()
+  return snap.docs.map((x) => view(x.id, x.data())).sort((a, b) => (b.createdAt || '9').localeCompare(a.createdAt || '9'))
+}

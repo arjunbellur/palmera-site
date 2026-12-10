@@ -133,6 +133,28 @@ time-based mails (12h partner reminder, member day-before reminder).
 Every dashboard change that touches documents/rules/indexes the app consumes
 gets a line here, newest first. Pure-UI dashboard changes are never listed.
 
+- 2026-12-10 ⚠ **NEW collection `bills/{id}` (proposed, to agree before the
+  app builds on it).** A business bills a group; the group pays it between
+  them in the app. The dashboard and the AI connector write the bill; the
+  app's server writes everything about money on it.
+  - Dashboard writes: `companyId`, `providerId`, `companyName`, `number`
+    ("PB-2612-A1B2C3"), `title`, `startDate` / `endDate` / `dueDate`
+    ("YYYY-MM-DD" or null), `experienceId` (or null), `note`, `currency`
+    ("XOF"), `payers[{ id, name, phone }]` (phone in +country form),
+    `lines[{ id, description, unitPrice, qty, payerId | null }]` (whole XOF;
+    `payerId` set = that person owes the line, null = anyone on the bill can
+    take it), `total` (sum of unitPrice × qty), `status`, `revisionOf` (null),
+    `createdBy`, `createdAt`, `updatedAt`, `sentAt`, `cancelledAt`.
+  - `status`: `draft` → `sent` (dashboard) → `part_paid` → `paid` (server),
+    or `cancelled` (dashboard, only while nothing is paid).
+  - Server only, never written by the dashboard: `paidTotal` (XOF), and the
+    claims and payments (shape to agree). The dashboard locks a bill for
+    editing as soon as `paidTotal > 0` or status is `part_paid` / `paid`.
+  - The dashboard refuses to set `sent` until `config/features.billsLive` is
+    `true`. Nobody sets that flag before the app can show and collect a bill.
+  - No Firestore rule yet (the dashboard uses the Admin SDK). The read rule
+    for payers is the app's call.
+
 - 2026-12-10 ⚠ **Options: sold out, hidden, table range, minimum spend**
   (all optional and additive on `experiences/{id}/options/{optionId}`).
   - `soldOut: true` is always written together with `active: false`. Builds

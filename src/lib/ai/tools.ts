@@ -18,6 +18,7 @@ import { MediaError, importMenu, importPhoto, isOwnMedia, photosOnPage } from '@
 import { findPlace, resolveMapsLink } from '@/lib/maps-resolve'
 import { parseMapsLink } from '@/lib/maps-link'
 import { optionHasPrice } from '@/lib/listing-options'
+import { BillError, cancelBill, createBill, getBill, listBills, sendBill, updateBill, BILL_MAX_LINES, BILL_MAX_PAYERS } from '@/lib/bills'
 import { UploadError, createUploadLink, uploadsById, UPLOAD_LINK_HOURS, UPLOAD_MAX_FILES } from '@/lib/upload-links'
 import { PartnerError, addCompany, createPartner, deleteListing, partnerByEmail, setCompanyMedia, updateCompanyProfile, COMPANY_FIELDS, COMPANY_GALLERY_MAX } from '@/lib/admin-partners'
 
@@ -183,6 +184,18 @@ async function writeOptions(ref: FirebaseFirestore.DocumentReference, groups: { 
 }
 
 // ── the tools ───────────────────────────────────────────────────────────────
+const BILL_FIELDS = {
+  title: { type: 'string', maxLength: 120, description: 'What the bill is for, for example "New Year stay, 21 guests".' },
+  startDate: { type: ['string', 'null'], description: 'First day, YYYY-MM-DD.' }, endDate: { type: ['string', 'null'], description: 'Last day, YYYY-MM-DD.' },
+  dueDate: { type: ['string', 'null'], description: 'Pay by, YYYY-MM-DD.' },
+  note: { type: 'string', maxLength: 500 },
+  payers: { type: 'array', maxItems: BILL_MAX_PAYERS, description: 'The people who pay.', items: { type: 'object', additionalProperties: false, required: ['name'], properties: { id: { type: 'string', description: 'Keep the id from get_bill when changing a bill.' }, name: { type: 'string' }, phone: { type: 'string', description: 'With country code, for example +221770000000.' } } } },
+  lines: { type: 'array', maxItems: BILL_MAX_LINES, items: { type: 'object', additionalProperties: false, required: ['description', 'unitPrice'], properties: { id: { type: 'string', description: 'Keep the id from get_bill when changing a bill.' }, description: { type: 'string' }, unitPrice: { type: 'integer', minimum: 0, description: 'Whole XOF, for one.' }, qty: { type: 'integer', minimum: 1, maximum: 999, description: 'Default 1.' }, payer: { type: 'string', description: 'The name (or id) of the person on the bill who owes this line. Leave out when anyone can take it.' } } } },
+} as const
+async function billTool<T>(fn: () => Promise<T>): Promise<T> {
+  try { return await fn() } catch (e) { if (e instanceof BillError) throw new ToolError(e.message); throw e }
+}
+
 export const TOOLS: ToolDef[] = [
   {
     name: 'overview', title: 'Palmera overview', scope: 'read',
@@ -306,6 +319,56 @@ export const TOOLS: ToolDef[] = [
       if (!r.saved) return { saved: false, dryRun: true, wouldChange: r.changed, values: r.patch }
       await logAudit(key, 'update_company', a, { ok: true, summary: `Edited ${r.changed.join(', ')} on business ${r.patch.name || companyId}`, targetId: companyId })
       return { saved: true, companyId, changed: r.changed }
+    },
+  },
+  {
+    name: 'create_bill', title: 'Write a bill for a group', scope: 'write',
+    description: 'Write a bill (a facture) a business sends to a group for a stay or an event, to be paid between the people on it in the app. It is saved as a DRAFT: nothing reaches anyone until send_bill. Give the people who pay (name, and phone with country code, needed to send) and the lines. A line with "payer" set to one of those names is owed by that person; a line without it can be taken by anyone on the bill. Prices are whole XOF. Read the result back to the user: the total and what each person owes.',
+    inputSchema: { type: 'object', additionalProperties: false, required: ['companyId', 'title', 'lines'], properties: { companyId: { type: 'string', description: 'From list_companies.' }, ...BILL_FIELDS } },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
+    run: async (a, key) => {
+      const { companyId, ...input } = a
+      const b = await billTool(() => createBill({ companyId: idArg(companyId, 'companyId'), by: `ai-connector:${key.name}`, input }))
+      await logAudit(key, 'create_bill', { companyId: b.companyId }, { ok: true, summary: `Draft bill ${b.number} for ${b.companyName}: ${b.total} XOF, ${b.lines.length} line(s), ${b.payers.length} paying`, targetId: b.id })
+      return b
+    },
+  },
+  {
+    name: 'update_bill', title: 'Change a bill', scope: 'write',
+    description: 'Change a bill nobody has paid on yet. Send only what changes; "payers" and "lines" each REPLACE the whole list, so read the bill first (get_bill) and send the full list back with its ids. Once someone has paid, a bill can no longer be changed.',
+    inputSchema: { type: 'object', additionalProperties: false, required: ['billId'], properties: { billId: { type: 'string' }, ...BILL_FIELDS } },
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true },
+    run: async (a, key) => {
+      const { billId, ...input } = a
+      const b = await billTool(() => updateBill({ billId: idArg(billId, 'billId'), by: `ai-connector:${key.name}`, input }))
+      await logAudit(key, 'update_bill', { billId: b.id }, { ok: true, summary: `Changed bill ${b.number}: now ${b.total} XOF`, targetId: b.id })
+      return b
+    },
+  },
+  {
+    name: 'get_bill', title: 'Read a bill', scope: 'read',
+    description: 'One bill in full: lines, the people paying, what each owes, what has been paid. Or, with companyId instead of billId, every bill of that business.',
+    inputSchema: { type: 'object', additionalProperties: false, properties: { billId: { type: 'string' }, companyId: { type: 'string' } } },
+    annotations: { readOnlyHint: true },
+    run: async (a) => {
+      if (a.billId) return billTool(() => getBill(idArg(a.billId, 'billId')))
+      if (!a.companyId) throw new ToolError('send billId, or companyId to list a business\'s bills')
+      const bills = await billTool(() => listBills(idArg(a.companyId, 'companyId')))
+      return { count: bills.length, bills: bills.map((b) => ({ billId: b.id, number: b.number, title: b.title, status: b.status, total: b.total, paidTotal: b.paidTotal, payers: b.payers.length, dueDate: b.dueDate })) }
+    },
+  },
+  {
+    name: 'send_bill', title: 'Send or cancel a bill', scope: 'publish',
+    description: 'Send a draft bill to the people on it, or cancel a bill nobody has paid on. Sending notifies real people and asks them for money: show the user the total and what each person owes, get their yes in the chat, then call with confirm: true. A bill with a payment on it cannot be cancelled here.',
+    inputSchema: { type: 'object', additionalProperties: false, required: ['billId', 'action'], properties: { billId: { type: 'string' }, action: { type: 'string', enum: ['send', 'cancel'] }, confirm: { type: 'boolean', description: 'Send true only after the user approved this exact bill in the chat.' } } },
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true },
+    run: async (a, key) => {
+      const billId = idArg(a.billId, 'billId')
+      const action = a.action === 'cancel' ? 'cancel' : 'send'
+      if (a.confirm !== true) { const b = await billTool(() => getBill(billId)); return { done: false, would: action, bill: { number: b.number, title: b.title, total: b.total, owed: b.owed, unassigned: b.unassigned }, next: 'Show this to the user. When they say yes, call again with confirm: true.' } }
+      const b = await billTool(() => (action === 'send' ? sendBill : cancelBill)({ billId, by: `ai-connector:${key.name}` }))
+      await logAudit(key, 'send_bill', { billId, action }, { ok: true, summary: `${action === 'send' ? 'Sent' : 'Cancelled'} bill ${b.number} (${b.total} XOF)`, targetId: billId })
+      return { done: true, status: b.status, number: b.number }
     },
   },
   {
