@@ -91,6 +91,7 @@ export function parseTemplate(item: Doc): WaTemplate | null {
   return { name, lang, sid, status: String(approval.status || '').toLowerCase() }
 }
 
+const reviewRank = (status: string) => (status === 'approved' ? 2 : ['rejected', 'paused', 'disabled'].includes(status) ? 0 : 1)
 const TEMPLATE_TTL_MS = 5 * 60 * 1000
 let cached: { at: number; list: WaTemplate[] } | null = null
 
@@ -115,8 +116,9 @@ export async function whatsappTemplates(opts: { fresh?: boolean } = {}): Promise
       const t = parseTemplate(item)
       if (!t) continue
       const key = `${t.name}:${t.lang}`
-      // Two with the same name: an approved one wins.
-      if (!found.has(key) || (t.status === 'approved' && found.get(key)!.status !== 'approved')) found.set(key, t)
+      // A rejected template and its reworded replacement share a name:
+      // approved beats in review, and both beat rejected.
+      if (!found.has(key) || reviewRank(t.status) > reviewRank(found.get(key)!.status)) found.set(key, t)
     }
     const next = body.meta?.next_page_url
     url = typeof next === 'string' && next.startsWith('https://content.twilio.com/') ? next : null
