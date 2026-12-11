@@ -72,6 +72,12 @@ export interface ListingInput {
   comingSoon?: boolean
   /** Minimum age, e.g. 18. */
   minAge?: number | null
+  /** A private event: only invited people see it. */
+  private?: boolean
+  /** Phones invited to a private event, +country form. */
+  invitedPhones?: string[]
+  /** Guests may book it as a repeating booking. */
+  recurring?: boolean
   /** false hides the "others joining" counter at checkout. */
   othersCanJoin?: boolean
   /** No public price: the guest sends a request and the partner answers. */
@@ -335,6 +341,8 @@ export function buildListing(input: ListingInput, refs: ListingRefs, existing?: 
     confirmationType,
     cancellationPolicy: { tier, customNotes: input.cancellationNote === undefined ? (existing?.customNotes ?? null) : (clean(input.cancellationNote, 300) || null), policyVersion: 'v1' },
     allowOthersJoining: input.othersCanJoin !== false,
+    private: input.private === true, allowRecurring: input.recurring === true,
+    invitedPhones: input.private === true ? [...new Set((Array.isArray(input.invitedPhones) ? input.invitedPhones : []).map((v) => String(v).replace(/[^\d+]/g, '')).filter((v) => /^\+?\d{7,15}$/.test(v)).map((v) => (v.startsWith('+') ? v : `+${v}`)))].slice(0, 500) : [],
     comingSoon: input.comingSoon === true, priceOnRequest, minAge: minAge && minAge > 0 ? minAge : null,
     seasonalPrices: isPaid ? seasonalPrices : [], occupancyPrices: isPaid ? occupancyPrices : [],
     cancelDeadlineHours: refs.tierHours[tier] ?? DEFAULT_TIER_HOURS[tier],
@@ -383,7 +391,7 @@ export function inputFromExisting(e: Partial<Experience>, options: Option[]): Li
     pin: typeof e.lat === 'number' && typeof e.lng === 'number' ? { lat: e.lat, lng: e.lng } : null,
     mode: e.mode, price: e.price ?? null, priceUnit: e.priceUnit, confirmationType: e.confirmationType,
     cancellationTier: e.cancellationPolicy?.tier, cancellationNote: e.cancellationPolicy?.customNotes ?? null,
-    othersCanJoin: e.allowOthersJoining !== false,
+    othersCanJoin: e.allowOthersJoining !== false, ...(e.private ? { private: true, invitedPhones: e.invitedPhones ?? [] } : {}), ...(e.allowRecurring ? { recurring: true } : {}),
     comingSoon: !!e.comingSoon, minAge: e.minAge ?? null, priceOnRequest: !!e.priceOnRequest,
     occupancyPrices: (e.occupancyPrices ?? []).map((r) => ({ guests: r.guests, price: r.price })),
     seasonalPrices: (e.seasonalPrices ?? []).map((s) => ({ name: s.name, start: s.start, end: s.end, price: s.price })),

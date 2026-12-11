@@ -123,6 +123,9 @@ export interface Company {
   tiktok?: string | null          // handle or URL
   description?: string | null     // short public blurb, shown on the app's company card
   logo: string | null             // v3.2 (from old photos.providerLogo)
+  /** Jordan (Dec 10): a business with several places. A listing picks one
+   *  (`Experience.locationId`). Empty or absent = one place, as before. */
+  locations?: CompanyLocation[] | null
   heroPhoto: string | null        // company hero/banner (old photos.heroPhoto — had no v3.2 home)
   gallery: string[]               // company-level gallery (old photos.gallery — had no v3.2 home)
   operations: Record<string, unknown> | null // v3.2 (old operations{} wholesale; app ignores)
@@ -262,6 +265,17 @@ export interface Experience {
   /** P3-5: no public price. mode is 'reservation'; the guest's booking is a
    *  price request the partner answers ("priceRequest: true" on the booking). */
   priceOnRequest?: boolean | null
+  // ── Jordan, Dec 10 (all optional and additive) ──
+  /** Which of the business's locations this listing is at
+   *  (`companies.locations[].id`), with its name copied here for the apps. */
+  locationId?: string | null
+  locationName?: string | null
+  /** A private event: shown only to the people invited (`invitedPhones`,
+   *  +country form) and to anyone opening its direct link. */
+  private?: boolean | null
+  invitedPhones?: string[] | null
+  /** The guest may book this as a repeating booking (weekly class…). */
+  allowRecurring?: boolean | null
   /** P3-6: nightly room price by number of guests (adults and children),
    *  replacing `price` for that party size. A season adds its difference
    *  from `price` on top. */
@@ -868,6 +882,8 @@ export interface SupplierLedgerEntry {
 // scanner only (bouncer at the venue), via the dedicated /door surface.
 // Doc id = `${companyId}_${uid-or-invite}`; uid stays null until the staff
 // member first signs in with the invited (verified) email and claims it.
+export interface CompanyLocation { id: string; name: string; address: string; mapsLink: string | null; lat: number | null; lng: number | null }
+
 export type StaffRole = 'door'
 
 export interface StaffMember {

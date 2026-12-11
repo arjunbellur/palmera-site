@@ -10,7 +10,7 @@
 import { FieldValue } from 'firebase-admin/firestore'
 import { adminDb } from '@/lib/firebase-admin'
 import type { CancellationTier, Experience, Option } from '@/lib/schema'
-import { MAIN_CATEGORIES, subcategoriesFor, takesMenu, categoryLabel, isMainCategoryId } from '@/lib/categories'
+import { MAIN_CATEGORIES, MAIN_CATEGORY_IDS, subcategoriesFor, takesMenu, categoryLabel, isMainCategoryId } from '@/lib/categories'
 import { buildListing, inputFromExisting, publishBlockers, DAYS, LISTING_LANGUAGES, SET_TYPES, TIERS, type ListingInput, type ListingRefs } from './listing'
 import { logAudit, type AiKeyCtx, type AiScope } from './keys'
 import { IntakeError, createIntakeLink, intakeForCompany } from '@/lib/partner-intake'
@@ -19,6 +19,7 @@ import { findPlace, resolveMapsLink } from '@/lib/maps-resolve'
 import { parseMapsLink } from '@/lib/maps-link'
 import { optionHasPrice } from '@/lib/listing-options'
 import { BillError, cancelBill, createBill, getBill, listBills, sendBill, updateBill, BILL_MAX_LINES, BILL_MAX_PAYERS } from '@/lib/bills'
+import { CurationError, getHandpicked, setHandpicked } from '@/lib/curation'
 import { UploadError, createUploadLink, uploadsById, UPLOAD_LINK_HOURS, UPLOAD_MAX_FILES } from '@/lib/upload-links'
 import { PartnerError, addCompany, createPartner, deleteListing, partnerByEmail, setCompanyMedia, updateCompanyProfile, COMPANY_FIELDS, COMPANY_GALLERY_MAX } from '@/lib/admin-partners'
 
@@ -109,6 +110,9 @@ const LISTING_PROPS: Json = {
   occupancyPrices: { type: 'array', maxItems: 20, description: 'Stays: nightly price by number of guests, replacing price for that party size. Giving this on an update replaces the list.',
     items: { type: 'object', additionalProperties: false, required: ['guests', 'price'], properties: { guests: { type: 'integer', minimum: 1 }, price: { type: 'integer', minimum: 1 } } } },
   comingSoon: { type: 'boolean', description: 'Show the listing with a "Coming soon" label and switch booking off.' },
+  private: { type: 'boolean', description: 'A private event: only the invited phones see it in the app (once the apps support it).' },
+  invitedPhones: { type: 'array', maxItems: 500, items: { type: 'string' }, description: 'For a private event: phone numbers with country code. Replaces the whole list.' },
+  recurring: { type: 'boolean', description: 'Guests may book it as a repeating booking (a weekly class). Takes effect once the apps support it.' },
   othersCanJoin: { type: 'boolean', description: 'false hides the "others joining" counter at checkout (a table that sets the party size). Default true.' },
   minAge: { type: ['integer', 'null'], minimum: 0, maximum: 99, description: 'Minimum age, for example 18. Guests confirm it when they book.' },
   priceUnit: { type: 'string', enum: ['flat', 'per_person'], description: 'flat = for the whole group; per_person = multiplied by guests. Default flat.' },
@@ -753,13 +757,14 @@ export const TOOLS: ToolDef[] = [
   {
     name: 'set_featured', title: 'Set Featured tonight', scope: 'publish',
     description: 'Choose the listing featured at the top of the app for a city, or clear it (listingId null) so the app falls back to its own pick. The listing must be published and in that city. Members see the change at once.',
-    inputSchema: { type: 'object', additionalProperties: false, required: ['city', 'listingId'], properties: { city: { type: 'string', description: 'Enabled market id, lowercase.' }, listingId: { type: ['string', 'null'] } } },
+    inputSchema: { type: 'object', additionalProperties: false, required: ['city', 'listingId'], properties: { city: { type: 'string', description: 'Enabled market id, lowercase, or "all" for all of Senegal (what a member sees with no city chosen).' }, listingId: { type: ['string', 'null'] } } },
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true },
     run: async (a, key) => {
       const db = adminDb()
       const city = str(a.city, 60).toLowerCase()
       const markets = await db.collection('config').doc('markets').get()
       const enabled = ((markets.data()?.cities ?? []) as { id: string; enabled?: boolean }[]).filter((c) => c.enabled).map((c) => String(c.id).toLowerCase())
+      enabled.push('all')
       if (!enabled.includes(city)) throw new ToolError(`city "${city}" is not an enabled market: ${enabled.join(', ')}`)
       const ref = db.collection('config').doc('featured')
       if (a.listingId === null) {
@@ -770,10 +775,39 @@ export const TOOLS: ToolDef[] = [
       const id = idArg(a.listingId, 'listingId')
       const { e } = await loadListing(id)
       if (e.status !== 'published') throw new ToolError(`"${e.title}" is ${e.status}; only a published listing can be featured`)
-      if (String(e.city || '').toLowerCase() !== city) throw new ToolError(`"${e.title}" is in ${e.city}, not ${city}`)
+      if (city !== 'all' && String(e.city || '').toLowerCase() !== city) throw new ToolError(`"${e.title}" is in ${e.city}, not ${city}`)
       await ref.set({ byCity: { [city]: { experienceId: id } }, updatedAt: FieldValue.serverTimestamp(), updatedByEmail: `ai-connector:${key.name}` }, { merge: true })
       await logAudit(key, 'set_featured', a, { ok: true, summary: `Featured tonight in ${city}: "${e.title}"`, targetId: id })
       return { saved: true, city, listingId: id, title: e.title }
+    },
+  },
+  {
+    name: 'get_handpicked', title: 'Handpicked for You', scope: 'read',
+    description: 'The listings placed in "Handpicked for You", by area and category, with their dates. A paid placement.',
+    inputSchema: { type: 'object', additionalProperties: false, properties: {} },
+    annotations: { readOnlyHint: true },
+    run: async () => {
+      const byCity = await getHandpicked()
+      const rows = Object.entries(byCity).flatMap(([city, cats]) => Object.entries(cats ?? {}).map(([category, s]) => ({ city, category, listingId: s?.experienceId ?? null, from: s?.from ?? null, until: s?.until ?? null })))
+      const ids = [...new Set(rows.map((r) => r.listingId).filter(Boolean))] as string[]
+      const docs = ids.length ? await adminDb().getAll(...ids.map((i) => adminDb().collection('experiences').doc(i))) : []
+      const title = new Map(docs.map((d) => [d.id, d.exists ? `${d.data()?.title} (${d.data()?.status})` : 'deleted listing']))
+      return rows.map((r) => ({ ...r, listing: r.listingId ? title.get(r.listingId) : null }))
+    },
+  },
+  {
+    name: 'set_handpicked', title: 'Set Handpicked for You', scope: 'publish',
+    description: 'Place a listing in "Handpicked for You" for one area and category, optionally between two dates, or clear the slot (listingId null). The listing must be published, in that category, and in that city unless the area is "all" (all of Senegal). Members see it once the apps read this. Each change is logged, which is the record to bill a placement from.',
+    inputSchema: { type: 'object', additionalProperties: false, required: ['city', 'category', 'listingId'], properties: {
+      city: { type: 'string', description: 'Enabled market id, lowercase, or "all".' }, category: { type: 'string', enum: [...MAIN_CATEGORY_IDS] }, listingId: { type: ['string', 'null'] },
+      from: { type: ['string', 'null'], description: 'First day, YYYY-MM-DD.' }, until: { type: ['string', 'null'], description: 'Last day, YYYY-MM-DD.' } } },
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true },
+    run: async (a, key) => {
+      try {
+        const r = await setHandpicked({ city: str(a.city, 60), category: str(a.category, 40), experienceId: a.listingId === null ? null : idArg(a.listingId, 'listingId'), from: a.from ? str(a.from, 10) : null, until: a.until ? str(a.until, 10) : null, by: `ai-connector:${key.name}` })
+        await logAudit(key, 'set_handpicked', a, { ok: true, summary: r.slot ? `Handpicked in ${r.city} / ${r.category}: "${'title' in r ? r.title : ''}"` : `Cleared Handpicked for ${r.city} / ${r.category}` })
+        return { saved: true, ...r }
+      } catch (e) { if (e instanceof CurationError) throw new ToolError(e.message); throw e }
     },
   },
   {

@@ -25,7 +25,8 @@ import { auth } from '@/lib/firebase'
 const MapPinPicker = dynamic(() => import('./MapPinPicker'), { ssr: false })
 import { getEnabledCategories, getEnabledCities, getPolicies } from '@/lib/config'
 import { useLocale } from '@/lib/use-locale'
-import type { Experience, OptionGroup, Option, CancellationTier, ExperienceMode, PriceUnit, ConfirmationType, ScheduleType, SeasonalPrice, OptionGroupKind } from '@/lib/schema'
+import type { Experience, OptionGroup, Option, CancellationTier, ExperienceMode, PriceUnit, ConfirmationType, ScheduleType, SeasonalPrice, OptionGroupKind, CompanyLocation } from '@/lib/schema'
+import { getCompany } from '@/lib/firestore'
 import { DEFAULT_TIER_HOURS } from '@/lib/schema'
 import { formatAmount } from '@/lib/money'
 import { guestPricesAllowed, optionHasPrice } from '@/lib/listing-options'
@@ -130,6 +131,7 @@ const M = {
     fromOptionsHint: 'Laissez le prix de base à 0 : le client paie seulement ce qu’il choisit. Ajoutez les options à l’étape « Choix et extras ».',
     needPricedOption: 'Ajoutez au moins une option avec un prix (un billet, une table…).',
     zeroBookable: 'Un client peut réserver pour 0 F : rien ne l’oblige à prendre un billet ou une table. Passez ce choix en « un seul choix, obligatoire ».',
+    site: 'Lieu de l’établissement', siteNone: 'Autre adresse', privateEvent: 'Événement privé', privateHint: 'Seuls les invités la verront. Laissez-la non publiée jusqu’à la mise à jour de l’app qui la masque aux autres.', invited: 'Numéros invités, un par ligne', recurring: 'Réservation récurrente possible',
     stock: 'Stock', stockPh: 'Illimité', soldOutside: 'Vendus ailleurs', squarePreview: 'Dans l’app',
     menuName: 'Nom du menu', menuNamePh: 'ex. Carte, Boissons', addMenu: '+ Ajouter un menu', othersJoining: 'D’autres personnes peuvent se joindre',
     listingState: 'Visibilité et accès',
@@ -280,6 +282,7 @@ const M = {
     fromOptionsHint: 'Leave the base price at 0: guests pay only for what they pick. Add the options in the Choices and extras step.',
     needPricedOption: 'Add at least one option with a price (a ticket, a table…).',
     zeroBookable: 'A guest can book this for 0 F: nothing makes them take a ticket or a table. Make that set "choose one, required".',
+    site: 'Business location', siteNone: 'Another address', privateEvent: 'Private event', privateHint: 'Only invited people will see it. Keep it unpublished until the app update that hides it from everyone else.', invited: 'Invited phone numbers, one per line', recurring: 'Guests can book it as a repeating booking',
     stock: 'Stock', stockPh: 'No limit', soldOutside: 'Sold elsewhere', squarePreview: 'In the app',
     menuName: 'Menu name', menuNamePh: 'e.g. Food, Drinks', addMenu: '+ Add a menu', othersJoining: 'Others can join',
     listingState: 'Visibility and access',
@@ -534,6 +537,10 @@ export default function ExperienceModal({ providerId, storageUid, companyId, com
   // open on a section summary that jumps straight to the right screen.
   const [view, setView] = useState<'summary' | 'steps'>(experience ? 'summary' : 'steps')
   const [photoOpen, setPhotoOpen] = useState<Record<string, boolean>>({})
+  // The business's places, when it has more than one (Yuma: Dakar, Saly).
+  const [sites, setSites] = useState<CompanyLocation[]>([])
+  useEffect(() => { let dead = false; getCompany(companyId).then((c) => { if (!dead) setSites((c?.locations ?? []).filter((l) => l.name)) }).catch(() => {}); return () => { dead = true } }, [companyId])
+  const [invitedText, setInvitedText] = useState(() => (experience?.invitedPhones ?? []).join('\n'))
   const [menuRows, setMenuRows] = useState<{ key: string; label: string; url: string; type: 'pdf' | 'image' }[]>(() => {
     const saved = (experience?.menus ?? []).filter((m) => m?.url)
     const rows = saved.length ? saved : experience?.menuUrl ? [{ label: '', url: experience.menuUrl, type: experience.menuType || 'image' as const }] : []
@@ -752,9 +759,11 @@ export default function ExperienceModal({ providerId, storageUid, companyId, com
     // agree without either changing its model. Null → don't write the keys.
     const appHours = availabilityFromSchedule(scheduleType, schedule)
     const menus = menuRows.filter((m) => m.url).map((m) => ({ label: m.label.trim().slice(0, 40), url: m.url, type: m.type }))
+    const invitedPhones = form.private ? [...new Set(invitedText.split(/[\n,;]+/).map((v) => v.replace(/[^\d+]/g, '')).filter((v) => /^\+?\d{7,15}$/.test(v)).map((v) => (v.startsWith('+') ? v : `+${v}`)))].slice(0, 500) : []
+    const extraFields = { private: !!form.private, invitedPhones, allowRecurring: !!form.allowRecurring, locationId: form.locationId ?? null, locationName: form.locationId ? (form.locationName ?? null) : null }
     const menuFields = { menus, menuUrl: menus[0]?.url ?? null, menuType: menus[0]?.type ?? null }
     await onSave(
-      { ...form, ...menuFields, allowOthersJoining: form.allowOthersJoining !== false, scheduleType, minGuests, maxGuests, eventDate, eventEnd, schedule, optionGroups, providerId, companyId, status, active: status === 'published',
+      { ...form, ...menuFields, ...extraFields, allowOthersJoining: form.allowOthersJoining !== false, scheduleType, minGuests, maxGuests, eventDate, eventEnd, schedule, optionGroups, providerId, companyId, status, active: status === 'published',
         ...(appHours ?? {}),
         duration: '', durationValue: null, durationUnit: null, // no such concept (Jordan, 2026-08-23)
         // Samson reads this one number (Dashboard Time call): hours before the
@@ -1150,6 +1159,19 @@ export default function ExperienceModal({ providerId, storageUid, companyId, com
         <div><label style={labelStyle}>{T.where}</label><input style={inputStyle} placeholder={T.wherePh} value={form.location} onChange={(e) => set('location', e.target.value)} /></div>
       </div>
 
+      {sites.length > 0 && (
+        <div style={{ marginBottom: '1rem' }}>
+          <label style={labelStyle} htmlFor="listing-site">{T.site}</label>
+          <select id="listing-site" style={inputStyle} value={form.locationId || ''} onChange={(e) => {
+            const site = sites.find((x) => x.id === e.target.value)
+            // Choosing a place fills the address and the pin from it.
+            setForm((p) => (site ? { ...p, locationId: site.id, locationName: site.name, location: site.address || p.location, mapsLink: site.mapsLink || p.mapsLink, lat: site.lat ?? p.lat, lng: site.lng ?? p.lng } : { ...p, locationId: null, locationName: null }))
+          }}>
+            <option value="">{T.siteNone}</option>
+            {sites.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+          </select>
+        </div>
+      )}
       <div style={{ marginBottom: '1rem' }}>
         <label style={labelStyle}>{T.maps} {!form.mapsLink && <span style={{ color: 'var(--db-alert)' }}>{T.needPub}</span>}</label>
         <input style={inputStyle} type="url" placeholder={T.mapsPh}
@@ -1282,6 +1304,18 @@ export default function ExperienceModal({ providerId, storageUid, companyId, com
           { v: 'instant' as ConfirmationType, icon: '⚡', label: T.instant, desc: T.instantDesc },
           { v: 'provider_confirmed' as ConfirmationType, icon: '✓', label: T.approve, desc: T.approveDesc },
         ]} />
+      </div>
+      <div style={{ marginBottom: '1rem', display: 'grid', gap: '0.5rem' }}>
+        <label style={{ display: 'flex', gap: '0.625rem', alignItems: 'center', cursor: 'pointer', fontFamily: 'var(--font-sans)', fontSize: '0.8125rem', color: 'var(--db-text)' }}>
+          <input type="checkbox" checked={!!form.private} style={{ accentColor: 'var(--db-gold)' }} onChange={(e) => set('private', e.target.checked)} />
+          {T.privateEvent} <span style={{ fontSize: '0.6875rem', color: 'var(--db-text-muted)' }}>{T.privateHint}</span>
+        </label>
+        {form.private && (
+          <textarea aria-label={T.invited} placeholder={`${T.invited}\n+221 77 000 00 00`} value={invitedText} onChange={(e) => setInvitedText(e.target.value)} style={{ ...inputStyle, height: '5.5rem', resize: 'vertical' }} />
+        )}
+        <label style={{ display: 'flex', gap: '0.625rem', alignItems: 'center', cursor: 'pointer', fontFamily: 'var(--font-sans)', fontSize: '0.8125rem', color: 'var(--db-text)' }}>
+          <input type="checkbox" checked={!!form.allowRecurring} style={{ accentColor: 'var(--db-gold)' }} onChange={(e) => set('allowRecurring', e.target.checked)} />{T.recurring}
+        </label>
       </div>
 
       <div style={{ marginBottom: '1.25rem' }}>

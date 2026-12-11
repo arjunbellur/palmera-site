@@ -5,6 +5,7 @@
 import { getAllExperiencesAdmin } from '@/lib/firestore'
 import { useSWRLite } from '@/lib/swr-lite'
 import FeaturedPanel from '@/components/admin/FeaturedPanel'
+import HandpickedPanel from '@/components/admin/HandpickedPanel'
 import AdminCategories from '../categories/page'
 
 export default function AdminCatalogue() {
@@ -12,6 +13,7 @@ export default function AdminCatalogue() {
   return (
     <>
       {experiences && <FeaturedPanel experiences={experiences} />}
+      {experiences && <HandpickedPanel experiences={experiences} />}
       <AdminCategories />
     </>
   )

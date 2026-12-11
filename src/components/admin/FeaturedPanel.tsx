@@ -28,14 +28,15 @@ export default function FeaturedPanel({ experiences }: { experiences: Experience
 
   useEffect(() => {
     Promise.all([getMarkets(), getFeaturedConfig()]).then(([m, f]) => {
-      setMarkets((m?.cities ?? []).filter(c => c.enabled))
+      // 'all' = all of Senegal: the hero a member sees with no city chosen.
+      setMarkets([{ id: 'all', name: 'All of Senegal', enabled: true } as MarketsConfig['cities'][number], ...(m?.cities ?? []).filter(c => c.enabled)])
       setFeatured(f?.byCity || {})
       setLoaded(true)
     }).catch(() => { setError('Could not load the featured configuration.'); setLoaded(true) })
   }, [])
 
   const published = useMemo(() => experiences.filter(e => e.status === 'published'), [experiences])
-  const byCity = (cityId: string) => published.filter(e => (e.city || '').toLowerCase() === cityId.toLowerCase())
+  const byCity = (cityId: string) => (cityId === 'all' ? published : published.filter(e => (e.city || '').toLowerCase() === cityId.toLowerCase()))
   const byId = useMemo(() => new Map(published.map(e => [e.id!, e])), [published])
 
   const pick = async (cityId: string, experienceId: string) => {

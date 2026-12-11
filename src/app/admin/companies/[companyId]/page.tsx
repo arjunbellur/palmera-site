@@ -29,6 +29,7 @@ import { useAdmin } from '../../AdminContext'
 import { PersonEditor, PayoutEditor } from '@/components/admin/PartnerSetup'
 import PartnerFormPanel from '@/components/admin/PartnerFormPanel'
 import BillsPanel from '@/components/admin/BillsPanel'
+import CompanyLocations from '@/components/admin/CompanyLocations'
 import CompanyPhotos from '@/components/admin/CompanyPhotos'
 import { adminApi } from '@/lib/admin-client'
 import { DEFAULT_COMMISSION_RATE } from '@/lib/money'
@@ -376,6 +377,8 @@ export default function AdminCompanyDetailPage({ params }: { params: Promise<{ c
           {savedProfile && <p style={{ fontSize: '13px', color: 'var(--pf-gold)', fontFamily: 'var(--font-sans)', marginTop: '12px' }}>✓ Saved</p>}
           <SectionHeading>Photos</SectionHeading>
           <CompanyPhotos companyId={companyId} initial={{ logo: company.logo ?? null, heroPhoto: company.heroPhoto ?? null, gallery: company.gallery ?? [] }} onChange={(m) => setCompany((c) => (c ? { ...c, ...m } : c))} />
+          <SectionHeading>Locations</SectionHeading>
+          <CompanyLocations companyId={companyId} initial={company.locations ?? []} onChange={(l) => setCompany((c) => (c ? { ...c, locations: l } : c))} />
           <SectionHeading>Contact person and login</SectionHeading>
           {provider ? (
             <>

@@ -133,6 +133,31 @@ time-based mails (12h partner reminder, member day-before reminder).
 Every dashboard change that touches documents/rules/indexes the app consumes
 gets a line here, newest first. Pure-UI dashboard changes are never listed.
 
+- 2026-12-10 ⚠ **Handpicked, all of Senegal, locations, private events,
+  recurring** (all optional and additive; the apps show nothing new until
+  they read them).
+  - NEW doc `config/handpicked`: `byCity[<market id> | 'all'][<main category
+    id>] = { experienceId, from, until }` (`from` / `until` are "YYYY-MM-DD"
+    or null = no limit; show the slot only between them, Dakar time). Same
+    idea as `config/featured`; fall back to the app's own pick when a slot is
+    empty, out of dates, or its listing is no longer published.
+  - `config/featured.byCity` and `config/handpicked.byCity` may now carry the
+    key **`all`** = all of Senegal: what a member sees with no city chosen.
+    A build that only looks up its own city ignores it.
+  - `companies.locations = [{ id, name, address, mapsLink, lat, lng }]` (a
+    business with several places). `experiences.locationId` points at one
+    and `experiences.locationName` carries its name; the listing's own
+    `location`, `mapsLink`, `lat`, `lng` are filled from it, so pins keep
+    working. To pin one marker per place, group listings by `locationId`.
+  - `experiences.private` (boolean) with `invitedPhones` (array of
+    +country numbers): show the listing only to a signed-in member whose
+    phone is in the list, and to anyone opening its direct link. **Until the
+    apps filter on it, a private listing that is published is visible to
+    everyone**, so keep such listings unpublished for now.
+  - `experiences.allowRecurring` (boolean): the guest may book it as a
+    repeating booking. Series, charging and capacity are the app's and the
+    server's.
+
 - 2026-12-10 ⚠ **Stock, several menus, others joining** (all optional and
   additive; nothing changes for a build that ignores them).
   - `experiences/{id}/options/{optionId}.stockPerNight` (whole number or
