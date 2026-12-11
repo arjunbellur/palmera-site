@@ -276,6 +276,8 @@ export interface Experience {
   invitedPhones?: string[] | null
   /** The guest may book this as a repeating booking (weekly class…). */
   allowRecurring?: boolean | null
+  /** Dec 7 checklist: "Women only" badge and filter in the apps. */
+  womenOnly?: boolean | null
   /** The description in the other language. The apps show
    *  `descriptionI18n[lang]` when present, else `description`. */
   descriptionI18n?: { en?: string; fr?: string } | null

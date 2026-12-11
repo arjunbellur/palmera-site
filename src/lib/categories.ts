@@ -17,7 +17,7 @@
 // Eric (Dec 9): no 'music' main category. Parties, live music and concerts
 // are Entertainment subcategories; studio rental was dropped. The apps read
 // a listing still saved as main 'music' as Entertainment.
-export const MAIN_CATEGORY_IDS = ['dining', 'experiences', 'entertainment', 'sports_wellness', 'stay', 'rentals'] as const
+export const MAIN_CATEGORY_IDS = ['dining', 'experiences', 'entertainment', 'sports_wellness', 'stay', 'rentals', 'business'] as const
 export type MainCategoryId = (typeof MAIN_CATEGORY_IDS)[number]
 
 /** Product order. Labels EN / FR. */
@@ -28,6 +28,8 @@ export const MAIN_CATEGORIES: { id: MainCategoryId; en: string; fr: string }[] =
   { id: 'sports_wellness', en: 'Sports & Wellness', fr: 'Sport & Bien-être' },
   { id: 'stay', en: 'Stay', fr: 'Séjours' },
   { id: 'rentals', en: 'Rentals', fr: 'Locations' },
+  // Dec 7 checklist: seminars, meeting rooms, corporate events.
+  { id: 'business', en: 'Business', fr: 'Affaires' },
 ]
 
 /** Product order within each main. `legacy` = the config/categories id the
@@ -79,6 +81,10 @@ export const SUBCATEGORIES: { id: string; main: MainCategoryId; en: string; fr: 
   { id: 'dj_parties', main: 'entertainment', en: 'Parties (DJ nights, club events)', fr: 'Soirées (DJ, clubs)', legacy: 'nightlife' },
   { id: 'live_music', main: 'entertainment', en: 'Live music and jazz nights', fr: 'Musique live et jazz', legacy: 'entertainment' },
   { id: 'concerts', main: 'entertainment', en: 'Concerts', fr: 'Concerts', legacy: 'entertainment' },
+  // Dec 7 checklist: Business.
+  { id: 'seminars', main: 'business', en: 'Seminars', fr: 'Séminaires', legacy: 'activities' },
+  { id: 'meeting_rooms', main: 'business', en: 'Meeting rooms', fr: 'Salles de réunion', legacy: 'activities' },
+  { id: 'corporate_events', main: 'business', en: 'Corporate events', fr: 'Événements d’entreprise', legacy: 'activities' },
 ]
 export const SUBCATEGORY_IDS = SUBCATEGORIES.map((s) => s.id)
 export type SubcategoryId = (typeof SUBCATEGORIES)[number]['id']
@@ -103,6 +109,7 @@ export function legacyCategoryFor(main: MainCategoryId | null | undefined, sub: 
     case 'sports_wellness': return 'sports'
     case 'stay': return 'hotels'
     case 'rentals': return 'rentals'
+    case 'business': return 'activities'
     default: return 'activities'
   }
 }
@@ -123,6 +130,10 @@ const BEACH_CLUB = ['beach club*', 'beachclub*']
 /** [cross, groups, sub]: every group needs one matching pattern. First match wins. */
 const RULES: [boolean, string[][], string][] = [
   // Cross-main rows (product's explicit rules)
+  // Business (Dec 7 checklist), before hotels so a hotel's meeting room files here.
+  [true, [['seminar*', 'seminaire*', 'conference*']], 'seminars'],
+  [true, [['meeting room*', 'salle de reunion*', 'boardroom*', 'coworking', 'co working', 'salle de conference*']], 'meeting_rooms'],
+  [true, [['team building', 'teambuilding', 'corporate*', 'afterwork', 'after work', 'soiree d entreprise*', 'evenement d entreprise*', 'company event*']], 'corporate_events'],
   [true, [['concert*']], 'concerts'],
   [true, [['jazz*', 'live music', 'musique live', 'live band*', 'open mic', 'acoustic*']], 'live_music'],
   [true, [['festival*']], 'festivals'],
@@ -197,6 +208,7 @@ const LEGACY: Record<string, [MainCategoryId, string | null]> = {
  *  legacy fallback — same main anyway.) */
 const MAIN_ALIASES: Record<string, MainCategoryId> = {
   experiences: 'experiences', experience: 'experiences',
+  business: 'business', corporate: 'business',
   sports_wellness: 'sports_wellness', 'sports-wellness': 'sports_wellness',
   sportswellness: 'sports_wellness', 'sports & wellness': 'sports_wellness',
   stay: 'stay',

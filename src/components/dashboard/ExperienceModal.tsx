@@ -135,7 +135,7 @@ const M = {
     otherLang: 'Description en anglais', translate: 'Traduire', translating: 'Traduction…',
     site: 'Lieu de l’établissement', siteNone: 'Autre adresse', privateEvent: 'Événement privé', privateHint: 'Seuls les invités la verront. Laissez-la non publiée jusqu’à la mise à jour de l’app qui la masque aux autres.', invited: 'Numéros invités, un par ligne', recurring: 'Réservation récurrente possible',
     stock: 'Stock', stockPh: 'Illimité', soldOutside: 'Vendus ailleurs', squarePreview: 'Dans l’app',
-    menuName: 'Nom du menu', menuNamePh: 'ex. Carte, Boissons', addMenu: '+ Ajouter un menu', othersJoining: 'D’autres personnes peuvent se joindre',
+    menuName: 'Nom du menu', menuNamePh: 'ex. Carte, Boissons', addMenu: '+ Ajouter un menu', othersJoining: 'D’autres personnes peuvent se joindre', womenOnly: 'Réservé aux femmes',
     listingState: 'Visibilité et accès',
     comingSoon: 'Bientôt disponible',
     comingSoonDesc: 'L’expérience est visible avec l’étiquette « Bientôt » mais la réservation est fermée.',
@@ -287,7 +287,7 @@ const M = {
     otherLang: 'Description in French', translate: 'Translate', translating: 'Translating…',
     site: 'Business location', siteNone: 'Another address', privateEvent: 'Private event', privateHint: 'Only invited people will see it. Keep it unpublished until the app update that hides it from everyone else.', invited: 'Invited phone numbers, one per line', recurring: 'Guests can book it as a repeating booking',
     stock: 'Stock', stockPh: 'No limit', soldOutside: 'Sold elsewhere', squarePreview: 'In the app',
-    menuName: 'Menu name', menuNamePh: 'e.g. Food, Drinks', addMenu: '+ Add a menu', othersJoining: 'Others can join',
+    menuName: 'Menu name', menuNamePh: 'e.g. Food, Drinks', addMenu: '+ Add a menu', othersJoining: 'Others can join', womenOnly: 'Women only',
     listingState: 'Visibility and access',
     comingSoon: 'Coming soon',
     comingSoonDesc: 'The listing shows with a "Coming soon" label but booking is off.',
@@ -772,7 +772,7 @@ export default function ExperienceModal({ providerId, storageUid, companyId, com
     const appHours = availabilityFromSchedule(scheduleType, schedule)
     const menus = menuRows.filter((m) => m.url).map((m) => ({ label: m.label.trim().slice(0, 40), url: m.url, type: m.type }))
     const invitedPhones = form.private ? [...new Set(invitedText.split(/[\n,;]+/).map((v) => v.replace(/[^\d+]/g, '')).filter((v) => /^\+?\d{7,15}$/.test(v)).map((v) => (v.startsWith('+') ? v : `+${v}`)))].slice(0, 500) : []
-    const extraFields = { private: !!form.private, invitedPhones, allowRecurring: !!form.allowRecurring, locationId: form.locationId ?? null, locationName: form.locationId ? (form.locationName ?? null) : null }
+    const extraFields = { private: !!form.private, invitedPhones, allowRecurring: !!form.allowRecurring, womenOnly: !!form.womenOnly, locationId: form.locationId ?? null, locationName: form.locationId ? (form.locationName ?? null) : null }
     const menuFields = { menus, menuUrl: menus[0]?.url ?? null, menuType: menus[0]?.type ?? null }
     await onSave(
       { ...form, ...menuFields, ...extraFields, allowOthersJoining: form.allowOthersJoining !== false, scheduleType, minGuests, maxGuests, eventDate, eventEnd, schedule, optionGroups, providerId, companyId, status, active: status === 'published',
@@ -1046,6 +1046,11 @@ export default function ExperienceModal({ providerId, storageUid, companyId, com
       <label style={{ display: 'flex', gap: '0.625rem', alignItems: 'center', margin: '0.25rem 0 1rem', cursor: 'pointer', fontFamily: 'var(--font-sans)', fontSize: '0.8125rem', color: 'var(--db-text)' }}>
         <input type="checkbox" checked={form.allowOthersJoining !== false} style={{ accentColor: 'var(--db-gold)' }}
           onChange={(e) => set('allowOthersJoining', e.target.checked)} />{T.othersJoining}
+      </label>
+      {/* Dec 7 checklist: a "Women only" badge in the app, and a filter. */}
+      <label style={{ display: 'flex', gap: '0.625rem', alignItems: 'center', margin: '0 0 1rem', cursor: 'pointer', fontFamily: 'var(--font-sans)', fontSize: '0.8125rem', color: 'var(--db-text)' }}>
+        <input type="checkbox" checked={!!form.womenOnly} style={{ accentColor: 'var(--db-gold)' }}
+          onChange={(e) => set('womenOnly', e.target.checked)} />{T.womenOnly}
       </label>
       {/* Minimum age: its own field here, named in the step's subtitle, so it
           is found from the edit summary (Eric, Dec 6: it sat unlabelled in the
