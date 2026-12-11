@@ -156,7 +156,7 @@ gets a line here, newest first. Pure-UI dashboard changes are never listed.
   app's server writes everything about money on it.
   - Dashboard writes: `companyId`, `providerId`, `companyName`, `number`
     ("PB-2612-A1B2C3"), `title`, `startDate` / `endDate` / `dueDate`
-    ("YYYY-MM-DD" or null), `experienceId` (or null), `note`, `currency`
+    ("YYYY-MM-DD" or null), `experienceId` (or null), `note`, `pdfUrl` (the facture as a PDF, or null), `currency`
     ("XOF"), `payers[{ id, name, phone }]` (phone in +country form),
     `lines[{ id, description, unitPrice, qty, payerId | null }]` (whole XOF;
     `payerId` set = that person owes the line, null = anyone on the bill can

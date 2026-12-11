@@ -260,7 +260,10 @@ export default function ReservationsScreen() {
   return (
     <div className="pf-in">
       <ScreenHeader label={L('res_label')} title={L('res_title')} intro={L('res_intro')}
-        aside={<PrimaryButton onClick={() => setScanOpen(true)}><ScanLine size={15} strokeWidth={1.75} /> {L('scan_btn')}</PrimaryButton>} />
+        aside={<span style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+          <Link href="/partner/bills" style={{ padding: '9px 14px', borderRadius: '999px', border: '1px solid var(--pf-border)', color: 'var(--pf-text)', fontFamily: 'var(--font-sans)', fontSize: '12.5px', textDecoration: 'none' }}>{locale === 'fr' ? 'Factures' : 'Bills'}</Link>
+          <PrimaryButton onClick={() => setScanOpen(true)}><ScanLine size={15} strokeWidth={1.75} /> {L('scan_btn')}</PrimaryButton>
+        </span>} />
 
       {/* Search + date, above the status pills (Jordan: find a booking fast). */}
       <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: '10px' }}>

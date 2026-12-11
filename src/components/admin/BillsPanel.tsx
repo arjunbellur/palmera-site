@@ -1,8 +1,10 @@
 'use client'
-// A business's bills, on its admin page: the list, and one editor for a new
-// bill or a draft. (Server side: src/lib/bills.ts, through /api/admin/bills.)
+// A business's bills: the list, and one editor for a new bill or a draft.
+// Used on the admin business page and on the partner's own dashboard; the
+// two differ only in the API they call. (Server side: src/lib/bills.ts.)
 import { useEffect, useState } from 'react'
 import { adminApi } from '@/lib/admin-client'
+import { auth } from '@/lib/firebase'
 import { PrimaryButton, GhostButton, Chip, fieldStyle } from '@/components/partner/ui'
 import type { BillView, BillStatus } from '@/lib/bills'
 
@@ -13,7 +15,18 @@ type Draft = { billId: string | null; title: string; startDate: string; endDate:
 const fmt = (n: number) => new Intl.NumberFormat('fr-FR').format(n)
 const rid = () => Math.random().toString(36).slice(2, 10)
 const TONE: Record<BillStatus, 'neutral' | 'gold' | 'green' | 'alert'> = { draft: 'neutral', sent: 'gold', part_paid: 'gold', paid: 'green', cancelled: 'neutral' }
-const LABEL: Record<BillStatus, string> = { draft: 'Draft', sent: 'Sent', part_paid: 'Partly paid', paid: 'Paid', cancelled: 'Cancelled' }
+const STR = {
+  en: { status: { draft: 'Draft', sent: 'Sent', part_paid: 'Partly paid', paid: 'Paid', cancelled: 'Cancelled' } as Record<BillStatus, string>,
+    loading: 'Loading…', titlePh: 'Bill title, for example New Year stay, 21 guests', from: 'From', to: 'To', payBy: 'Pay by', who: 'Who pays', name: 'Name', addPerson: '+ Add a person',
+    lines: 'Lines', desc: 'Description', price: 'Price', qty: 'Quantity', anyone: 'Anyone', addLine: '+ Add a line', send: 'Send bill', sending: 'Sending…', save: 'Save draft', saving: 'Saving…', cancel: 'Cancel',
+    later: 'Sending opens with the next app update.', none: 'No bills yet', count: (n: number) => `${n} bill${n > 1 ? 's' : ''}`, newBill: 'New bill', paying: 'paying', paid: 'paid', edit: 'Edit', sendShort: 'Send',
+    cancelBill: 'Cancel bill', cancelling: 'Cancelling…', attach: 'Attach the PDF', attaching: 'Adding…', pdf: 'PDF', removePdf: 'Remove PDF', remove: 'Remove' },
+  fr: { status: { draft: 'Brouillon', sent: 'Envoyée', part_paid: 'Payée en partie', paid: 'Payée', cancelled: 'Annulée' } as Record<BillStatus, string>,
+    loading: 'Chargement…', titlePh: 'Titre de la facture, ex. Séjour du Nouvel An, 21 personnes', from: 'Du', to: 'Au', payBy: 'À payer avant le', who: 'Qui paie', name: 'Nom', addPerson: '+ Ajouter une personne',
+    lines: 'Lignes', desc: 'Description', price: 'Prix', qty: 'Quantité', anyone: 'Tout le monde', addLine: '+ Ajouter une ligne', send: 'Envoyer la facture', sending: 'Envoi…', save: 'Enregistrer le brouillon', saving: 'Enregistrement…', cancel: 'Annuler',
+    later: 'L’envoi ouvrira avec la prochaine mise à jour de l’app.', none: 'Aucune facture', count: (n: number) => `${n} facture${n > 1 ? 's' : ''}`, newBill: 'Nouvelle facture', paying: 'payeurs', paid: 'payé', edit: 'Modifier', sendShort: 'Envoyer',
+    cancelBill: 'Annuler la facture', cancelling: 'Annulation…', attach: 'Joindre le PDF', attaching: 'Ajout…', pdf: 'PDF', removePdf: 'Retirer le PDF', remove: 'Retirer' },
+}
 const blank = (): Draft => ({ billId: null, title: '', startDate: '', endDate: '', dueDate: '', payers: [{ id: rid(), name: '', phone: '' }], lines: [{ id: rid(), description: '', unitPrice: '', qty: '1', payerId: '' }] })
 const fromBill = (b: BillView): Draft => ({ billId: b.id, title: b.title, startDate: b.startDate || '', endDate: b.endDate || '', dueDate: b.dueDate || '',
   payers: b.payers.length ? b.payers : blank().payers,
@@ -27,7 +40,8 @@ const faint: React.CSSProperties = { fontFamily: 'var(--font-sans)', fontSize: '
 const x: React.CSSProperties = { width: '30px', height: '38px', flexShrink: 0, background: 'transparent', border: 'none', color: 'var(--pf-faint)', fontSize: '17px', cursor: 'pointer' }
 const add: React.CSSProperties = { background: 'transparent', border: 'none', padding: '6px 0', color: 'var(--pf-gold)', fontFamily: 'var(--font-sans)', fontSize: '12.5px', cursor: 'pointer' }
 
-export default function BillsPanel({ companyId }: { companyId: string }) {
+export default function BillsPanel({ companyId, api = '/api/admin/bills', locale = 'en' }: { companyId: string; api?: string; locale?: 'fr' | 'en' }) {
+  const S = STR[locale]
   const [bills, setBills] = useState<BillView[] | null>(null)
   const [canSend, setCanSend] = useState(false)
   const [draft, setDraft] = useState<Draft | null>(null)
@@ -35,7 +49,7 @@ export default function BillsPanel({ companyId }: { companyId: string }) {
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
 
-  const load = () => adminApi<{ bills: BillView[]; canSend: boolean }>('GET', `/api/admin/bills?companyId=${encodeURIComponent(companyId)}`)
+  const load = () => adminApi<{ bills: BillView[]; canSend: boolean }>('GET', `${api}?companyId=${encodeURIComponent(companyId)}`)
     .then((r) => { setBills(r.bills); setCanSend(r.canSend) }).catch((e) => { setBills([]); setError((e as Error).message) })
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { load() }, [companyId])
@@ -49,20 +63,37 @@ export default function BillsPanel({ companyId }: { companyId: string }) {
     if (!draft) return
     setBusy(thenSend ? 'send' : 'save'); setError('')
     try {
-      const r = await adminApi<{ bill: BillView }>('POST', '/api/admin/bills', draft.billId ? { action: 'update', billId: draft.billId, bill: payload(draft) } : { action: 'create', companyId, bill: payload(draft) })
+      const r = await adminApi<{ bill: BillView }>('POST', api, draft.billId ? { action: 'update', billId: draft.billId, bill: payload(draft) } : { action: 'create', companyId, bill: payload(draft) })
       put(r.bill)
-      if (thenSend) { setDraft(fromBill(r.bill)); put((await adminApi<{ bill: BillView }>('POST', '/api/admin/bills', { action: 'send', billId: r.bill.id })).bill) }
+      if (thenSend) { setDraft(fromBill(r.bill)); put((await adminApi<{ bill: BillView }>('POST', api, { action: 'send', billId: r.bill.id })).bill) }
       setDraft(null)
     } catch (e) { setError((e as Error).message) }
     setBusy('')
   }
   const act = async (action: 'send' | 'cancel', billId: string) => {
     setBusy(action + billId); setError('')
-    try { put((await adminApi<{ bill: BillView }>('POST', '/api/admin/bills', { action, billId })).bill) } catch (e) { setError((e as Error).message) }
+    try { put((await adminApi<{ bill: BillView }>('POST', api, { action, billId })).bill) } catch (e) { setError((e as Error).message) }
     setBusy('')
   }
 
-  if (bills === null) return <p style={faint}>Loading…</p>
+  const attachPdf = async (billId: string, file: File) => {
+    setBusy('pdf' + billId); setError('')
+    try {
+      const body = new FormData(); body.append('billId', billId); body.append('file', file, 'bill.pdf')
+      const res = await fetch(api, { method: 'POST', headers: { authorization: `Bearer ${(await auth.currentUser?.getIdToken()) ?? ''}` }, body })
+      const j = await res.json().catch(() => null)
+      if (!res.ok || !j?.ok) throw new Error(j?.error || (res.status === 413 ? 'That file is too large (4 MB at most).' : 'That did not work. Please try again.'))
+      put(j.bill)
+    } catch (e) { setError((e as Error).message) }
+    setBusy('')
+  }
+  const removePdf = async (billId: string) => {
+    setBusy('pdf' + billId); setError('')
+    try { put((await adminApi<{ bill: BillView }>('POST', api, { action: 'remove_pdf', billId })).bill) } catch (e) { setError((e as Error).message) }
+    setBusy('')
+  }
+
+  if (bills === null) return <p style={faint}>{S.loading}</p>
 
   // ── Editor ────────────────────────────────────────────────────────────────
   if (draft) {
@@ -74,53 +105,53 @@ export default function BillsPanel({ companyId }: { companyId: string }) {
     const open = draft.lines.filter((l) => !l.payerId).reduce((s, l) => s + lineSum(l), 0)
     return (
       <div className="pf-glass" style={{ padding: '22px', borderRadius: '16px', maxWidth: '860px' }}>
-        <input aria-label="Bill title" placeholder="Bill title, for example New Year stay, 21 guests" value={draft.title} onChange={(e) => set({ title: e.target.value })}
+        <input aria-label={S.titlePh} placeholder={S.titlePh} value={draft.title} onChange={(e) => set({ title: e.target.value })}
           style={{ ...f, fontFamily: 'var(--font-display)', fontSize: '17px', fontWeight: 600, minHeight: '46px' }} />
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '10px', marginTop: '10px' }}>
-          {([['startDate', 'From'], ['endDate', 'To'], ['dueDate', 'Pay by']] as const).map(([k, label]) => (
+          {([['startDate', S.from], ['endDate', S.to], ['dueDate', S.payBy]] as const).map(([k, label]) => (
             <label key={k} style={{ ...faint, display: 'grid', gap: '5px' }}>{label}
               <input type="date" value={draft[k]} onChange={(e) => set({ [k]: e.target.value } as Partial<Draft>)} style={{ ...f, colorScheme: 'dark' }} />
             </label>
           ))}
         </div>
 
-        <div style={cap}>Who pays</div>
+        <div style={cap}>{S.who}</div>
         {draft.payers.map((p, i) => (
           <div key={p.id} style={{ display: 'flex', gap: '8px', marginBottom: '8px' }}>
-            <input aria-label={`Person ${i + 1} name`} placeholder="Name" value={p.name} onChange={(e) => setPayer(i, { name: e.target.value })} style={{ ...f, flex: '1 1 0' }} />
+            <input aria-label={`${S.name} ${i + 1}`} placeholder={S.name} value={p.name} onChange={(e) => setPayer(i, { name: e.target.value })} style={{ ...f, flex: '1 1 0' }} />
             <input aria-label={`Person ${i + 1} phone`} placeholder="+221 77 000 00 00" inputMode="tel" value={p.phone} onChange={(e) => setPayer(i, { phone: e.target.value })} style={{ ...f, flex: '1 1 0' }} />
-            <button type="button" aria-label={`Remove person ${i + 1}`} style={x} onClick={() => set({ payers: draft.payers.filter((_, k) => k !== i), lines: draft.lines.map((l) => (l.payerId === p.id ? { ...l, payerId: '' } : l)) })}>×</button>
+            <button type="button" aria-label={`${S.remove} ${i + 1}`} style={x} onClick={() => set({ payers: draft.payers.filter((_, k) => k !== i), lines: draft.lines.map((l) => (l.payerId === p.id ? { ...l, payerId: '' } : l)) })}>×</button>
           </div>
         ))}
-        <button type="button" style={add} onClick={() => set({ payers: [...draft.payers, { id: rid(), name: '', phone: '' }] })}>+ Add a person</button>
+        <button type="button" style={add} onClick={() => set({ payers: [...draft.payers, { id: rid(), name: '', phone: '' }] })}>{S.addPerson}</button>
 
-        <div style={cap}>Lines</div>
+        <div style={cap}>{S.lines}</div>
         {draft.lines.map((l, i) => (
           <div key={l.id} style={{ display: 'flex', gap: '8px', marginBottom: '8px', flexWrap: 'wrap' }}>
-            <input aria-label={`Line ${i + 1} description`} placeholder="Description" value={l.description} onChange={(e) => setLine(i, { description: e.target.value })} style={{ ...f, flex: '3 1 180px' }} />
-            <input aria-label={`Line ${i + 1} price`} placeholder="Price" inputMode="numeric" value={l.unitPrice ? fmt(parseInt(l.unitPrice, 10)) : ''} onChange={(e) => setLine(i, { unitPrice: digits(e.target.value) })} style={{ ...f, flex: '1 1 96px', textAlign: 'right' }} />
-            <input aria-label={`Line ${i + 1} quantity`} inputMode="numeric" value={l.qty} onChange={(e) => setLine(i, { qty: digits(e.target.value) })} style={{ ...f, flex: '0 0 56px', width: '56px', textAlign: 'center' }} />
-            <select aria-label={`Line ${i + 1} paid by`} value={l.payerId} onChange={(e) => setLine(i, { payerId: e.target.value })} style={{ ...f, flex: '1 1 130px' }}>
-              <option value="">Anyone</option>
+            <input aria-label={`${S.desc} ${i + 1}`} placeholder={S.desc} value={l.description} onChange={(e) => setLine(i, { description: e.target.value })} style={{ ...f, flex: '3 1 180px' }} />
+            <input aria-label={`${S.price} ${i + 1}`} placeholder={S.price} inputMode="numeric" value={l.unitPrice ? fmt(parseInt(l.unitPrice, 10)) : ''} onChange={(e) => setLine(i, { unitPrice: digits(e.target.value) })} style={{ ...f, flex: '1 1 96px', textAlign: 'right' }} />
+            <input aria-label={`${S.qty} ${i + 1}`} inputMode="numeric" value={l.qty} onChange={(e) => setLine(i, { qty: digits(e.target.value) })} style={{ ...f, flex: '0 0 56px', width: '56px', textAlign: 'center' }} />
+            <select aria-label={`${S.who} ${i + 1}`} value={l.payerId} onChange={(e) => setLine(i, { payerId: e.target.value })} style={{ ...f, flex: '1 1 130px' }}>
+              <option value="">{S.anyone}</option>
               {named.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
             </select>
-            <button type="button" aria-label={`Remove line ${i + 1}`} style={x} onClick={() => set({ lines: draft.lines.filter((_, k) => k !== i) })}>×</button>
+            <button type="button" aria-label={`${S.remove} ${S.lines} ${i + 1}`} style={x} onClick={() => set({ lines: draft.lines.filter((_, k) => k !== i) })}>×</button>
           </div>
         ))}
-        <button type="button" style={add} onClick={() => set({ lines: [...draft.lines, { id: rid(), description: '', unitPrice: '', qty: '1', payerId: '' }] })}>+ Add a line</button>
+        <button type="button" style={add} onClick={() => set({ lines: [...draft.lines, { id: rid(), description: '', unitPrice: '', qty: '1', payerId: '' }] })}>{S.addLine}</button>
 
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px 18px', alignItems: 'baseline', marginTop: '20px', paddingTop: '16px', borderTop: '1px solid var(--pf-border)' }}>
           <span style={{ fontFamily: 'var(--font-display)', fontSize: '24px', fontWeight: 600, color: 'var(--pf-text)' }}>{fmt(total)} <span style={{ fontSize: '13px', color: 'var(--pf-faint)', fontWeight: 400 }}>XOF</span></span>
           {named.map((p) => { const s = draft.lines.filter((l) => l.payerId === p.id).reduce((t, l) => t + lineSum(l), 0); return s > 0 ? <span key={p.id} style={faint}>{p.name} {fmt(s)}</span> : null })}
-          {open > 0 && open < total && <span style={faint}>Anyone {fmt(open)}</span>}
+          {open > 0 && open < total && <span style={faint}>{S.anyone} {fmt(open)}</span>}
         </div>
         {error && <p role="alert" style={{ ...faint, color: 'var(--pf-alert)', margin: '12px 0 0' }}>{error}</p>}
         <div style={{ display: 'flex', gap: '10px', alignItems: 'center', marginTop: '16px', flexWrap: 'wrap' }}>
-          {canSend && <PrimaryButton onClick={() => save(true)} disabled={!!busy}>{busy === 'send' ? 'Sending…' : 'Send bill'}</PrimaryButton>}
-          {canSend ? <GhostButton onClick={() => save(false)} disabled={!!busy}>{busy === 'save' ? 'Saving…' : 'Save draft'}</GhostButton>
-            : <PrimaryButton onClick={() => save(false)} disabled={!!busy}>{busy === 'save' ? 'Saving…' : 'Save draft'}</PrimaryButton>}
-          <GhostButton onClick={() => { setDraft(null); setError('') }} disabled={!!busy}>Cancel</GhostButton>
-          {!canSend && <span style={faint}>Sending opens with the next app update.</span>}
+          {canSend && <PrimaryButton onClick={() => save(true)} disabled={!!busy}>{busy === 'send' ? S.sending : S.send}</PrimaryButton>}
+          {canSend ? <GhostButton onClick={() => save(false)} disabled={!!busy}>{busy === 'save' ? S.saving : S.save}</GhostButton>
+            : <PrimaryButton onClick={() => save(false)} disabled={!!busy}>{busy === 'save' ? S.saving : S.save}</PrimaryButton>}
+          <GhostButton onClick={() => { setDraft(null); setError('') }} disabled={!!busy}>{S.cancel}</GhostButton>
+          {!canSend && <span style={faint}>{S.later}</span>}
         </div>
       </div>
     )
@@ -130,8 +161,8 @@ export default function BillsPanel({ companyId }: { companyId: string }) {
   return (
     <div style={{ maxWidth: '860px' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px' }}>
-        <span style={faint}>{bills.length ? `${bills.length} bill${bills.length > 1 ? 's' : ''}` : 'No bills yet'}</span>
-        <PrimaryButton onClick={() => { setError(''); setDraft(blank()) }}>New bill</PrimaryButton>
+        <span style={faint}>{bills.length ? S.count(bills.length) : S.none}</span>
+        <PrimaryButton onClick={() => { setError(''); setDraft(blank()) }}>{S.newBill}</PrimaryButton>
       </div>
       {error && <p role="alert" style={{ ...faint, color: 'var(--pf-alert)', margin: '0 0 12px' }}>{error}</p>}
       {bills.map((b) => {
@@ -143,13 +174,13 @@ export default function BillsPanel({ companyId }: { companyId: string }) {
               style={{ width: '100%', display: 'flex', alignItems: 'center', gap: '14px', padding: '16px 18px', background: 'transparent', border: 'none', cursor: 'pointer', textAlign: 'left' }}>
               <span style={{ flex: 1, minWidth: 0 }}>
                 <span style={{ display: 'block', fontFamily: 'var(--font-display)', fontSize: '15px', fontWeight: 600, color: 'var(--pf-text)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{b.title}</span>
-                <span style={faint}>{b.number} · {b.payers.length} paying{b.dueDate ? ` · pay by ${new Date(`${b.dueDate}T12:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}` : ''}</span>
+                <span style={faint}>{b.number} · {b.payers.length} {S.paying}{b.dueDate ? ` · ${S.payBy.toLowerCase()} ${new Date(`${b.dueDate}T12:00:00`).toLocaleDateString(locale === 'fr' ? 'fr-FR' : 'en-GB', { day: 'numeric', month: 'short' })}` : ''}</span>
               </span>
               <span style={{ textAlign: 'right' }}>
                 <span style={{ display: 'block', fontFamily: 'var(--font-display)', fontSize: '16px', fontWeight: 600, color: 'var(--pf-text)' }}>{fmt(b.total)} <span style={{ ...faint, fontSize: '11px' }}>XOF</span></span>
-                {b.status !== 'draft' && b.status !== 'cancelled' && <span style={{ ...faint, color: pct === 100 ? 'var(--pf-success)' : 'var(--pf-faint)' }}>{fmt(b.paidTotal)} paid</span>}
+                {b.status !== 'draft' && b.status !== 'cancelled' && <span style={{ ...faint, color: pct === 100 ? 'var(--pf-success)' : 'var(--pf-faint)' }}>{fmt(b.paidTotal)} {S.paid}</span>}
               </span>
-              <Chip tone={TONE[b.status]}>{LABEL[b.status]}</Chip>
+              <Chip tone={TONE[b.status]}>{S.status[b.status]}</Chip>
             </button>
             {b.status !== 'draft' && b.status !== 'cancelled' && <div style={{ height: '3px', background: 'var(--pf-border)' }}><div style={{ width: `${pct}%`, height: '100%', background: 'var(--pf-success)' }} /></div>}
             {isOpen && (
@@ -157,15 +188,20 @@ export default function BillsPanel({ companyId }: { companyId: string }) {
                 {b.lines.map((l) => (
                   <div key={l.id} style={{ display: 'flex', gap: '12px', padding: '9px 0', borderTop: '1px solid var(--pf-border)', fontFamily: 'var(--font-sans)', fontSize: '12.5px', color: 'var(--pf-text)' }}>
                     <span style={{ flex: 1 }}>{l.qty > 1 ? `${l.qty} × ` : ''}{l.description}</span>
-                    <span style={{ color: 'var(--pf-faint)' }}>{b.payers.find((p) => p.id === l.payerId)?.name || 'Anyone'}</span>
+                    <span style={{ color: 'var(--pf-faint)' }}>{b.payers.find((p) => p.id === l.payerId)?.name || S.anyone}</span>
                     <span style={{ minWidth: '84px', textAlign: 'right' }}>{fmt(l.unitPrice * l.qty)}</span>
                   </div>
                 ))}
                 <div style={{ display: 'flex', gap: '8px', marginTop: '14px', flexWrap: 'wrap', alignItems: 'center' }}>
-                  {b.status === 'draft' && <PrimaryButton onClick={() => { setError(''); setDraft(fromBill(b)) }}>Edit</PrimaryButton>}
-                  {b.status === 'draft' && canSend && <GhostButton onClick={() => act('send', b.id)} disabled={!!busy}>{busy === 'send' + b.id ? 'Sending…' : 'Send'}</GhostButton>}
-                  {b.status === 'sent' && b.paidTotal === 0 && <GhostButton onClick={() => { setError(''); setDraft(fromBill(b)) }}>Edit</GhostButton>}
-                  {(b.status === 'draft' || b.status === 'sent') && b.paidTotal === 0 && <GhostButton tone="alert" onClick={() => act('cancel', b.id)} disabled={!!busy}>{busy === 'cancel' + b.id ? 'Cancelling…' : 'Cancel bill'}</GhostButton>}
+                  {b.status === 'draft' && <PrimaryButton onClick={() => { setError(''); setDraft(fromBill(b)) }}>{S.edit}</PrimaryButton>}
+                  {b.status === 'draft' && canSend && <GhostButton onClick={() => act('send', b.id)} disabled={!!busy}>{busy === 'send' + b.id ? S.sending : S.sendShort}</GhostButton>}
+                  {b.status === 'sent' && b.paidTotal === 0 && <GhostButton onClick={() => { setError(''); setDraft(fromBill(b)) }}>{S.edit}</GhostButton>}
+                  {(b.status === 'draft' || b.status === 'sent') && b.paidTotal === 0 && <GhostButton tone="alert" onClick={() => act('cancel', b.id)} disabled={!!busy}>{busy === 'cancel' + b.id ? S.cancelling : S.cancelBill}</GhostButton>}
+                  {b.pdfUrl && <a href={b.pdfUrl} target="_blank" rel="noreferrer" style={{ ...faint, color: 'var(--pf-gold)', textDecoration: 'none', marginLeft: 'auto' }}>{S.pdf} ↗</a>}
+                  {b.status !== 'cancelled' && (b.pdfUrl
+                    ? <GhostButton onClick={() => removePdf(b.id)} disabled={!!busy}>{S.removePdf}</GhostButton>
+                    : <label style={{ ...faint, color: 'var(--pf-gold)', cursor: 'pointer', marginLeft: 'auto' }}>{busy === 'pdf' + b.id ? S.attaching : S.attach}
+                        <input type="file" accept="application/pdf" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) attachPdf(b.id, f) }} /></label>)}
                 </div>
               </div>
             )}

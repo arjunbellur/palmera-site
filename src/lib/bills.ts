@@ -8,6 +8,8 @@
 import { randomBytes } from 'crypto'
 import { FieldValue } from 'firebase-admin/firestore'
 import { adminDb } from '@/lib/firebase-admin'
+import { MAX_UPLOAD_BYTES } from '@/lib/media-import'
+import { storeImage } from '@/lib/partner-intake'
 
 export class BillError extends Error {
   constructor(message: string, public status = 400) { super(message) }
@@ -19,6 +21,8 @@ export interface BillInput { title?: unknown; startDate?: unknown; endDate?: unk
 export interface BillView {
   id: string; companyId: string; companyName: string; number: string; title: string; status: BillStatus
   startDate: string | null; endDate: string | null; dueDate: string | null; experienceId: string | null; note: string
+  /** The business's own facture, as a PDF, when one was attached. */
+  pdfUrl: string | null
   currency: 'XOF'; payers: BillPayer[]; lines: BillLine[]
   total: number; paidTotal: number
   /** What each person owes from the lines given to them, and what is still open to anyone. */
@@ -85,6 +89,7 @@ function view(id: string, d: FirebaseFirestore.DocumentData): BillView {
   return {
     id, companyId: String(d.companyId || ''), companyName: String(d.companyName || ''), number: String(d.number || ''), title: String(d.title || ''), status: (d.status || 'draft') as BillStatus,
     startDate: d.startDate ?? null, endDate: d.endDate ?? null, dueDate: d.dueDate ?? null, experienceId: d.experienceId ?? null, note: String(d.note || ''),
+    pdfUrl: typeof d.pdfUrl === 'string' && d.pdfUrl ? d.pdfUrl : null,
     currency: 'XOF', payers, lines, total: billTotal(lines), paidTotal: Number(d.paidTotal) || 0,
     owed: payers.map((p) => ({ payerId: p.id, name: p.name, amount: billTotal(lines.filter((l) => l.payerId === p.id)) })),
     unassigned: billTotal(lines.filter((l) => !l.payerId)),
@@ -158,6 +163,25 @@ export async function cancelBill(args: { billId: string; by: string }): Promise<
   audit('bill_cancelled', args.by, { billId: args.billId })
   return view(args.billId, { ...d, status: 'cancelled' })
 }
+
+/** Attach the business's own facture (PDF), or take it off with `buf: null`. */
+export async function setBillPdf(args: { billId: string; by: string; buf: Buffer | null }): Promise<BillView> {
+  const { ref, d } = await load(args.billId)
+  if (d.status === 'cancelled') throw new BillError('a cancelled bill cannot be changed')
+  let pdfUrl: string | null = null
+  if (args.buf) {
+    if (args.buf.length === 0 || args.buf.length > MAX_UPLOAD_BYTES) throw new BillError('that file is too large (4 MB at most)', 413)
+    if (!args.buf.subarray(0, 1024).includes('%PDF-')) throw new BillError('only a PDF can be attached to a bill', 415)
+    const owner = String(d.providerId || 'unassigned').replace(/[^A-Za-z0-9_-]/g, '') || 'unassigned'
+    pdfUrl = await storeImage(`partners/${owner}/bills/${args.billId}_${randomBytes(6).toString('hex')}.pdf`, args.buf, 'application/pdf')
+  }
+  await ref.update({ pdfUrl, updatedAt: FieldValue.serverTimestamp() })
+  audit(pdfUrl ? 'bill_pdf_attached' : 'bill_pdf_removed', args.by, { billId: args.billId })
+  return view(args.billId, { ...d, pdfUrl })
+}
+
+/** Which business a bill belongs to (for access checks). */
+export async function billCompany(billId: string): Promise<string> { const { d } = await load(billId); return String(d.companyId || '') }
 
 export async function getBill(billId: string): Promise<BillView> { const { d } = await load(billId); return view(billId, d) }
 
