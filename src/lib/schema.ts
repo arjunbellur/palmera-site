@@ -278,6 +278,10 @@ export interface Experience {
   allowRecurring?: boolean | null
   /** Dec 7 checklist: "Women only" badge and filter in the apps. */
   womenOnly?: boolean | null
+  /** Dec 7 checklist: spots per date; the apps show "Spots left". */
+  totalSpots?: number | null
+  /** Push followers / savers each time spots left drops by this (default 20). */
+  spotsAlertEvery?: number | null
   /** The description in the other language. The apps show
    *  `descriptionI18n[lang]` when present, else `description`. */
   descriptionI18n?: { en?: string; fr?: string } | null
