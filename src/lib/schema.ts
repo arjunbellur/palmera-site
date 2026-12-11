@@ -308,6 +308,12 @@ export interface Experience {
   // the editor and the AI connector's set_listing_menu offer it only there.
   menuUrl?: string | null
   menuType?: 'pdf' | 'image' | null
+  /** Jordan (Dec 10): more than one menu (food, drinks). `menuUrl` /
+   *  `menuType` stay written as the FIRST one, for builds that read one. */
+  menus?: { label: string; url: string; type: 'pdf' | 'image' }[] | null
+  /** Jordan (Dec 10): `false` hides the "others joining" counter at
+   *  checkout for this listing. Absent or true = shown, as today. */
+  allowOthersJoining?: boolean | null
   lat: number | null              // the app's map pin: set with the pin picker, or read from mapsLink when it carries coordinates. The apps never read mapsLink.
   lng: number | null
   /** REMOVED as a concept (Jordan, 2026-08-23). A listing has no duration —
@@ -363,6 +369,12 @@ export interface Option {
   /** Eric (Dec 4) P1-3: people a table includes (entry included). */
   peopleIncluded?: number | null
   // ── Jordan, Dec 10 Part 3 (Seven's tables). All optional and additive. ──
+  /** How many of this option can be sold for one night (one date). Null =
+   *  no limit. The payment server counts what is booked and refuses past it. */
+  stockPerNight?: number | null
+  /** Of that stock, how many the venue sold elsewhere (door, phone). Taken
+   *  off what is left. For a dated event only: the listing is one night. */
+  soldOutside?: number | null
   /** Sold out by hand: still on the listing, greyed, not bookable. Written
    *  together with `active: false`, so an app build that does not read this
    *  yet simply hides the option instead of selling it. `active: false`

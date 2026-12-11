@@ -133,6 +133,23 @@ time-based mails (12h partner reminder, member day-before reminder).
 Every dashboard change that touches documents/rules/indexes the app consumes
 gets a line here, newest first. Pure-UI dashboard changes are never listed.
 
+- 2026-12-10 ⚠ **Stock, several menus, others joining** (all optional and
+  additive; nothing changes for a build that ignores them).
+  - `experiences/{id}/options/{optionId}.stockPerNight` (whole number or
+    null = no limit), on options of a `tickets` or `tables` set only: how
+    many can be sold for one date. `soldOutside` (whole number or null), on
+    dated events only: of that stock, how many the venue sold elsewhere.
+    Left for a date = `stockPerNight − soldOutside − quantity already booked
+    for that date` (bookings not cancelled or declined). **The dashboard only
+    stores the numbers: the count and the refusal at 0 are the app's and the
+    server's.** At 0 left the option reads as sold out for that date.
+  - `experiences.menus = [{ label, url, type: 'pdf' | 'image' }]`, up to 4.
+    `menuUrl` / `menuType` are still written and always equal the first
+    entry, so a build that reads one menu shows the first. `label` may be
+    empty when there is only one.
+  - `experiences.allowOthersJoining` (boolean; absent = true). `false` =
+    hide the "others joining" counter at checkout for this listing.
+
 - 2026-12-10 ⚠ **NEW collection `bills/{id}` (proposed, to agree before the
   app builds on it).** A business bills a group; the group pays it between
   them in the app. The dashboard and the AI connector write the bill; the

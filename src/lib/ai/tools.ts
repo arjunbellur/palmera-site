@@ -109,6 +109,7 @@ const LISTING_PROPS: Json = {
   occupancyPrices: { type: 'array', maxItems: 20, description: 'Stays: nightly price by number of guests, replacing price for that party size. Giving this on an update replaces the list.',
     items: { type: 'object', additionalProperties: false, required: ['guests', 'price'], properties: { guests: { type: 'integer', minimum: 1 }, price: { type: 'integer', minimum: 1 } } } },
   comingSoon: { type: 'boolean', description: 'Show the listing with a "Coming soon" label and switch booking off.' },
+  othersCanJoin: { type: 'boolean', description: 'false hides the "others joining" counter at checkout (a table that sets the party size). Default true.' },
   minAge: { type: ['integer', 'null'], minimum: 0, maximum: 99, description: 'Minimum age, for example 18. Guests confirm it when they book.' },
   priceUnit: { type: 'string', enum: ['flat', 'per_person'], description: 'flat = for the whole group; per_person = multiplied by guests. Default flat.' },
   confirmationType: { type: 'string', enum: ['instant', 'provider_confirmed'], description: 'instant = confirmed on booking; provider_confirmed = the business accepts each request (default).' },
@@ -143,6 +144,8 @@ const LISTING_PROPS: Json = {
         peopleMin: { type: ['integer', 'null'], minimum: 1, maximum: 100, description: 'Tables that seat a range ("9 to 12 people"): the smallest party. Send with peopleMax.' },
         peopleMax: { type: ['integer', 'null'], minimum: 1, maximum: 100, description: 'Tables that seat a range: the largest party.' },
         minimumSpend: { type: 'boolean', description: 'Tables: the price is a minimum spend, paid in full up front and credited at the venue.' },
+        stock: { type: ['integer', 'null'], minimum: 0, description: 'Tickets and tables: how many can be sold for one night. Leave out for no limit.' },
+        soldOutside: { type: ['integer', 'null'], minimum: 0, description: 'Dated events: of that stock, how many the venue sold outside Palmera. Taken off what is left.' },
         soldOut: { type: 'boolean', description: 'Sold out: taken off sale now. It stays on the listing so it can go back on sale; apps that support it show it greyed.' },
         hidden: { type: 'boolean', description: 'Switched off: not shown in the app, kept on the listing for later (a table type not offered for now).' },
         occupancyPrices: { type: 'array', maxItems: 20, description: 'The option\'s price by number of guests, like a hotel rate card: half board is [{guests:1,price:10000},{guests:2,price:20000}]. A party pays the row for its size, else the next larger row, else the last row. Use this instead of price (price is then set to the smallest party\'s row). Not for tickets, tables or extra_guests sets. With perNight the amounts are per night. The apps do not read this table yet: until they do, every party is charged the first row, so say so when you set it on a live listing.',
@@ -653,7 +656,9 @@ export const TOOLS: ToolDef[] = [
     inputSchema: { type: 'object', additionalProperties: false, required: ['listingIds'], properties: {
       listingIds: { type: 'array', minItems: 1, maxItems: 20, items: { type: 'string' }, description: 'The listings that get this menu, for example every listing of one venue.' },
       menuUrl: { type: 'string', description: 'https link to the PDF or image. A menu link already stored by Palmera (menu.url from get_listing) is reused without copying, which is how to give one listing\'s menu to another.' },
-      remove: { type: 'boolean', description: 'Send true, without menuUrl, to take the menu off these listings.' },
+      remove: { type: 'boolean', description: 'Send true, without menuUrl, to take every menu off these listings.' },
+      label: { type: 'string', maxLength: 40, description: 'The menu\'s name when a listing has more than one, for example "Food" or "Drinks".' },
+      add: { type: 'boolean', description: 'Send true to ADD this menu beside the ones the listing has (up to 4), instead of replacing them. Today\'s apps show only the first menu until they are updated.' },
       dryRun: { type: 'boolean' }, confirmLive: CONFIRM_LIVE } },
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
     run: async (a, key) => {
@@ -685,7 +690,13 @@ export const TOOLS: ToolDef[] = [
         catch (e) { if (e instanceof MediaError) throw new ToolError(`${e.message} Nothing was changed.`); throw e }
       }
       const batch = adminDb().batch()
-      for (const l of loaded) batch.update(l.ref, { menuUrl: menu ? menu.url : null, menuType: menu ? menu.kind : null, updatedAt: FieldValue.serverTimestamp() })
+      const label = a.label ? str(a.label, 40) : ''
+      for (const l of loaded) {
+        const had = (Array.isArray(l.e.menus) && l.e.menus.length ? l.e.menus : l.e.menuUrl ? [{ label: '', url: String(l.e.menuUrl), type: l.e.menuType === 'pdf' ? 'pdf' : 'image' }] : []) as { label: string; url: string; type: 'pdf' | 'image' }[]
+        const mine = menu ? [{ label, url: menu.url, type: menu.kind }] : []
+        const menus = (menu && a.add === true ? [...had.filter((m) => m.url !== menu!.url), ...mine] : mine).slice(0, 4)
+        batch.update(l.ref, { menus, menuUrl: menus[0]?.url ?? null, menuType: menus[0]?.type ?? null, updatedAt: FieldValue.serverTimestamp() })
+      }
       await batch.commit()
       await Promise.all(loaded.map((l) => logAudit(key, 'set_listing_menu', { listingId: l.id, remove, from: remove ? null : link }, { ok: true, summary: `Menu ${remove ? 'removed from' : (l.e.menuUrl ? 'replaced on' : 'added to')} "${l.e.title}" (${l.e.status})`, targetId: l.id })))
       return { saved: true, menu: menu ? { url: menu.url, type: menu.kind } : null, listings: rows.map(({ hadMenu, ...r }) => ({ ...r, change: remove ? (hadMenu ? 'removed' : 'had none') : (hadMenu ? 'replaced' : 'added') })) }

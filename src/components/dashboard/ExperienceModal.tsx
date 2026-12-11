@@ -129,6 +129,9 @@ const M = {
     fromOptions: 'Le prix vient uniquement des options (billets, tables, types de chambre)',
     fromOptionsHint: 'Laissez le prix de base à 0 : le client paie seulement ce qu’il choisit. Ajoutez les options à l’étape « Choix et extras ».',
     needPricedOption: 'Ajoutez au moins une option avec un prix (un billet, une table…).',
+    zeroBookable: 'Un client peut réserver pour 0 F : rien ne l’oblige à prendre un billet ou une table. Passez ce choix en « un seul choix, obligatoire ».',
+    stock: 'Stock', stockPh: 'Illimité', soldOutside: 'Vendus ailleurs', squarePreview: 'Dans l’app',
+    menuName: 'Nom du menu', menuNamePh: 'ex. Carte, Boissons', addMenu: '+ Ajouter un menu', othersJoining: 'D’autres personnes peuvent se joindre',
     listingState: 'Visibilité et accès',
     comingSoon: 'Bientôt disponible',
     comingSoonDesc: 'L’expérience est visible avec l’étiquette « Bientôt » mais la réservation est fermée.',
@@ -276,6 +279,9 @@ const M = {
     fromOptions: 'The price comes only from the options (tickets, tables, room types)',
     fromOptionsHint: 'Leave the base price at 0: guests pay only for what they pick. Add the options in the Choices and extras step.',
     needPricedOption: 'Add at least one option with a price (a ticket, a table…).',
+    zeroBookable: 'A guest can book this for 0 F: nothing makes them take a ticket or a table. Make that set "choose one, required".',
+    stock: 'Stock', stockPh: 'No limit', soldOutside: 'Sold elsewhere', squarePreview: 'In the app',
+    menuName: 'Menu name', menuNamePh: 'e.g. Food, Drinks', addMenu: '+ Add a menu', othersJoining: 'Others can join',
     listingState: 'Visibility and access',
     comingSoon: 'Coming soon',
     comingSoonDesc: 'The listing shows with a "Coming soon" label but booking is off.',
@@ -528,6 +534,11 @@ export default function ExperienceModal({ providerId, storageUid, companyId, com
   // open on a section summary that jumps straight to the right screen.
   const [view, setView] = useState<'summary' | 'steps'>(experience ? 'summary' : 'steps')
   const [photoOpen, setPhotoOpen] = useState<Record<string, boolean>>({})
+  const [menuRows, setMenuRows] = useState<{ key: string; label: string; url: string; type: 'pdf' | 'image' }[]>(() => {
+    const saved = (experience?.menus ?? []).filter((m) => m?.url)
+    const rows = saved.length ? saved : experience?.menuUrl ? [{ label: '', url: experience.menuUrl, type: experience.menuType || 'image' as const }] : []
+    return rows.map((m, i) => ({ key: `m${i}`, label: m.label || '', url: m.url, type: m.type === 'pdf' ? 'pdf' as const : 'image' as const }))
+  })
 
   const [form, setForm] = useState<Partial<Experience>>(() => ({
     mode: 'paid', priceUnit: 'flat', currency: 'XOF', confirmationType: 'provider_confirmed',
@@ -613,6 +624,10 @@ export default function ExperienceModal({ providerId, storageUid, companyId, com
   // tables, room types): base price 0, the guest pays what they pick.
   const [priceFromOptions, setPriceFromOptions] = useState<boolean>(() => experience?.mode === 'paid' && !experience?.price)
   const pricedOption = groups.some((g) => g.options.some((o) => optionHasPrice(o)))
+  // Paid, priced by its options, yet no required set where every choice on
+  // sale has a price: the guest can check out with nothing (Jordan, Dec 10).
+  const zeroBookable = isPaid && priceFromOptions && pricedOption && !form.comingSoon
+    && !groups.some((g) => g.required && g.options.filter((o) => o.active !== false).length > 0 && g.options.filter((o) => o.active !== false).every((o) => optionHasPrice(o)))
   const stayListing = form.mainCategory ? form.mainCategory === 'stay' : (form.category === 'hotels' || form.category === 'villas')
   // A short Maps link (maps.app.goo.gl) hides its coordinates behind a
   // redirect. The apps place the pin from lat/lng only, so look them up.
@@ -736,8 +751,10 @@ export default function ExperienceModal({ providerId, storageUid, companyId, com
     // 2026-09-10) — derived from our `schedule` on every save so both sides
     // agree without either changing its model. Null → don't write the keys.
     const appHours = availabilityFromSchedule(scheduleType, schedule)
+    const menus = menuRows.filter((m) => m.url).map((m) => ({ label: m.label.trim().slice(0, 40), url: m.url, type: m.type }))
+    const menuFields = { menus, menuUrl: menus[0]?.url ?? null, menuType: menus[0]?.type ?? null }
     await onSave(
-      { ...form, scheduleType, minGuests, maxGuests, eventDate, eventEnd, schedule, optionGroups, providerId, companyId, status, active: status === 'published',
+      { ...form, ...menuFields, allowOthersJoining: form.allowOthersJoining !== false, scheduleType, minGuests, maxGuests, eventDate, eventEnd, schedule, optionGroups, providerId, companyId, status, active: status === 'published',
         ...(appHours ?? {}),
         duration: '', durationValue: null, durationUnit: null, // no such concept (Jordan, 2026-08-23)
         // Samson reads this one number (Dashboard Time call): hours before the
@@ -883,6 +900,9 @@ export default function ExperienceModal({ providerId, storageUid, companyId, com
       {isPaid && priceFromOptions && !pricedOption && (
         <p style={{ fontSize: '0.75rem', color: 'var(--db-alert)', fontFamily: 'var(--font-sans)', margin: '0 0 0.75rem' }}>{T.needPricedOption}</p>
       )}
+      {zeroBookable && (
+        <p role="alert" style={{ fontSize: '0.75rem', color: 'var(--db-alert)', fontFamily: 'var(--font-sans)', margin: '0 0 0.75rem' }}>{T.zeroBookable}</p>
+      )}
 
       {isPaid && !priceFromOptions && (
         <div style={rowStyle}>
@@ -1002,6 +1022,10 @@ export default function ExperienceModal({ providerId, storageUid, companyId, com
       {groupInverted && (
         <p style={{ fontSize: '0.75rem', color: 'var(--db-alert)', fontFamily: 'var(--font-sans)', margin: '-0.5rem 0 1rem' }}>{T.groupWarn}</p>
       )}
+      <label style={{ display: 'flex', gap: '0.625rem', alignItems: 'center', margin: '0.25rem 0 1rem', cursor: 'pointer', fontFamily: 'var(--font-sans)', fontSize: '0.8125rem', color: 'var(--db-text)' }}>
+        <input type="checkbox" checked={form.allowOthersJoining !== false} style={{ accentColor: 'var(--db-gold)' }}
+          onChange={(e) => set('allowOthersJoining', e.target.checked)} />{T.othersJoining}
+      </label>
       {/* Minimum age: its own field here, named in the step's subtitle, so it
           is found from the edit summary (Eric, Dec 6: it sat unlabelled in the
           pricing step and read as missing). */}
@@ -1169,6 +1193,14 @@ export default function ExperienceModal({ providerId, storageUid, companyId, com
       <div style={{ marginBottom: '1rem' }}>
         <label style={labelStyle}>{T.mainPhoto} {!form.img && <span style={{ color: 'var(--db-alert)' }}>{T.needPub}</span>}</label>
         <PhotoUpload uid={uploadUid} label={T.mainPhoto} fieldName={`experience_${experience?.id || 'new'}_hero`} existingUrl={form.img} onUploaded={(url) => set('img', url)} hint={T.photoHint} />
+        {form.img && (
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginTop: '-0.25rem' }}>
+            {/* The apps show the main photo as a square, cut from the centre. */}
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={form.img} alt="" style={{ width: '5.5rem', height: '5.5rem', objectFit: 'cover', borderRadius: '0.75rem', border: '1px solid var(--db-border)' }} />
+            <span style={hintStyle}>{T.squarePreview}</span>
+          </div>
+        )}
       </div>
       <div style={{ marginBottom: '1.25rem' }}>
         <label style={labelStyle}>{T.morePhotos}</label>
@@ -1188,14 +1220,35 @@ export default function ExperienceModal({ providerId, storageUid, companyId, com
             beach clubs, nightclubs, lounges, parties), for the partner and for
             an admin alike. A menu already attached stays reachable so it can
             be replaced or removed. Optional; PDF or image. */}
-        {(takesMenu(form) || !!form.menuUrl) && (
+        {(takesMenu(form) || menuRows.length > 0) && (
           <div style={{ marginBottom: '1.25rem' }}>
             <label style={labelStyle}>{T.menuLabel}</label>
             <p style={{ ...hintStyle, margin: '0 0 0.625rem' }}>{T.menuHint}</p>
-            <MenuUpload uid={uploadUid} fieldName={`experience_${experience?.id || 'new'}_menu`}
-              existingUrl={form.menuUrl} existingKind={form.menuType}
-              onUploaded={(url, kind) => setForm((f) => ({ ...f, menuUrl: url, menuType: kind }))}
-              onRemove={() => setForm((f) => ({ ...f, menuUrl: null, menuType: null }))} />
+            {(() => {
+              // One row per menu; the first is the one older app builds show.
+              const list = menuRows.length ? menuRows : [{ key: 'm0', label: '', url: '', type: 'image' as const }]
+              const put = (next: typeof menuRows) => setMenuRows(next)
+              return (
+                <>
+                  {list.map((m, i) => (
+                    <div key={m.key} style={{ marginBottom: '0.75rem' }}>
+                      {list.length > 1 && (
+                        <input aria-label={T.menuName} placeholder={T.menuNamePh} value={m.label} maxLength={40} style={{ ...inputStyle, marginBottom: '0.5rem', maxWidth: '16rem' }}
+                          onChange={(e) => put(list.map((x, k) => (k === i ? { ...x, label: e.target.value } : x)))} />
+                      )}
+                      <MenuUpload uid={uploadUid} fieldName={`experience_${experience?.id || 'new'}_menu`}
+                        existingUrl={m.url || null} existingKind={m.type}
+                        onUploaded={(url, kind) => put(list.map((x, k) => (k === i ? { ...x, url, type: kind } : x)))}
+                        onRemove={() => put(list.filter((_, k) => k !== i))} />
+                    </div>
+                  ))}
+                  {list.every((m) => m.url) && list.length < 4 && (
+                    <button type="button" onClick={() => put([...list, { key: `m${Date.now()}`, label: '', url: '', type: 'image' }])}
+                      style={{ background: 'none', border: 'none', padding: 0, color: 'var(--db-gold)', fontFamily: 'var(--font-sans)', fontSize: '0.75rem', cursor: 'pointer' }}>{T.addMenu}</button>
+                  )}
+                </>
+              )
+            })()}
           </div>
         )}
         <label style={labelStyle}>{T.describe}</label>
@@ -1449,6 +1502,24 @@ export default function ExperienceModal({ providerId, storageUid, companyId, com
                               <input type="checkbox" checked={!!o.minimumSpend} style={{ accentColor: 'var(--db-gold)' }}
                                 onChange={(e) => updateOptionAt(g.id, i, { minimumSpend: e.target.checked })} />{T.minimumSpend}
                             </label>
+                          </>
+                        )
+                      })()}
+                      {(g.kind === 'tables' || g.kind === 'tickets') && (() => {
+                        const num = (v: string) => { const t = v.replace(/[^0-9]/g, ''); return t === '' ? null : Math.min(100000, parseInt(t, 10)) }
+                        const box: React.CSSProperties = { ...inputStyle, width: '5rem', textAlign: 'center', padding: '0.375rem 0.25rem' }
+                        return (
+                          <>
+                            <div>
+                              <label style={miniLabel}>{T.stock}</label>
+                              <input inputMode="numeric" aria-label={T.stock} placeholder={T.stockPh} style={box} value={o.stockPerNight ?? ''} onChange={(e) => { const n = num(e.target.value); updateOptionAt(g.id, i, { stockPerNight: n, ...(n === null ? { soldOutside: null } : {}) }) }} />
+                            </div>
+                            {o.stockPerNight != null && isOneTime && (
+                              <div>
+                                <label style={miniLabel}>{T.soldOutside}</label>
+                                <input inputMode="numeric" aria-label={T.soldOutside} placeholder="0" style={box} value={o.soldOutside ?? ''} onChange={(e) => updateOptionAt(g.id, i, { soldOutside: num(e.target.value) })} />
+                              </div>
+                            )}
                           </>
                         )
                       })()}

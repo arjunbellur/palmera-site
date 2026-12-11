@@ -25,6 +25,14 @@ export function tableFields(o: { peopleIncluded?: number | null; peopleMin?: num
   return { peopleIncluded: max ?? min, peopleMin: ranged ? min : null, peopleMax: ranged ? max : null, minimumSpend: o.minimumSpend === true }
 }
 
+/** Stock for tickets and tables: whole numbers, nothing sold outside without a stock. */
+export function stockFields(o: { stockPerNight?: number | null; soldOutside?: number | null }, counted: boolean) {
+  const n = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.min(100_000, Math.floor(v)) : null)
+  const stock = counted ? n(o.stockPerNight) : null
+  const out = stock === null ? null : n(o.soldOutside)
+  return { stockPerNight: stock, soldOutside: out && out > 0 ? Math.min(out, stock ?? out) : null }
+}
+
 export function planOptionWrites(existing: Option[], groups: EditorGroups): OptionPlan {
   const existingIds = new Set(existing.map((o) => o.id).filter((x): x is string => !!x))
   const kept = new Set<string>()
@@ -40,6 +48,7 @@ export function planOptionWrites(existing: Option[], groups: EditorGroups): Opti
       const data = { ...raw, sortOrder: index, perNight: !!raw.perNight, availableUntil: raw.availableUntil ?? null,
                      ...tableFields(raw, g.kind === 'tables'),
                      // Sold out is always off sale too (see Option.soldOut).
+                     ...stockFields(raw, g.kind === 'tables' || g.kind === 'tickets'),
                      soldOut: raw.soldOut === true, active: raw.soldOut === true ? false : raw.active !== false,
                      // With prices by guests, `price` is the price for the
                      // smallest party listed: the "from" price, and what an

@@ -6,7 +6,7 @@
 // `guests`, `currency`, `needsReview`. Photos are never set here: a listing
 // made through the connector stays a draft until a person adds them.
 import type { CancellationTier, Experience, Option, OptionGroup, OptionGroupKind } from '@/lib/schema'
-import { cheapestFirst, cleanGuestPrices, guestPricesAllowed, optionHasPrice, tableFields } from '@/lib/listing-options'
+import { cheapestFirst, cleanGuestPrices, guestPricesAllowed, optionHasPrice, stockFields, tableFields } from '@/lib/listing-options'
 import { mapsLinkFor, parseMapsLink } from '@/lib/maps-link'
 import { whatsappNumber } from '@/lib/contact'
 import { DEFAULT_TIER_HOURS } from '@/lib/schema'
@@ -38,6 +38,10 @@ export interface OptionGroupInput {
     peopleMax?: number | null
     /** Tables: the price is a minimum spend. */
     minimumSpend?: boolean
+    /** Tickets and tables: how many can be sold for one night. */
+    stock?: number | null
+    /** Of that stock, sold outside Palmera (dated events). */
+    soldOutside?: number | null
     /** Still listed, greyed, not bookable. */
     soldOut?: boolean
     /** Switched off: not shown in the app, kept for later. */
@@ -68,6 +72,8 @@ export interface ListingInput {
   comingSoon?: boolean
   /** Minimum age, e.g. 18. */
   minAge?: number | null
+  /** false hides the "others joining" counter at checkout. */
+  othersCanJoin?: boolean
   /** No public price: the guest sends a request and the partner answers. */
   priceOnRequest?: boolean
   /** Stays: nightly price by number of guests. */
@@ -246,6 +252,12 @@ export function buildListing(input: ListingInput, refs: ListingRefs, existing?: 
           if (pmin !== null && pmax !== null && pmin > pmax) problems.push(`optionGroups[${gi}].options[${oi}]: peopleMin cannot be larger than peopleMax`)
           const isTable = g?.type === 'tables'
           if (!isTable && (pmin !== null || pmax !== null || o?.minimumSpend === true)) problems.push(`optionGroups[${gi}].options[${oi}]: peopleMin, peopleMax and minimumSpend belong to a tables set (type: "tables")`)
+          const counted = g?.type === 'tables' || g?.type === 'tickets'
+          const stock = o?.stock == null ? null : int(o.stock), outside = o?.soldOutside == null ? null : int(o.soldOutside)
+          if (stock !== null && (Number.isNaN(stock) || stock < 0 || stock > 100_000)) problems.push(`optionGroups[${gi}].options[${oi}].stock must be a whole number, 0 or more`)
+          if (outside !== null && (Number.isNaN(outside) || outside < 0)) problems.push(`optionGroups[${gi}].options[${oi}].soldOutside must be a whole number, 0 or more`)
+          if ((stock !== null || outside !== null) && !counted) problems.push(`optionGroups[${gi}].options[${oi}]: stock belongs to a tickets or tables set`)
+          if (outside !== null && stock === null) problems.push(`optionGroups[${gi}].options[${oi}]: soldOutside needs stock`)
           if (o?.soldOut === true && o?.hidden === true) problems.push(`optionGroups[${gi}].options[${oi}]: send soldOut or hidden, not both`)
           let until: Date | null = null
           if (o?.availableUntil) {
@@ -272,6 +284,7 @@ export function buildListing(input: ListingInput, refs: ListingRefs, existing?: 
             // `soldOut` hides it rather than selling it.
             active: !(o?.soldOut === true || o?.hidden === true), soldOut: o?.soldOut === true,
             perNight: o?.perNight === true, availableUntil: until as unknown as Option['availableUntil'],
+            ...stockFields({ stockPerNight: stock !== null && !Number.isNaN(stock) ? stock : null, soldOutside: outside !== null && !Number.isNaN(outside) ? outside : null }, counted),
             ...tableFields({ peopleIncluded: pi !== null && !Number.isNaN(pi) ? pi : null, peopleMin: pmin !== null && !Number.isNaN(pmin) ? pmin : null, peopleMax: pmax !== null && !Number.isNaN(pmax) ? pmax : null, minimumSpend: o?.minimumSpend === true }, isTable) }
         }),
       }
@@ -321,6 +334,7 @@ export function buildListing(input: ListingInput, refs: ListingRefs, existing?: 
     mode, price: basePrice, priceUnit, currency: isPaid || paidOption ? 'XOF' : null,
     confirmationType,
     cancellationPolicy: { tier, customNotes: input.cancellationNote === undefined ? (existing?.customNotes ?? null) : (clean(input.cancellationNote, 300) || null), policyVersion: 'v1' },
+    allowOthersJoining: input.othersCanJoin !== false,
     comingSoon: input.comingSoon === true, priceOnRequest, minAge: minAge && minAge > 0 ? minAge : null,
     seasonalPrices: isPaid ? seasonalPrices : [], occupancyPrices: isPaid ? occupancyPrices : [],
     cancelDeadlineHours: refs.tierHours[tier] ?? DEFAULT_TIER_HOURS[tier],
@@ -369,6 +383,7 @@ export function inputFromExisting(e: Partial<Experience>, options: Option[]): Li
     pin: typeof e.lat === 'number' && typeof e.lng === 'number' ? { lat: e.lat, lng: e.lng } : null,
     mode: e.mode, price: e.price ?? null, priceUnit: e.priceUnit, confirmationType: e.confirmationType,
     cancellationTier: e.cancellationPolicy?.tier, cancellationNote: e.cancellationPolicy?.customNotes ?? null,
+    othersCanJoin: e.allowOthersJoining !== false,
     comingSoon: !!e.comingSoon, minAge: e.minAge ?? null, priceOnRequest: !!e.priceOnRequest,
     occupancyPrices: (e.occupancyPrices ?? []).map((r) => ({ guests: r.guests, price: r.price })),
     seasonalPrices: (e.seasonalPrices ?? []).map((s) => ({ name: s.name, start: s.start, end: s.end, price: s.price })),
@@ -384,6 +399,7 @@ export function inputFromExisting(e: Partial<Experience>, options: Option[]): Li
         .map((o) => ({ name: o.name, price: o.price, ...(o.description ? { description: o.description } : {}), ...(o.maxQuantityPerBooking > 1 ? { maxQuantity: o.maxQuantityPerBooking } : {}),
           ...(o.perNight ? { perNight: true } : {}), ...(o.availableUntil ? { availableUntil: stamp(o.availableUntil) } : {}), ...(o.peopleIncluded ? { peopleIncluded: o.peopleIncluded } : {}),
           ...(o.peopleMin && o.peopleMax ? { peopleMin: o.peopleMin, peopleMax: o.peopleMax } : {}), ...(o.minimumSpend ? { minimumSpend: true } : {}),
+          ...(o.stockPerNight != null ? { stock: o.stockPerNight, ...(o.soldOutside ? { soldOutside: o.soldOutside } : {}) } : {}),
           ...(o.soldOut ? { soldOut: true } : o.active === false ? { hidden: true } : {}),
           ...(o.occupancyPrices?.length ? { occupancyPrices: o.occupancyPrices.map((r) => ({ guests: r.guests, price: r.price })) } : {}) })),
     })),
