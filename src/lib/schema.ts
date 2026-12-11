@@ -276,6 +276,9 @@ export interface Experience {
   invitedPhones?: string[] | null
   /** The guest may book this as a repeating booking (weekly class…). */
   allowRecurring?: boolean | null
+  /** The description in the other language. The apps show
+   *  `descriptionI18n[lang]` when present, else `description`. */
+  descriptionI18n?: { en?: string; fr?: string } | null
   /** P3-6: nightly room price by number of guests (adults and children),
    *  replacing `price` for that party size. A season adds its difference
    *  from `price` on top. */

@@ -27,6 +27,7 @@ import { getEnabledCategories, getEnabledCities, getPolicies } from '@/lib/confi
 import { useLocale } from '@/lib/use-locale'
 import type { Experience, OptionGroup, Option, CancellationTier, ExperienceMode, PriceUnit, ConfirmationType, ScheduleType, SeasonalPrice, OptionGroupKind, CompanyLocation } from '@/lib/schema'
 import { getCompany } from '@/lib/firestore'
+import { adminApi } from '@/lib/admin-client'
 import { DEFAULT_TIER_HOURS } from '@/lib/schema'
 import { formatAmount } from '@/lib/money'
 import { guestPricesAllowed, optionHasPrice } from '@/lib/listing-options'
@@ -131,6 +132,7 @@ const M = {
     fromOptionsHint: 'Laissez le prix de base à 0 : le client paie seulement ce qu’il choisit. Ajoutez les options à l’étape « Choix et extras ».',
     needPricedOption: 'Ajoutez au moins une option avec un prix (un billet, une table…).',
     zeroBookable: 'Un client peut réserver pour 0 F : rien ne l’oblige à prendre un billet ou une table. Passez ce choix en « un seul choix, obligatoire ».',
+    otherLang: 'Description en anglais', translate: 'Traduire', translating: 'Traduction…',
     site: 'Lieu de l’établissement', siteNone: 'Autre adresse', privateEvent: 'Événement privé', privateHint: 'Seuls les invités la verront. Laissez-la non publiée jusqu’à la mise à jour de l’app qui la masque aux autres.', invited: 'Numéros invités, un par ligne', recurring: 'Réservation récurrente possible',
     stock: 'Stock', stockPh: 'Illimité', soldOutside: 'Vendus ailleurs', squarePreview: 'Dans l’app',
     menuName: 'Nom du menu', menuNamePh: 'ex. Carte, Boissons', addMenu: '+ Ajouter un menu', othersJoining: 'D’autres personnes peuvent se joindre',
@@ -282,6 +284,7 @@ const M = {
     fromOptionsHint: 'Leave the base price at 0: guests pay only for what they pick. Add the options in the Choices and extras step.',
     needPricedOption: 'Add at least one option with a price (a ticket, a table…).',
     zeroBookable: 'A guest can book this for 0 F: nothing makes them take a ticket or a table. Make that set "choose one, required".',
+    otherLang: 'Description in French', translate: 'Translate', translating: 'Translating…',
     site: 'Business location', siteNone: 'Another address', privateEvent: 'Private event', privateHint: 'Only invited people will see it. Keep it unpublished until the app update that hides it from everyone else.', invited: 'Invited phone numbers, one per line', recurring: 'Guests can book it as a repeating booking',
     stock: 'Stock', stockPh: 'No limit', soldOutside: 'Sold elsewhere', squarePreview: 'In the app',
     menuName: 'Menu name', menuNamePh: 'e.g. Food, Drinks', addMenu: '+ Add a menu', othersJoining: 'Others can join',
@@ -540,6 +543,15 @@ export default function ExperienceModal({ providerId, storageUid, companyId, com
   // The business's places, when it has more than one (Yuma: Dakar, Saly).
   const [sites, setSites] = useState<CompanyLocation[]>([])
   useEffect(() => { let dead = false; getCompany(companyId).then((c) => { if (!dead) setSites((c?.locations ?? []).filter((l) => l.name)) }).catch(() => {}); return () => { dead = true } }, [companyId])
+  const otherLang: 'en' | 'fr' = locale === 'fr' ? 'en' : 'fr'
+  const [trBusy, setTrBusy] = useState(false)
+  const [trError, setTrError] = useState('')
+  const translate = async () => {
+    setTrBusy(true); setTrError('')
+    try { const r = await adminApi<{ text: string }>('POST', '/api/translate', { text: form.description, to: otherLang }); setForm((p) => ({ ...p, descriptionI18n: { ...(p.descriptionI18n || {}), [otherLang]: r.text } })) }
+    catch (e) { setTrError((e as Error).message) }
+    setTrBusy(false)
+  }
   const [invitedText, setInvitedText] = useState(() => (experience?.invitedPhones ?? []).join('\n'))
   const [menuRows, setMenuRows] = useState<{ key: string; label: string; url: string; type: 'pdf' | 'image' }[]>(() => {
     const saved = (experience?.menus ?? []).filter((m) => m?.url)
@@ -1276,6 +1288,12 @@ export default function ExperienceModal({ providerId, storageUid, companyId, com
         <label style={labelStyle}>{T.describe}</label>
         <p style={{ ...hintStyle, margin: '-0.25rem 0 0.5rem' }}>{T.descGuide}</p>
         <textarea style={{ ...inputStyle, height: '110px', resize: 'vertical' }} placeholder={T.describePh} value={form.description} onChange={(e) => set('description', e.target.value)} />
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.75rem', margin: '0.75rem 0 0.375rem' }}>
+          <label style={{ ...labelStyle, margin: 0 }} htmlFor="desc-other">{T.otherLang}</label>
+          <button type="button" onClick={translate} disabled={trBusy || !(form.description || '').trim()} style={{ background: 'transparent', border: 'none', padding: 0, color: 'var(--db-gold)', fontFamily: 'var(--font-sans)', fontSize: '0.75rem', cursor: 'pointer', opacity: trBusy || !(form.description || '').trim() ? 0.5 : 1 }}>{trBusy ? T.translating : T.translate}</button>
+        </div>
+        <textarea id="desc-other" style={{ ...inputStyle, height: '90px', resize: 'vertical' }} value={form.descriptionI18n?.[otherLang] || ''} onChange={(e) => setForm((p) => ({ ...p, descriptionI18n: { ...(p.descriptionI18n || {}), [otherLang]: e.target.value } }))} />
+        {trError && <p role="alert" style={{ margin: '0.375rem 0 0', fontFamily: 'var(--font-sans)', fontSize: '0.75rem', color: 'var(--db-alert)' }}>{trError}</p>}
       </div>
       <div style={rowStyle}>
         <div><label style={labelStyle}>{T.included}</label><textarea style={{ ...inputStyle, height: '80px', resize: 'vertical' }} placeholder={T.includedPh} value={listText.includes} onChange={(e) => setList('includes', e.target.value)} /><p style={hintStyle}>{T.includedHint}</p></div>

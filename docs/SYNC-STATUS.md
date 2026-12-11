@@ -133,6 +133,10 @@ time-based mails (12h partner reminder, member day-before reminder).
 Every dashboard change that touches documents/rules/indexes the app consumes
 gets a line here, newest first. Pure-UI dashboard changes are never listed.
 
+- 2026-12-10 **`experiences.descriptionI18n = { en?, fr? }`** (optional): the
+  description in the other language. Show `descriptionI18n[<app language>]`
+  when it is there, else `description` as today.
+
 - 2026-12-10 ⚠ **NEW collection `push_requests/{id}` (proposed).** The
   dashboard cannot send a push, so it writes a request and the app's server
   sends it. Dashboard writes: `scope` ("admin" | "company"), `companyId` (or
