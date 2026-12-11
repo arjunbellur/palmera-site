@@ -6,7 +6,7 @@ import Link from 'next/link'
 import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import type { LucideIcon } from 'lucide-react'
-import { Home, CircleDollarSign, MessageSquare, Building2, Tags, Truck, Users, Bell, Sparkles, MoreHorizontal, LogOut, PanelLeftClose, PanelLeftOpen } from 'lucide-react'
+import { Home, CircleDollarSign, MessageSquare, Building2, Tags, Truck, Users, Bell, Sparkles, MoreHorizontal, Send, LogOut, PanelLeftClose, PanelLeftOpen } from 'lucide-react'
 
 export interface NavItem { href: string; icon: LucideIcon; label: string; under?: string[]; badge?: 'refunds' | 'messages' }
 export const NAV_GROUPS: { label: string | null; items: NavItem[] }[] = [
@@ -24,6 +24,7 @@ export const NAV_GROUPS: { label: string | null; items: NavItem[] }[] = [
   ] },
   { label: 'Audience', items: [
     { href: '/admin/app', icon: Users, label: 'Members' },
+    { href: '/admin/push', icon: Send, label: 'Push messages' },
   ] },
   { label: 'System', items: [
     { href: '/admin/emails', icon: Bell, label: 'Notifications' },

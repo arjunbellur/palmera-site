@@ -133,6 +133,18 @@ time-based mails (12h partner reminder, member day-before reminder).
 Every dashboard change that touches documents/rules/indexes the app consumes
 gets a line here, newest first. Pure-UI dashboard changes are never listed.
 
+- 2026-12-10 ⚠ **NEW collection `push_requests/{id}` (proposed).** The
+  dashboard cannot send a push, so it writes a request and the app's server
+  sends it. Dashboard writes: `scope` ("admin" | "company"), `companyId` (or
+  null), `companyName`, `audience`, `title` (50 max), `body` (150 max),
+  `experienceId` (or null: where a tap lands), `status: "queued"`,
+  `createdBy`, `createdAt`. Audiences: `all`, `city:<market id>` (admin);
+  `guests` (members with a booking at that business), `followers` (members
+  following it, once follows exist). The sender sets `status` to `sent` or
+  `failed`, `sentAt`, `sentCount`. The dashboard may set `cancelled` while
+  still `queued`. A business is limited to 2 requests in any 7 days.
+  **Nothing goes out until the app's server reads this collection.**
+
 - 2026-12-10 ⚠ **Handpicked, all of Senegal, locations, private events,
   recurring** (all optional and additive; the apps show nothing new until
   they read them).

@@ -1,4 +1,5 @@
 'use client'
+import Link from 'next/link'
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { usePartner } from '../PartnerContext'
@@ -668,6 +669,8 @@ export default function SettingsScreen() {
           control={<Switch label={L('np_payouts')} on={prefs.payouts ?? true} onChange={(payouts) => setPref({ payouts })} />} />
         <SettingRow icon={<Sparkles size={16} strokeWidth={1.75} />} label={L('np_marketing')}
           control={<Switch label={L('np_marketing')} on={prefs.marketing ?? true} onChange={(marketing) => setPref({ marketing })} />} />
+        <SettingRow icon={<MessageCircle size={16} strokeWidth={1.75} />} label={locale === 'fr' ? 'Messages à vos clients' : 'Message your guests'}
+          control={<Link href="/partner/push" style={{ fontFamily: 'var(--font-sans)', fontSize: '12.5px', color: 'var(--pf-gold)', textDecoration: 'none' }}>{locale === 'fr' ? 'Ouvrir' : 'Open'} →</Link>} />
       </div>
       </>)}
 
