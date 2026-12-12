@@ -63,7 +63,7 @@ export async function loadOrder(db: Firestore, id: string): Promise<OrderDoc> {
   if (!ID_RE.test(id)) throw new HttpError(400, 'bad order id')
   const snap = await db.collection('supply_orders').doc(id).get()
   if (!snap.exists) throw new HttpError(404, 'order not found')
-  return { id: snap.id, ...(snap.data() as SupplyOrder) }
+  return { ...(snap.data() as SupplyOrder), id: snap.id }
 }
 
 export const emptyPayment = (): SupplyOrderPayment => ({

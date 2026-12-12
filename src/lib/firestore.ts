@@ -128,12 +128,12 @@ export const getProviderAdmin = async (uid: string): Promise<ProviderPrivateAdmi
 export const getCompanies = async (providerId: string): Promise<Company[]> => {
   const q = query(collection(db, COLLECTIONS.companies), where('providerId', '==', providerId))
   const snap = await getDocs(q)
-  return snap.docs.map((d) => ({ id: d.id, ...(d.data() as Company) }))
+  return snap.docs.map((d) => ({ ...(d.data() as Company), id: d.id }))
 }
 
 export const getCompany = async (companyId: string): Promise<Company | null> => {
   const snap = await getDoc(doc(db, COLLECTIONS.companies, companyId))
-  return snap.exists() ? ({ id: snap.id, ...(snap.data() as Company) }) : null
+  return snap.exists() ? ({ ...(snap.data() as Company), id: snap.id }) : null
 }
 
 export const createCompany = async (providerId: string, data: Partial<Company>) => {
@@ -181,13 +181,13 @@ export const getCompanyAdmin = async (companyId: string): Promise<CompanyPrivate
 // composite index). Fetch-all-then-filter is fine at partner scale.
 export const getExperience = async (id: string): Promise<Experience | null> => {
   const snap = await getDoc(doc(db, COLLECTIONS.experiences, id))
-  return snap.exists() ? ({ id: snap.id, ...(snap.data() as Experience) }) : null
+  return snap.exists() ? ({ ...(snap.data() as Experience), id: snap.id }) : null
 }
 
 export const getExperiencesByProvider = async (providerId: string): Promise<Experience[]> => {
   const q = query(collection(db, COLLECTIONS.experiences), where('providerId', '==', providerId))
   const snap = await getDocs(q)
-  return snap.docs.map((d) => ({ id: d.id, ...(d.data() as Experience) }))
+  return snap.docs.map((d) => ({ ...(d.data() as Experience), id: d.id }))
 }
 
 export const getExperiencesByCompany = async (providerId: string, companyId: string): Promise<Experience[]> => {
@@ -199,8 +199,11 @@ export const addExperience = async (data: Partial<Experience>) => {
   // status/active are DEFAULTS, not overrides — a partner may publish straight
   // from the editor. `active` always mirrors `status` (the rules enforce it).
   const status = data.status ?? 'draft'
+  // Never store an `id` field: a copy that kept its source's id made Edit
+  // open (and save over) the other listing.
+  const { id: _id, ...clean } = data
   return addDoc(collection(db, COLLECTIONS.experiences), {
-    ...data,
+    ...clean,
     status,
     active: status === 'published',
     rating: 0,
@@ -211,7 +214,7 @@ export const addExperience = async (data: Partial<Experience>) => {
 }
 
 export const updateExperience = async (id: string, data: Partial<Experience>) => {
-  await updateDoc(doc(db, COLLECTIONS.experiences, id), { ...data, updatedAt: serverTimestamp() })
+  await updateDoc(doc(db, COLLECTIONS.experiences, id), { ...data, id, updatedAt: serverTimestamp() })
 }
 
 /** Owner-side delete: the experience plus every option under it. */
@@ -224,7 +227,7 @@ export const deleteExperience = async (id: string) => {
 // ── Options (subcollection of an experience) ────────────────────────────────
 export const getOptions = async (experienceId: string): Promise<Option[]> => {
   const snap = await getDocs(collection(db, COLLECTIONS.experiences, experienceId, SUB.options))
-  return snap.docs.map((d) => ({ id: d.id, ...(d.data() as Option) }))
+  return snap.docs.map((d) => ({ ...(d.data() as Option), id: d.id }))
 }
 
 export const addOption = async (experienceId: string, data: Partial<Option>) => {
@@ -254,7 +257,7 @@ export const subscribeAllProviders = (cb: (ps: Provider[]) => void): (() => void
 
 export const subscribeAllCompanies = (cb: (cs: Company[]) => void): (() => void) =>
   onSnapshot(collection(db, COLLECTIONS.companies),
-    (snap) => cb(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Company) }))),
+    (snap) => cb(snap.docs.map((d) => ({ ...(d.data() as Company), id: d.id }))),
     (e) => { console.error('subscribeAllCompanies failed:', e); cb([]) },
   )
 
@@ -268,7 +271,7 @@ export const subscribeAllCompanies = (cb: (cs: Company[]) => void): (() => void)
 const readAll = async <T extends { id?: string }>(name: string): Promise<T[]> => {
   try {
     const snap = await getDocs(collection(db, name))
-    return snap.docs.map((d) => ({ id: d.id, ...(d.data() as object) })) as T[]
+    return snap.docs.map((d) => ({ ...(d.data() as object), id: d.id })) as T[]
   } catch (e) {
     console.error(`readAll(${name}) failed:`, e)
     return []
@@ -288,7 +291,7 @@ export const getAppChatMessages = () => readAll<AppDoc>('chat_messages')
  *  the app writes the profile. */
 export const subscribeAppProfiles = (cb: (ps: AppProfile[]) => void): (() => void) =>
   onSnapshot(collection(db, 'profiles'),
-    (snap) => cb(snap.docs.map((d) => ({ id: d.id, ...(d.data() as object) })) as AppProfile[]),
+    (snap) => cb(snap.docs.map((d) => ({ ...(d.data() as object), id: d.id })) as AppProfile[]),
     (e) => { console.error('subscribeAppProfiles failed:', e); cb([]) },
   )
 
@@ -297,7 +300,7 @@ export const subscribeAppProfiles = (cb: (ps: AppProfile[]) => void): (() => voi
 export const getAllBookingsAdmin = async (): Promise<Booking[]> => {
   try {
     const snap = await getDocs(collection(db, COLLECTIONS.bookings))
-    return snap.docs.map((d) => ({ id: d.id, ...(d.data() as object) })) as Booking[]
+    return snap.docs.map((d) => ({ ...(d.data() as object), id: d.id })) as Booking[]
   } catch (e) {
     console.error('getAllBookingsAdmin failed:', e)
     return []
@@ -312,7 +315,7 @@ export const subscribeAllBookings = (cb: (bs: Booking[]) => void, days = 90): ((
     ? query(collection(db, COLLECTIONS.bookings), where('createdAt', '>=', new Date(Date.now() - days * 86400_000)))
     : collection(db, COLLECTIONS.bookings)
   return onSnapshot(q,
-    (snap) => cb(snap.docs.map((d) => ({ id: d.id, ...(d.data() as object) })) as Booking[]),
+    (snap) => cb(snap.docs.map((d) => ({ ...(d.data() as object), id: d.id })) as Booking[]),
     (e) => { console.error('subscribeAllBookings failed:', e); cb([]) },
   )
 }
@@ -334,7 +337,7 @@ export const subscribeRefundCandidates = (cb: (bs: Booking[]) => void): (() => v
     query(col, where('payment.refundState', '==', 'manual_review')),
     query(col, where('payment.refundState', '==', 'processing')),
   ].map((q, i) => onSnapshot(q,
-    (snap) => { parts[i] = snap.docs.map((d) => ({ id: d.id, ...(d.data() as object) })) as Booking[]; emit() },
+    (snap) => { parts[i] = snap.docs.map((d) => ({ ...(d.data() as object), id: d.id })) as Booking[]; emit() },
     (e) => { console.error('subscribeRefundCandidates failed:', e) },
   ))
   return () => unsubs.forEach((u) => u())
@@ -352,12 +355,12 @@ export const getCountersignedUids = async (): Promise<Set<string>> => {
 
 export const getAllCompanies = async (): Promise<Company[]> => {
   const snap = await getDocs(collection(db, COLLECTIONS.companies))
-  return snap.docs.map((d) => ({ id: d.id, ...(d.data() as Company) }))
+  return snap.docs.map((d) => ({ ...(d.data() as Company), id: d.id }))
 }
 
 export const getAllExperiencesAdmin = async (): Promise<Experience[]> => {
   const snap = await getDocs(collection(db, COLLECTIONS.experiences))
-  return snap.docs.map((d) => ({ id: d.id, ...(d.data() as Experience) }))
+  return snap.docs.map((d) => ({ ...(d.data() as Experience), id: d.id }))
 }
 
 // ── config/featured — the "Featured tonight" hero per market ──────────────
@@ -381,7 +384,7 @@ export const setFeaturedCity = async (cityId: string, experienceId: string | nul
 export const getExperiencesByCompanyIdAdmin = async (companyId: string): Promise<Experience[]> => {
   const q = query(collection(db, COLLECTIONS.experiences), where('companyId', '==', companyId))
   const snap = await getDocs(q)
-  return snap.docs.map((d) => ({ id: d.id, ...(d.data() as Experience) }))
+  return snap.docs.map((d) => ({ ...(d.data() as Experience), id: d.id }))
 }
 
 /** Admin-only: activation + commission window for one company. */
@@ -453,7 +456,7 @@ export const deleteProviderAccountCascade = async (uid: string) => {
 // to [] on error (rules not yet deployed / empty) so a page never crashes.
 // ══════════════════════════════════════════════════════════════════════════
 const rows = <T>(snap: { docs: { id: string; data: () => unknown }[] }): T[] =>
-  snap.docs.map((d) => ({ id: d.id, ...(d.data() as object) })) as T[]
+  snap.docs.map((d) => ({ ...(d.data() as object), id: d.id })) as T[]
 
 /** Reservations for a provider, newest scheduled first. Optional status filter. */
 export const getBookingsByProvider = async (uid: string, status?: Booking['status']): Promise<Booking[]> => {
@@ -485,7 +488,7 @@ export const subscribeBookingsByCompany = (
     orderBy('scheduledFor', 'desc'),
   )
   return onSnapshot(q,
-    (snap) => cb(snap.docs.map((d) => ({ id: d.id, ...(d.data() as object) })) as Booking[]),
+    (snap) => cb(snap.docs.map((d) => ({ ...(d.data() as object), id: d.id })) as Booking[]),
     (e) => { console.error('subscribeBookingsByCompany failed:', e); cb([]) },
   )
 }
@@ -682,6 +685,8 @@ export const saveExperienceWithOptions = async (args: {
   const company = data.companyId ? await getCompany(data.companyId).catch(() => null) : null
   const finalData: Partial<Experience> = {
     ...data,
+    // The stored id is always the document's own (see addExperience).
+    ...(existingId ? { id: existingId } : {}),
     ...(company ? { whatsapp: whatsappNumber(company.whatsapp) || null } : {}),
     price: isPaid ? (data.price ?? null) : null,
     currency: isPaid || paidOption ? 'XOF' : null,
@@ -739,7 +744,7 @@ export const saveExperienceWithOptions = async (args: {
 // so the partner store is one query.
 export const getAllSuppliers = async (): Promise<Supplier[]> => {
   const snap = await getDocs(collection(db, 'suppliers'))
-  return snap.docs.map(d => ({ id: d.id, ...d.data() }) as Supplier)
+  return snap.docs.map(d => ({ ...d.data(), id: d.id }) as Supplier)
 }
 
 export const getSupplierByUid = async (uid: string): Promise<Supplier | null> => {
@@ -771,12 +776,12 @@ export const updateSupplier = async (id: string, data: Partial<Supplier>) => {
 
 export const getProductsBySupplier = async (supplierId: string): Promise<SupplyProduct[]> => {
   const snap = await getDocs(query(collection(db, 'products'), where('supplierId', '==', supplierId)))
-  return snap.docs.map(d => ({ id: d.id, ...d.data() }) as SupplyProduct)
+  return snap.docs.map(d => ({ ...d.data(), id: d.id }) as SupplyProduct)
 }
 
 export const getLiveProducts = async (): Promise<SupplyProduct[]> => {
   const snap = await getDocs(query(collection(db, 'products'), where('status', '==', 'live')))
-  return snap.docs.map(d => ({ id: d.id, ...d.data() }) as SupplyProduct)
+  return snap.docs.map(d => ({ ...d.data(), id: d.id }) as SupplyProduct)
 }
 
 export const addSupplyProduct = async (data: Partial<SupplyProduct>) => {
@@ -797,19 +802,19 @@ export const deleteSupplyProduct = async (id: string) => {
 
 export const getSupplyOrdersByPartner = async (partnerId: string): Promise<SupplyOrder[]> => {
   const snap = await getDocs(query(collection(db, 'supply_orders'), where('partnerId', '==', partnerId)))
-  return snap.docs.map(d => ({ id: d.id, ...d.data() }) as SupplyOrder)
+  return snap.docs.map(d => ({ ...d.data(), id: d.id }) as SupplyOrder)
 }
 
 // Dépôt-vente v4 reads (docs/marketplace-api.md). Writes to supply_orders go
 // through /api/marketplace/orders — never from the client.
 export const getSupplyOrdersBySupplier = async (supplierId: string): Promise<SupplyOrder[]> => {
   const snap = await getDocs(query(collection(db, 'supply_orders'), where('supplierId', '==', supplierId)))
-  return snap.docs.map(d => ({ id: d.id, ...d.data() }) as SupplyOrder)
+  return snap.docs.map(d => ({ ...d.data(), id: d.id }) as SupplyOrder)
 }
 
 export const getAllSupplyOrders = async (): Promise<SupplyOrder[]> => {
   const snap = await getDocs(collection(db, 'supply_orders'))
-  return snap.docs.map(d => ({ id: d.id, ...d.data() }) as SupplyOrder)
+  return snap.docs.map(d => ({ ...d.data(), id: d.id }) as SupplyOrder)
 }
 
 /** The business's card on file (server-written; owner + admin read). */
@@ -821,7 +826,7 @@ export const getCompanyBilling = async (companyId: string): Promise<CompanyBilli
 export const getSupplierLedger = async (supplierId?: string): Promise<SupplierLedgerEntry[]> => {
   const base = collection(db, 'supplier_ledger')
   const snap = await getDocs(supplierId ? query(base, where('supplierId', '==', supplierId)) : base)
-  return snap.docs.map(d => ({ id: d.id, ...d.data() }) as SupplierLedgerEntry)
+  return snap.docs.map(d => ({ ...d.data(), id: d.id }) as SupplierLedgerEntry)
 }
 
 // ── Company staff (invite → claim, mirrors the supplier pattern) ───────────
@@ -829,7 +834,7 @@ export const getStaffByCompany = async (providerId: string, companyId: string): 
   // providerId is in the query so the list is PROVABLE against the read rule
   // (rules can't scan: a companyId-only query gets denied wholesale).
   const snap = await getDocs(query(collection(db, 'staff'), where('providerId', '==', providerId), where('companyId', '==', companyId)))
-  return snap.docs.map(d => ({ id: d.id, ...d.data() }) as StaffMember)
+  return snap.docs.map(d => ({ ...d.data(), id: d.id }) as StaffMember)
 }
 
 export const inviteStaff = async (data: Pick<StaffMember, 'companyId' | 'providerId' | 'email' | 'name' | 'role'>) => {
@@ -851,7 +856,7 @@ export const deleteStaff = async (id: string) => { await deleteDoc(doc(db, 'staf
 export const getStaffByUid = async (uid: string): Promise<StaffMember | null> => {
   const snap = await getDocs(query(collection(db, 'staff'), where('uid', '==', uid)))
   const active = snap.docs.find(d => d.data().status === 'active')
-  return active ? ({ id: active.id, ...active.data() } as StaffMember) : null
+  return active ? ({ ...active.data(), id: active.id } as StaffMember) : null
 }
 
 export const claimStaffByEmail = async (email: string, uid: string): Promise<StaffMember | null> => {
@@ -877,6 +882,6 @@ export const revokeStaff = async (m: StaffMember) => {
 /** Bookings for a company, for STAFF (no providerId available client-side). */
 export const subscribeBookingsForStaff = (companyId: string, cb: (bs: Booking[]) => void): (() => void) =>
   onSnapshot(query(collection(db, COLLECTIONS.bookings), where('companyId', '==', companyId)),
-    (snap) => cb(snap.docs.map((d) => ({ id: d.id, ...(d.data() as object) })) as Booking[]),
+    (snap) => cb(snap.docs.map((d) => ({ ...(d.data() as object), id: d.id })) as Booking[]),
     (e) => { console.error('subscribeBookingsForStaff failed:', e); cb([]) },
   )

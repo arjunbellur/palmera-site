@@ -75,7 +75,7 @@ async function loadListing(id: string) {
   const ref = db.collection('experiences').doc(id)
   const [snap, opts] = await Promise.all([ref.get(), ref.collection('options').get()])
   if (!snap.exists) throw new ToolError(`listing ${id} not found (call list_listings)`)
-  return { ref, e: snap.data() as Doc, options: opts.docs.map((d) => ({ id: d.id, ...(d.data() as Option) })) }
+  return { ref, e: snap.data() as Doc, options: opts.docs.map((d) => ({ ...(d.data() as Option), id: d.id })) }
 }
 
 const needScope = (key: AiKeyCtx, scope: AiScope, why: string) => {
