@@ -151,6 +151,16 @@ time-based mails (12h partner reminder, member day-before reminder).
 Every dashboard change that touches documents/rules/indexes the app consumes
 gets a line here, newest first. Pure-UI dashboard changes are never listed.
 
+- 2026-12-12 **Partners can confirm or decline from the WhatsApp alert (Arjun).**
+  Dashboard-side only; dormant until the `…_reply` templates (request and
+  reminder, with Confirm / Decline buttons) are approved at WhatsApp. A tap
+  asks "are you sure?"; a typed OUI / YES within 15 minutes then makes the
+  same write as the dashboard buttons: `bookings.status` `pending` →
+  `confirmed` (+ `confirmedAt`) or `declined`, `updatedAt`. Two additive
+  fields say how it was answered: `bookings.respondedVia = 'whatsapp'` and
+  `bookings.respondedAt`. Nothing for the apps to change: `onBookingWritten`
+  sees the same transition as today (guest notification, refund on decline).
+
 - 2026-12-10 **`experiences.descriptionI18n = { en?, fr? }`** (optional): the
   description in the other language. Show `descriptionI18n[<app language>]`
   when it is there, else `description` as today.

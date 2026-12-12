@@ -14,7 +14,7 @@ import { ADMIN_EMAILS } from '@/lib/admin'
 import { alertWhatsApp, sendableWhatsApp } from '@/lib/contact'
 import {
   WA_TEMPLATES, whatsappConfig, whatsappTemplates, pickTemplate, whatsappVariables, sendWhatsApp,
-  partnerWhatsAppOff, maskPhone, type WaKind,
+  partnerWhatsAppOff, maskPhone, actionRef, TEST_BOOKING_ID, type WaKind,
 } from '@/lib/whatsapp'
 
 export const dynamic = 'force-dynamic'
@@ -39,7 +39,7 @@ export async function GET(req: NextRequest) {
       const t = list.find((x) => x.name === name && x.lang === lang)
       return { name, lang, optional, status: t ? (t.status || 'listed') : 'missing' }
     })
-    const templates = KINDS.flatMap((k) => [...row(WA_TEMPLATES[k].name, false), ...(WA_TEMPLATES[k].noTotal ? row(WA_TEMPLATES[k].noTotal!, true) : [])])
+    const templates = KINDS.flatMap((k) => [...row(WA_TEMPLATES[k].name, false), ...[WA_TEMPLATES[k].noTotal, WA_TEMPLATES[k].reply, WA_TEMPLATES[k].replyNoTotal].filter((n): n is string => !!n).flatMap((n) => row(n, true))])
 
     // Who can be reached: businesses with a live listing.
     const db = adminDb()
@@ -86,10 +86,11 @@ export async function POST(req: NextRequest) {
     // A sample booking: tomorrow at 20:00 in Dakar, four guests, a paid total.
     const when = new Date(); when.setUTCDate(when.getUTCDate() + 1); when.setUTCHours(20, 0, 0, 0)
     const sample = { customerName: 'Awa Ndiaye', title: lang === 'fr' ? 'Dîner (message test)' : 'Dinner (test message)', scheduledFor: when, guestCount: 4, bookingTotal: 60000 }
-    const picked = pickTemplate(await whatsappTemplates({ fresh: true }), kind, lang, true)
+    const ref = actionRef(TEST_BOOKING_ID)
+    const picked = pickTemplate(await whatsappTemplates({ fresh: true }), kind, lang, true, { buttons: !!ref })
     if (!picked.template) return NextResponse.json({ ok: false, error: `Cannot send yet: ${picked.reason}.` }, { status: 400 })
     const slot = `watest_${Date.now()}`
-    const sent = await sendWhatsApp({ to, contentSid: picked.template.sid, variables: whatsappVariables(kind, sample, lang, picked.withTotal), slot })
+    const sent = await sendWhatsApp({ to, contentSid: picked.template.sid, variables: whatsappVariables(kind, sample, lang, picked.withTotal, picked.buttons ? ref : undefined), slot })
     await adminDb().collection('email_log').doc(slot).set({ channel: 'whatsapp', kind: `wa_${kind}`, via: 'test', to, template: picked.template.name, lang, sid: sent.sid, title: sample.title, sentAt: new Date(), by }, { merge: true })
     return NextResponse.json({ ok: true, to: maskPhone(to), template: picked.template.name })
   } catch (e) {

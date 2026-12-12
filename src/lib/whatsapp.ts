@@ -23,6 +23,7 @@
 // or re-submitting one needs no change here; TWILIO_WHATSAPP_TEMPLATES
 // (JSON, `{ "<name>": { "fr": "HX…", "en": "HX…" } }`) overrides the lookup.
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto'
+import { FieldValue } from 'firebase-admin/firestore'
 import { SITE, fmtXof, type MailLang } from './email-templates'
 import { alertWhatsApp, sendableWhatsApp } from './contact'
 import { isUnpaidCheckoutStub, partnerLang } from './notify'
@@ -36,13 +37,16 @@ export type WaKind = 'request' | 'reminder' | 'confirmed' | 'cancelled'
 /** Template names in the Twilio account. `noTotal` is the wording without
  *  the amount, for a free reservation; until it exists the first template
  *  is used and the amount reads "no online payment". */
-export const WA_TEMPLATES: Record<WaKind, { name: string; noTotal?: string }> = {
-  request: { name: 'palmera_booking_request', noTotal: 'palmera_reservation_request' },
-  reminder: { name: 'palmera_booking_reminder' },
+export const WA_TEMPLATES: Record<WaKind, { name: string; noTotal?: string; reply?: string; replyNoTotal?: string }> = {
+  // `reply` / `replyNoTotal`: the same wording with Confirm and Decline
+  // buttons (see "When a partner answers"). Used as soon as WhatsApp has
+  // approved them; until then the plain ones go out.
+  request: { name: 'palmera_booking_request', noTotal: 'palmera_reservation_request', reply: 'palmera_booking_request_reply', replyNoTotal: 'palmera_reservation_request_reply' },
+  reminder: { name: 'palmera_booking_reminder', reply: 'palmera_booking_reminder_reply' },
   confirmed: { name: 'palmera_booking_confirmed', noTotal: 'palmera_reservation_confirmed' },
   cancelled: { name: 'palmera_booking_cancelled' },
 }
-const TEMPLATE_NAMES = Object.values(WA_TEMPLATES).flatMap((t) => (t.noTotal ? [t.name, t.noTotal] : [t.name]))
+const TEMPLATE_NAMES = Object.values(WA_TEMPLATES).flatMap((t) => [t.name, t.noTotal, t.reply, t.replyNoTotal].filter((n): n is string => !!n))
 
 // ── Configuration ───────────────────────────────────────────────────────────
 export function whatsappConfig() {
@@ -132,10 +136,16 @@ export async function whatsappTemplates(opts: { fresh?: boolean } = {}): Promise
 export const templateSendable = (t: WaTemplate | undefined) => !!t && (t.status === '' || t.status === 'approved')
 
 /** The template for a message, and whether the amount is one of its values. */
-export function pickTemplate(list: WaTemplate[], kind: WaKind, lang: MailLang, hasTotal: boolean): { template?: WaTemplate; withTotal: boolean; reason?: string } {
+export function pickTemplate(list: WaTemplate[], kind: WaKind, lang: MailLang, hasTotal: boolean, opts: { buttons?: boolean } = {}): { template?: WaTemplate; withTotal: boolean; buttons?: boolean; reason?: string } {
   const spec = WA_TEMPLATES[kind]
   const find = (name: string | undefined) => (name ? list.find((t) => t.name === name && t.lang === lang) : undefined)
   const takesTotal = kind === 'request' || kind === 'confirmed'
+  // Buttons first: answering from the message matters more than the exact
+  // wording of the amount.
+  if (opts.buttons !== false) {
+    if (takesTotal && !hasTotal && templateSendable(find(spec.replyNoTotal))) return { template: find(spec.replyNoTotal), withTotal: false, buttons: true }
+    if (templateSendable(find(spec.reply))) return { template: find(spec.reply), withTotal: takesTotal, buttons: true }
+  }
   if (takesTotal && !hasTotal && templateSendable(find(spec.noTotal))) return { template: find(spec.noTotal), withTotal: false }
   const main = find(spec.name)
   if (templateSendable(main)) return { template: main, withTotal: takesTotal }
@@ -162,7 +172,7 @@ export function whenWhatsApp(b: Doc, lang: MailLang): string {
 export const bookingHasTotal = (b: Doc) => typeof b.bookingTotal === 'number' && b.bookingTotal > 0
 
 /** The numbered values a template is filled with. */
-export function whatsappVariables(kind: WaKind, b: Doc, lang: MailLang, withTotal: boolean): Record<string, string> {
+export function whatsappVariables(kind: WaKind, b: Doc, lang: MailLang, withTotal: boolean, actionRef?: string): Record<string, string> {
   const fr = lang === 'fr'
   const v: Record<string, string> = {
     1: value(b.customerName, 60, fr ? 'Un client' : 'A guest'),
@@ -173,6 +183,8 @@ export function whatsappVariables(kind: WaKind, b: Doc, lang: MailLang, withTota
     v[4] = String(Math.max(1, Math.round(Number(b.guestCount) || 1)))
     if (withTotal) v[5] = bookingHasTotal(b) ? value(`${fmtXof(b.bookingTotal)} F CFA`, 40, '—') : (fr ? 'aucun paiement en ligne' : 'no online payment')
   }
+  // The buttons' hidden value: always the next number after the visible ones.
+  if (actionRef) v[Object.keys(v).length + 1] = actionRef
   return v
 }
 
@@ -262,10 +274,11 @@ export async function alertPartnerWhatsApp(db: Db, a: {
       if (!told || !String(told.kind || '').startsWith('wa_')) return out({ skipped: 'partner was never told about this booking' })
     }
     const lang = partnerLang(a.provider)
-    const picked = pickTemplate(await whatsappTemplates(), kind, lang, bookingHasTotal(b))
+    const ref = actionRef(bookingId)
+    const picked = pickTemplate(await whatsappTemplates(), kind, lang, bookingHasTotal(b), { buttons: !!ref })
     if (!picked.template) { await note({ kind: 'skipped', reason: picked.reason }); return out({ skipped: picked.reason }) }
     const template = picked.template
-    const variables = whatsappVariables(kind, b, lang, picked.withTotal)
+    const variables = whatsappVariables(kind, b, lang, picked.withTotal, picked.buttons ? ref : undefined)
     if (a.dry) return out({ sent: false, skipped: 'dry run', to: maskPhone(to), template: `${template.name} (${lang})` })
 
     // Claim the slot, and the guest-listing-time it stands for, before sending.
@@ -371,6 +384,145 @@ export function twilioSignatureValid(url: string, params: Record<string, string>
   return want.length === got.length && timingSafeEqual(want, got)
 }
 
+// ── Confirm / Decline buttons ───────────────────────────────────────────────
+// The request and reminder templates named `…_reply` carry two quick-reply
+// buttons whose hidden ids are `confirm:{{n}}` and `decline:{{n}}`, n being
+// the value after the visible ones. We fill it with the booking id and a
+// signature only we can make, and WhatsApp hands it back when the partner
+// taps. A tap changes nothing: we ask "are you sure?" and only a typed yes
+// within 15 minutes answers the booking, exactly as the dashboard buttons do:
+// one status write, which the app's own function turns into the guest's
+// notification and, on a decline, the refund.
+const actionSig = (bookingId: string) => statusToken(`action:${bookingId}`)
+/** What the buttons of an alert about this booking carry; '' when unsigned. */
+export const actionRef = (bookingId: string) => { const k = actionSig(bookingId); return k ? `${bookingId}.${k}` : '' }
+export function parseAction(payload: unknown): { action: 'confirm' | 'decline'; bookingId: string } | null {
+  const m = /^(confirm|decline):([A-Za-z0-9_-]{2,64})\.([A-Za-z0-9_-]{6,128})$/.exec(String(payload ?? '').trim())
+  if (!m || !statusTokenMatches(`action:${m[2]}`, m[3])) return null
+  return { action: m[1] as 'confirm' | 'decline', bookingId: m[2] }
+}
+export const TEST_BOOKING_ID = 'test'
+
+const ACTION_TEXT: Record<MailLang, Record<string, (what: string) => string>> = {
+  fr: {
+    confirmed: (w) => `Confirmé : ${w}. Le client est prévenu.`,
+    declined: (w) => `Refusé : ${w}. Le client est prévenu.`,
+    declined_paid: (w) => `Refusé : ${w}. Le client est prévenu et sera remboursé sous 48 heures.`,
+    already_confirmed: (w) => `Cette demande est déjà confirmée : ${w}.`,
+    already_declined: (w) => `Cette demande a déjà été refusée : ${w}.`,
+    already_cancelled: (w) => `Le client a annulé cette demande : ${w}.`,
+    already_other: (w) => `Cette demande n’est plus en attente : ${w}. Détails : ${RESERVATIONS}`,
+    ask_confirm: (w) => `Confirmer cette demande ? ${w}. Répondez OUI pour valider, NON pour ne rien changer.`,
+    ask_decline: (w) => `Refuser cette demande ? ${w}. Répondez OUI pour refuser, NON pour ne rien changer.`,
+    ask_decline_paid: (w) => `Refuser cette demande ? ${w}. Le client sera remboursé. Répondez OUI pour refuser, NON pour ne rien changer.`,
+    expired: () => 'Trop tard pour cette réponse. Touchez à nouveau Confirmer ou Refuser sur la demande.',
+    kept: (w) => `Rien n’a changé : ${w}. La demande attend toujours votre réponse.`,
+    not_yours: () => `Ce numéro ne peut pas répondre à cette demande. Ouvrez ${RESERVATIONS}`,
+    test: () => 'Ceci était un message test. Rien n’a été modifié.',
+    failed: () => `La réponse n’a pas pu être enregistrée. Répondez ici : ${RESERVATIONS}`,
+  },
+  en: {
+    confirmed: (w) => `Confirmed: ${w}. The guest has been told.`,
+    declined: (w) => `Declined: ${w}. The guest has been told.`,
+    declined_paid: (w) => `Declined: ${w}. The guest has been told and will be refunded within 48 hours.`,
+    already_confirmed: (w) => `This request is already confirmed: ${w}.`,
+    already_declined: (w) => `This request was already declined: ${w}.`,
+    already_cancelled: (w) => `The guest cancelled this request: ${w}.`,
+    already_other: (w) => `This request is no longer waiting: ${w}. Details: ${RESERVATIONS}`,
+    ask_confirm: (w) => `Confirm this request? ${w}. Reply YES to confirm, NO to leave it as it is.`,
+    ask_decline: (w) => `Decline this request? ${w}. Reply YES to decline, NO to leave it as it is.`,
+    ask_decline_paid: (w) => `Decline this request? ${w}. The guest will be refunded. Reply YES to decline, NO to leave it as it is.`,
+    expired: () => 'That answer came too late. Tap Confirm or Decline on the request again.',
+    kept: (w) => `Nothing changed: ${w}. The request is still waiting for your answer.`,
+    not_yours: () => `This number cannot answer that request. Open ${RESERVATIONS}`,
+    test: () => 'This was a test message. Nothing was changed.',
+    failed: () => `Your answer could not be saved. Answer here instead: ${RESERVATIONS}`,
+  },
+}
+
+/** How long a tap waits for its "yes". */
+export const INTENT_MS = 15 * 60 * 1000
+const intentRef = (db: Db, from: string) => db.collection('email_log').doc(`waintent_${createHash('sha1').update(from).digest('hex').slice(0, 24)}`)
+const YES = /^\s*(oui|yes|ok|okay|d'accord|ouais|y|o)\b/i
+const NO = /^\s*(non|no|n|annuler|cancel)\b/i
+
+/** Who a booking belongs to, and whether this number may answer for it. */
+async function actionContext(db: Db, from: string, bookingId: string) {
+  const ref = db.collection('bookings').doc(bookingId)
+  const b = bookingId === TEST_BOOKING_ID ? undefined : (await ref.get()).data()
+  const [company, provider] = b ? await Promise.all([
+    b.companyId ? db.collection('companies').doc(String(b.companyId)).get().then((d) => d.data()) : undefined,
+    b.providerId ? db.collection('providers').doc(String(b.providerId)).get().then((d) => d.data()) : undefined,
+  ]) : [undefined, undefined]
+  const mine = !!b && [company?.operations?.opsContactWhatsapp, company?.whatsapp, provider?.whatsapp].some((n) => sendableWhatsApp(n) === from)
+  return { ref, b, company, provider, mine }
+}
+const describe = (b: Doc, lang: MailLang) => `${value(b.customerName, 60, lang === 'fr' ? 'un client' : 'a guest')}, ${value(b.title, 80, 'Palmera')}, ${whenWhatsApp(b, lang)}`
+const settled = (status: unknown) => (['confirmed', 'declined', 'cancelled'].includes(String(status)) ? `already_${status}` : 'already_other')
+const logInbound = (db: Db, params: Record<string, string>, now: number, row: Doc) => {
+  const sid = /^[A-Za-z0-9]{10,64}$/.test(params.MessageSid || '') ? params.MessageSid : String(now)
+  return db.collection('email_log').doc(`wain_${sid}`).set({ channel: 'whatsapp', kind: 'wa_reply', autoReplied: true, sentAt: new Date(now), ...row }).catch(() => {})
+}
+
+/** Step one: a tap on Confirm or Decline. Nothing changes yet. Only a number
+ *  on file for that business may answer, and only for a request still
+ *  waiting; then we ask for a "yes" and remember what it would do. */
+async function answerButton(db: Db, from: string, tapped: { action: 'confirm' | 'decline'; bookingId: string }, params: Record<string, string>, now: number): Promise<{ reply?: string }> {
+  const { action, bookingId } = tapped
+  const { b, company, provider, mine } = await actionContext(db, from, bookingId)
+  const lang = b ? partnerLang(provider) : (/^(confirm|decline)$/i.test((params.ButtonText || '').trim()) ? 'en' : 'fr')
+  const T = ACTION_TEXT[lang]
+  const what = b ? describe(b, lang) : ''
+  let result = 'test'
+  if (b) {
+    result = !mine ? 'not_yours' : b.status !== 'pending' ? settled(b.status) : `ask_${action}${action === 'decline' && bookingHasTotal(b) ? '_paid' : ''}`
+    if (result.startsWith('ask_')) await intentRef(db, from).set({ action, bookingId, at: now })
+  }
+  await logInbound(db, params, now, { to: from, title: company?.name ?? b?.title ?? null, body: value(params.ButtonText || params.Body, 60, action), action, result, bookingId })
+  return { reply: (T[result] ?? T.failed)(what) }
+}
+
+/** Step two: the typed answer to "are you sure?". Returns nothing when this
+ *  number has no question waiting, so the message is handled as any other. */
+async function answerIntent(db: Db, from: string, params: Record<string, string>, now: number): Promise<{ reply?: string } | null> {
+  const body = String(params.Body || '')
+  const yes = YES.test(body); const no = !yes && NO.test(body)
+  if (!yes && !no) return null
+  const gate = intentRef(db, from)
+  const intent = (await gate.get()).data()
+  if (!intent) return null
+  if (now - Number(intent.at || 0) > INTENT_MS) {
+    // Too late to count as the answer: say so once, and forget the question.
+    await gate.delete().catch(() => {})
+    return yes ? { reply: ACTION_TEXT[/^\s*(yes|ok|okay|y)\b/i.test(body) ? 'en' : 'fr'].expired('') } : null
+  }
+  const action = intent.action === 'decline' ? 'decline' : 'confirm'
+  const bookingId = String(intent.bookingId || '')
+  const { ref, b, company, provider, mine } = await actionContext(db, from, bookingId)
+  if (!b) return null
+  const lang = partnerLang(provider)
+  const T = ACTION_TEXT[lang]
+  let result = 'kept'
+  if (!mine) result = 'not_yours'
+  else if (yes) {
+    const status = action === 'confirm' ? 'confirmed' : 'declined'
+    result = await db.runTransaction(async (tx) => {
+      const [cur, open] = await Promise.all([tx.get(ref), tx.get(gate)])
+      // The question is answered once: a second "yes" finds it gone.
+      if (!open.exists || open.data()?.bookingId !== bookingId) return 'kept'
+      tx.delete(gate)
+      const c = cur.data()
+      if (!c) return 'failed'
+      if (c.status !== 'pending') return settled(c.status)
+      // The same write as the dashboard's Confirm / Decline, plus how it was answered.
+      tx.update(ref, { status, ...(status === 'confirmed' ? { confirmedAt: FieldValue.serverTimestamp() } : {}), respondedVia: 'whatsapp', respondedAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp() })
+      return status === 'declined' && bookingHasTotal(c) ? 'declined_paid' : status
+    }).catch((e) => { console.error('whatsapp action failed', bookingId, action, e); return 'failed' })
+  } else await gate.delete().catch(() => {})
+  await logInbound(db, params, now, { to: from, title: company?.name ?? b.title ?? null, body: value(body, 60, yes ? 'yes' : 'no'), action, result, bookingId })
+  return { reply: (T[result] ?? T.failed)(describe(b, lang)) }
+}
+
 export const AUTO_REPLY_EVERY_MS = 24 * HOUR
 const RESERVATIONS = `${SITE}/partner/reservations`
 export const autoReplyText = (lang: MailLang) => lang === 'fr'
@@ -384,6 +536,10 @@ export const autoReplyText = (lang: MailLang) => lang === 'fr'
 export async function answerInboundWhatsApp(db: Db, params: Record<string, string>, now = Date.now()): Promise<{ reply?: string }> {
   const from = sendableWhatsApp(String(params.From || '').replace(/^whatsapp:/, ''))
   if (!from) return {}
+  const tapped = parseAction(params.ButtonPayload)
+  if (tapped) return answerButton(db, from, tapped, params, now)
+  const answered = await answerIntent(db, from, params, now)
+  if (answered) return answered
   // Whose number is it? Two small collections; replies are rare.
   const [companies, providers] = await Promise.all([db.collection('companies').get(), db.collection('providers').get()])
   const company = companies.docs.find((d) => { const c = d.data(); return [c.operations?.opsContactWhatsapp, c.whatsapp].some((n) => sendableWhatsApp(n) === from) })
