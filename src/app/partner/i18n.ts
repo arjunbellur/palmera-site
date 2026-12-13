@@ -248,7 +248,7 @@ const FR: Record<string, string> = {
   tour_set_t: 'Réglages', tour_set_b: 'Profil de l’établissement, photos, coordonnées, équipe (accès scanner), informations de versement, notifications et langue des emails, convention de partenariat, aide.',
   tour_company_t: 'Votre établissement', tour_company_b: 'Vous gérez plusieurs établissements ? Touchez ici pour passer de l’un à l’autre ou en ajouter un. Chaque onglet affiche l’établissement sélectionné.',
   tour_lang_t: 'Langue et thème', tour_lang_b: 'Le tableau de bord en français ou en anglais, en clair ou en sombre. La langue de vos emails se règle séparément dans Réglages → Notifications.',
-  tour_end_t: 'C’est tout', tour_end_b: 'Besoin d’aide ? Réglages → Aide, ou écrivez-nous à palmeraexp@gmail.com. Pour revoir cette visite : Réglages → Aide → Visite guidée.',
+  tour_end_t: 'C’est tout', tour_end_b: 'Besoin d’aide ? Réglages → Aide, ou écrivez-nous à contact@palmeraexp.com. Pour revoir cette visite : Réglages → Aide → Visite guidée.',
 }
 
 const EN: Record<string, string> = {
@@ -497,7 +497,7 @@ const EN: Record<string, string> = {
   tour_set_t: 'Settings', tour_set_b: 'Company profile, photos, contact details, team (scanner access), payout details, notifications and email language, the partnership agreement, help.',
   tour_company_t: 'Your company', tour_company_b: 'Run more than one place? Tap here to switch between them or add one. Every tab shows the company selected here.',
   tour_lang_t: 'Language and theme', tour_lang_b: 'The dashboard in French or English, light or dark. The language of your emails is set separately under Settings → Notifications.',
-  tour_end_t: 'That’s everything', tour_end_b: 'Need a hand? Settings → Help, or write to palmeraexp@gmail.com. To see this tour again: Settings → Help → Guided tour.',
+  tour_end_t: 'That’s everything', tour_end_b: 'Need a hand? Settings → Help, or write to contact@palmeraexp.com. To see this tour again: Settings → Help → Guided tour.',
 }
 
 export function t(locale: Locale, key: string): string {

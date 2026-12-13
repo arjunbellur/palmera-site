@@ -1,3 +1,6 @@
+/** Where partners and visitors write to Palmera. A group inbox. */
+export const SUPPORT_EMAIL = 'contact@palmeraexp.com'
+
 /** A phone number as the apps want it for a WhatsApp link: digits with the
  *  country code, written "+221771234567". Empty when it cannot be one.
  *  The apps open wa.me from the number on the LISTING, never the company

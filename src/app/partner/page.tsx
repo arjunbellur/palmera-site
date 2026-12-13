@@ -11,6 +11,7 @@ import ReservationCard from '@/components/partner/ReservationCard'
 import { Clock, Wallet, LayoutGrid, Image as ImageIcon, Sparkles } from 'lucide-react'
 import EarningsHero from '@/components/partner/EarningsHero'
 import { getCompanyAdmin } from '@/lib/firestore'
+import { SUPPORT_EMAIL } from '@/lib/contact'
 
 // Module-level so React keeps the DOM between renders (defined inside the
 // page it would remount on every live-bookings tick).
@@ -131,7 +132,7 @@ export default function PartnerHome() {
           { href: '/partner/listings', label: `+ ${L('qa_new')}` },
           { href: '/partner/reservations', label: L('qa_res') },
           { href: '/partner/settings?s=company', label: L('qa_company') },
-          { href: 'mailto:palmeraexp@gmail.com', label: L('qa_support') },
+          { href: `mailto:${SUPPORT_EMAIL}`, label: L('qa_support') },
         ].map((a: { href: string; label: string; primary?: boolean }) => (
           a.href.startsWith('/')
             ? <Link key={a.label} href={a.href} data-tour={a.primary ? 'scan' : undefined} style={{ padding: '8px 15px', borderRadius: '999px', border: a.primary ? 'none' : '1px solid var(--pf-border-strong)', color: a.primary ? '#ebe8db' : 'var(--pf-gold)', textDecoration: 'none', fontFamily: 'var(--font-sans)', fontSize: '11.5px', letterSpacing: '0.03em', background: a.primary ? 'var(--pf-gold-deep)' : 'transparent', boxShadow: a.primary ? '0 0 14px rgba(190,154,86,0.3)' : 'none' }}>

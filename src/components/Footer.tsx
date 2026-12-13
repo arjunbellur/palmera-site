@@ -4,6 +4,7 @@ import { useTranslations } from 'next-intl'
 import { trackStoreClick } from '@/lib/ga'
 import { openCookieBanner } from '@/lib/consent'
 import { StoreBadges } from './AppStoreBadge'
+import { SUPPORT_EMAIL } from '@/lib/contact'
 export default function Footer() {
   const t = useTranslations('footer')
   return (
@@ -46,6 +47,7 @@ export default function Footer() {
         <div style={{ display: 'flex', gap: '1.5rem' }}>
           <a href="https://apps.apple.com/app/palmera/id6784757513" target="_blank" rel="noopener noreferrer" onClick={() => trackStoreClick('apple', 'footer')} style={{ fontFamily: 'var(--font-mono)', fontSize: '0.6875rem', color: 'rgba(42,33,25,0.5)', textDecoration: 'none', letterSpacing: '0.08em', textTransform: 'uppercase' }}>App Store</a>
           <a href="https://play.google.com/store/apps/details?id=com.palmeraexp.app&pcampaignid=web_share" target="_blank" rel="noopener noreferrer" onClick={() => trackStoreClick('google', 'footer')} style={{ fontFamily: 'var(--font-mono)', fontSize: '0.6875rem', color: 'rgba(42,33,25,0.5)', textDecoration: 'none', letterSpacing: '0.08em', textTransform: 'uppercase' }}>Google Play</a>
+          <a href={`mailto:${SUPPORT_EMAIL}`} style={{ fontFamily: 'var(--font-mono)', fontSize: '0.6875rem', color: 'rgba(42,33,25,0.5)', textDecoration: 'none', letterSpacing: '0.08em', textTransform: 'uppercase' }}>Contact</a>
           <Link href="/dashboard" style={{ fontFamily: 'var(--font-mono)', fontSize: '0.6875rem', color: 'rgba(42,33,25,0.5)', textDecoration: 'none', letterSpacing: '0.08em', textTransform: 'uppercase' }}>{t('partner')}</Link>
           <span style={{ fontFamily: 'var(--font-mono)', fontSize: '0.6875rem', color: 'rgba(42,33,25,0.5)', letterSpacing: '0.08em', textTransform: 'uppercase' }}>Palmera®</span>
         </div>

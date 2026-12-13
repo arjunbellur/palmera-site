@@ -17,7 +17,7 @@ import { MAIN_CATEGORIES, type MainCategoryId } from '@/lib/categories'
 import PhotoUpload from '@/components/dashboard/PhotoUpload'
 import GalleryUpload from '@/components/dashboard/GalleryUpload'
 import { ScreenHeader, SectionTitle, card, cardShape, eyebrow, GhostButton, PrimaryButton, bodyText, Chip, Switch, Segmented, SettingRow } from '@/components/partner/ui'
-import { alertWhatsApp, prettyPhone } from '@/lib/contact'
+import { alertWhatsApp, prettyPhone, SUPPORT_EMAIL } from '@/lib/contact'
 
 const inputStyle: React.CSSProperties = { width: '100%', background: 'var(--pf-card)', border: '1px solid var(--pf-border)', borderRadius: '10px', padding: '9px 13px', color: 'var(--pf-text)', fontFamily: 'var(--font-sans)', fontSize: '12.5px', boxSizing: 'border-box' }
 
@@ -699,7 +699,7 @@ export default function SettingsScreen() {
       <div className="pf-glass" style={cardShape}>
         <p style={{ ...bodyText, fontSize: '0.875rem', margin: 0 }}>{L('support_body')}</p>
         <div style={{ marginTop: '12px' }}>
-          <a href="mailto:palmeraexp@gmail.com" style={{ fontFamily: 'var(--font-sans)', fontSize: '12px', color: 'var(--pf-gold)' }}>{L('contact')} →</a>
+          <a href={`mailto:${SUPPORT_EMAIL}`} style={{ fontFamily: 'var(--font-sans)', fontSize: '12px', color: 'var(--pf-gold)' }}>{L('contact')} →</a>
         </div>
       </div>
       </>)}
