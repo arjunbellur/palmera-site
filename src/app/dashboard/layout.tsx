@@ -80,8 +80,9 @@ function DashboardInner({ children }: { children: React.ReactNode }) {
       // loop) must be allowed to STAY in onboarding and rebuild.
       // Exception: the company page itself, which shows the graduation moment
       // right after publishing before handing off.
-      const { getProvider, getCompanies } = await import('@/lib/firestore')
-      const [p, companies] = await Promise.all([getProvider(user.uid), getCompanies(user.uid)])
+      const { getProvider, getCompanies, ensureGraduated } = await import('@/lib/firestore')
+      const [p0, companies] = await Promise.all([getProvider(user.uid), getCompanies(user.uid)])
+      const p = await ensureGraduated(user.uid, p0)
       const onCompanyPage = pathname.startsWith('/dashboard/companies/')
       if (p?.onboardingStage === 'complete' && companies.length > 0 && !onCompanyPage) { router.replace('/partner'); return }
       setLoading(false)

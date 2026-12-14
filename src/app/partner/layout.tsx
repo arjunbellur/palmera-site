@@ -5,7 +5,7 @@ import { useRouter, usePathname } from 'next/navigation'
 import { onAuthChange, needsEmailVerification } from '@/lib/auth'
 import VerifyEmailGate from '@/components/dashboard/VerifyEmailGate'
 import { ThemeProvider, useTheme } from '@/lib/theme'
-import { getProvider, getCompanies, subscribeBookingsByCompany, updateProvider } from '@/lib/firestore'
+import { getProvider, ensureGraduated, getCompanies, subscribeBookingsByCompany, updateProvider } from '@/lib/firestore'
 import Tour from '@/components/partner/Tour'
 import { track } from '@/lib/ga'
 import type { Booking, Company, Provider } from '@/lib/schema'
@@ -91,7 +91,8 @@ function Shell({ children }: { children: React.ReactNode }) {
       // confirm their address before they see anything.
       if (needsEmailVerification(user)) { setUnverified(true); setLoading(false); return }
       setUnverified(false)
-      const [p, all] = await Promise.all([getProvider(user.uid), getCompanies(user.uid)])
+      const [p0, all] = await Promise.all([getProvider(user.uid), getCompanies(user.uid)])
+      const p = await ensureGraduated(user.uid, p0)
       // GRADUATION GATE (mirror of the /dashboard guard): the dashboard is for
       // partners who have finished onboarding by publishing a listing. Anyone
       // else belongs back in the onboarding portal.

@@ -195,6 +195,22 @@ export const getExperiencesByCompany = async (providerId: string, companyId: str
   return all.filter((e) => e.companyId === companyId)
 }
 
+/**
+ * Onboarding ends at the first live listing. The onboarding editor records
+ * that itself, but a listing can also go live from the admin tools or the AI
+ * connector, which never touch the provider. So the two dashboard guards call
+ * this: a partner with a live listing is marked complete on the spot.
+ */
+export const ensureGraduated = async (uid: string, p: Provider | null): Promise<Provider | null> => {
+  if (!p || p.onboardingStage === 'complete') return p
+  try {
+    const live = (await getExperiencesByProvider(uid)).some((e) => e.status === 'published')
+    if (!live) return p
+    await updateProvider(uid, { onboardingStage: 'complete' })
+    return { ...p, onboardingStage: 'complete' }
+  } catch { return p }
+}
+
 export const addExperience = async (data: Partial<Experience>) => {
   // status/active are DEFAULTS, not overrides — a partner may publish straight
   // from the editor. `active` always mirrors `status` (the rules enforce it).
