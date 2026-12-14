@@ -32,13 +32,14 @@ import BillsPanel from '@/components/admin/BillsPanel'
 import CompanyLocations from '@/components/admin/CompanyLocations'
 import CompanyPhotos from '@/components/admin/CompanyPhotos'
 import CompanyTeam from '@/components/admin/CompanyTeam'
+import CompanyReservations from '@/components/admin/CompanyReservations'
 import PushPanel from '@/components/admin/PushPanel'
 import { adminApi } from '@/lib/admin-client'
 import { DEFAULT_COMMISSION_RATE } from '@/lib/money'
 import { notifyDashboard } from '@/lib/notify-client'
 import type { Company, Provider, CompanyPrivateAdmin, CompanyPayoutProfile, Experience, Option, OptionGroup } from '@/lib/schema'
 
-type Tab = 'overview' | 'photos' | 'team' | 'push' | 'experiences' | 'bills' | 'form' | 'signoff' | 'admin'
+type Tab = 'overview' | 'reservations' | 'photos' | 'team' | 'push' | 'experiences' | 'bills' | 'form' | 'signoff' | 'admin'
 
 /** 0.118 → "11.8" (no rounding, no trailing zeros). Jordan sets rates like
  *  11.8% — Math.round was showing them as 12%. */
@@ -72,7 +73,7 @@ export default function AdminCompanyDetailPage({ params }: { params: Promise<{ c
   // ?tab=photos (or team, …) opens that tab straight away.
   useEffect(() => {
     const t = new URLSearchParams(window.location.search).get('tab')
-    if (t && ['overview', 'photos', 'team', 'push', 'experiences', 'bills', 'form', 'signoff', 'admin'].includes(t)) setTab(t as Tab)
+    if (t && ['overview', 'reservations', 'photos', 'team', 'push', 'experiences', 'bills', 'form', 'signoff', 'admin'].includes(t)) setTab(t as Tab)
   }, [])
 
   const [confirmDelete, setConfirmDelete] = useState(false)
@@ -301,6 +302,7 @@ export default function AdminCompanyDetailPage({ params }: { params: Promise<{ c
 
   const TABS: { key: Tab; label: string }[] = [
     { key: 'overview', label: 'Overview' },
+    { key: 'reservations', label: 'Reservations' },
     { key: 'photos', label: 'Logo and photos' },
     { key: 'team', label: 'Team' },
     { key: 'push', label: 'Followers and messages' },
@@ -399,6 +401,8 @@ export default function AdminCompanyDetailPage({ params }: { params: Promise<{ c
           )}
         </div>
       )}
+
+      {tab === 'reservations' && company.providerId && <CompanyReservations companyId={companyId} providerId={company.providerId} />}
 
       {tab === 'photos' && (
         <div>
