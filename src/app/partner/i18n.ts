@@ -4,7 +4,7 @@ export type Locale = 'fr' | 'en'
 
 const FR: Record<string, string> = {
   nav_home: 'Accueil', nav_res: 'Réservations', nav_earn: 'Revenus', nav_list: 'Annonces', nav_msg: 'Messages', nav_set: 'Réglages',
-  nav_market: 'Dépôt-vente', nav_team: 'Équipe',
+  nav_market: 'Dépôt-vente', nav_team: 'Équipe', nav_push: 'Abonnés',
   team_invite_title: 'Inviter une personne', team_role: 'Rôle', team_roles_title: 'Ce que chaque rôle peut faire',
   team_declined: 'Refusé', team_err_email: 'Adresse e-mail invalide.', team_err_dupe: 'Cette adresse est déjà dans l’équipe.', team_err_save: 'Impossible d’enregistrer. Réessayez.',
   role_owner: 'Propriétaire', role_admin: 'Admin', role_manager: 'Manager', role_door: 'Porte',
@@ -260,7 +260,7 @@ const FR: Record<string, string> = {
 
 const EN: Record<string, string> = {
   nav_home: 'Home', nav_res: 'Reservations', nav_earn: 'Earnings', nav_list: 'Listings', nav_msg: 'Messages', nav_set: 'Settings',
-  nav_market: 'Market', nav_team: 'Team',
+  nav_market: 'Market', nav_team: 'Team', nav_push: 'Followers',
   team_invite_title: 'Invite someone', team_role: 'Role', team_roles_title: 'What each role can do',
   team_declined: 'Declined', team_err_email: 'That email address is not valid.', team_err_dupe: 'That address is already on the team.', team_err_save: 'Could not save. Try again.',
   role_owner: 'Owner', role_admin: 'Admin', role_manager: 'Manager', role_door: 'Door',

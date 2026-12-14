@@ -8,7 +8,7 @@ export default function PartnerPush() {
   const { company, locale } = usePartner()
   return (
     <div className="pf-in">
-      <ScreenHeader title={locale === 'fr' ? 'Messages à vos clients' : 'Message your guests'} />
+      <ScreenHeader title={locale === 'fr' ? 'Abonnés et messages' : 'Followers and messages'} />
       {company?.id && <PushPanel key={company.id} api="/api/partner/push" companyId={company.id} locale={locale} />}
     </div>
   )

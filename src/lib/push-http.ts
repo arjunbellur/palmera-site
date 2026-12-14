@@ -1,7 +1,7 @@
 // The push-request API, shared by the admin route (whole app) and the
 // partner route (one business the partner owns).
 import { NextRequest, NextResponse } from 'next/server'
-import { PushError, cancelPush, guestCount, listPushes, requestPush } from '@/lib/push-requests'
+import { PushError, cancelPush, followersOf, guestCount, listPushes, requestPush } from '@/lib/push-requests'
 
 /** `companyId: null` = an admin writing to the whole app. */
 export interface PushCaller { by: string; admin: boolean; owns: (companyId: string) => Promise<boolean> }
@@ -20,8 +20,8 @@ export async function pushGet(req: NextRequest, who: (r: NextRequest) => Promise
     const caller = await who(req); if (!caller) return fail(401, 'unauthorized')
     const companyId = await scope(caller, req.nextUrl.searchParams.get('companyId') || '')
     if (companyId === false) return fail(403, 'This business is not yours to manage.')
-    const [pushes, guests] = await Promise.all([listPushes(companyId), companyId ? guestCount(companyId) : Promise.resolve(null)])
-    return NextResponse.json({ ok: true, pushes, guests })
+    const [pushes, guests, followers] = await Promise.all([listPushes(companyId), companyId ? guestCount(companyId) : Promise.resolve(null), companyId ? followersOf(companyId) : Promise.resolve(null)])
+    return NextResponse.json({ ok: true, pushes, guests, followers: followers?.count ?? null, followerList: followers?.list ?? [] })
   } catch (e) { return caught(e) }
 }
 export async function pushPost(req: NextRequest, who: (r: NextRequest) => Promise<PushCaller | null>) {

@@ -32,12 +32,13 @@ import BillsPanel from '@/components/admin/BillsPanel'
 import CompanyLocations from '@/components/admin/CompanyLocations'
 import CompanyPhotos from '@/components/admin/CompanyPhotos'
 import CompanyTeam from '@/components/admin/CompanyTeam'
+import PushPanel from '@/components/admin/PushPanel'
 import { adminApi } from '@/lib/admin-client'
 import { DEFAULT_COMMISSION_RATE } from '@/lib/money'
 import { notifyDashboard } from '@/lib/notify-client'
 import type { Company, Provider, CompanyPrivateAdmin, CompanyPayoutProfile, Experience, Option, OptionGroup } from '@/lib/schema'
 
-type Tab = 'overview' | 'photos' | 'team' | 'experiences' | 'bills' | 'form' | 'signoff' | 'admin'
+type Tab = 'overview' | 'photos' | 'team' | 'push' | 'experiences' | 'bills' | 'form' | 'signoff' | 'admin'
 
 /** 0.118 → "11.8" (no rounding, no trailing zeros). Jordan sets rates like
  *  11.8% — Math.round was showing them as 12%. */
@@ -71,7 +72,7 @@ export default function AdminCompanyDetailPage({ params }: { params: Promise<{ c
   // ?tab=photos (or team, …) opens that tab straight away.
   useEffect(() => {
     const t = new URLSearchParams(window.location.search).get('tab')
-    if (t && ['overview', 'photos', 'team', 'experiences', 'bills', 'form', 'signoff', 'admin'].includes(t)) setTab(t as Tab)
+    if (t && ['overview', 'photos', 'team', 'push', 'experiences', 'bills', 'form', 'signoff', 'admin'].includes(t)) setTab(t as Tab)
   }, [])
 
   const [confirmDelete, setConfirmDelete] = useState(false)
@@ -302,6 +303,7 @@ export default function AdminCompanyDetailPage({ params }: { params: Promise<{ c
     { key: 'overview', label: 'Overview' },
     { key: 'photos', label: 'Logo and photos' },
     { key: 'team', label: 'Team' },
+    { key: 'push', label: 'Followers and messages' },
     { key: 'experiences', label: `Experiences (${experiences.length})` },
     { key: 'bills', label: 'Bills' },
     { key: 'form', label: 'Partner form' },
@@ -407,6 +409,8 @@ export default function AdminCompanyDetailPage({ params }: { params: Promise<{ c
       {tab === 'team' && company.providerId && (
         <CompanyTeam companyId={companyId} providerId={company.providerId} ownerName={provider?.fullName} ownerEmail={provider?.email} />
       )}
+
+      {tab === 'push' && <PushPanel key={companyId} api="/api/admin/push" companyId={companyId} />}
 
       {tab === 'experiences' && (
         <div>

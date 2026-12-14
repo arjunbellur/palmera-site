@@ -25,6 +25,22 @@ const iso = (v: unknown) => { const t = v as { toDate?: () => Date } | null; ret
 const view = (id: string, d: FirebaseFirestore.DocumentData): PushView => ({ id, scope: d.scope === 'company' ? 'company' : 'admin', companyId: d.companyId ?? null, companyName: String(d.companyName || ''), audience: String(d.audience || ''),
   title: String(d.title || ''), body: String(d.body || ''), experienceId: d.experienceId ?? null, status: (d.status || 'queued') as PushStatus, sentCount: typeof d.sentCount === 'number' ? d.sentCount : null, createdAt: iso(d.createdAt), sentAt: iso(d.sentAt) })
 
+export interface FollowerView { name: string; handle: string | null; since: string | null }
+/** Who follows a business (its "followers" audience): the count, and the
+ *  newest 200 by name. A member in private mode is counted but not named. */
+export async function followersOf(companyId: string): Promise<{ count: number; list: FollowerView[] }> {
+  const db = adminDb()
+  const snap = await db.collection('companies').doc(companyId).collection('followers').get()
+  const rows = snap.docs.map((d) => ({ uid: d.id, since: iso(d.data().at) })).sort((a, b) => (b.since || '').localeCompare(a.since || '')).slice(0, 200)
+  const profiles = rows.length ? await db.getAll(...rows.map((r) => db.collection('profiles').doc(r.uid))) : []
+  const list = rows.flatMap((r, i) => {
+    const p = profiles[i]?.data()
+    if (!p || p.private_mode) return []
+    return [{ name: String(p.name || '').trim() || 'Member', handle: p.handle ? String(p.handle) : null, since: r.since }]
+  })
+  return { count: snap.size, list }
+}
+
 /** How many distinct members booked with a business (its "guests" audience). */
 export async function guestCount(companyId: string): Promise<number> {
   const snap = await adminDb().collection('bookings').where('companyId', '==', companyId).select('customerId', 'status').get()

@@ -13,7 +13,7 @@ import { PartnerContext } from './PartnerContext'
 import { t, type Locale } from './i18n'
 import { IconButton, Spinner } from '@/components/partner/ui'
 import { isAdminEmail } from '@/lib/admin'
-import { House, CalendarDays, Wallet, LayoutGrid, ShoppingBasket, Users, Settings, Moon, Sun, LogOut, PanelLeftClose, PanelLeftOpen } from 'lucide-react'
+import { House, CalendarDays, Wallet, LayoutGrid, ShoppingBasket, Users, Megaphone, Settings, Moon, Sun, LogOut, PanelLeftClose, PanelLeftOpen } from 'lucide-react'
 
 const STORE_KEY = 'palmera.partner.companyId'
 
@@ -26,6 +26,7 @@ const NAV = [
   // Messages hidden from nav until customer chat routing is figured out
   // (Jordan, Dashboard Time call 2026-08-19). Page stays routable directly.
   // { href: '/partner/messages', icon: MessageCircle, key: 'nav_msg' },
+  { href: '/partner/push', icon: Megaphone, key: 'nav_push' },
   { href: '/partner/team', icon: Users, key: 'nav_team' },
   { href: '/partner/settings', icon: Settings, key: 'nav_set' },
 ] as const
