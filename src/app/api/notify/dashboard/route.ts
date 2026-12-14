@@ -63,9 +63,9 @@ export async function POST(req: NextRequest) {
       const email = str('email').toLowerCase()
       if (!companyId || !EMAIL.test(email)) return NextResponse.json({ ok: false, error: 'bad request: companyId + email' }, { status: 400 })
       const co = await db.collection('companies').doc(companyId).get()
-      // Owner or a team Admin — the same condition the `staff` create rule enforces.
+      // Owner, a team Admin or Palmera admin — the same condition the `staff` create rule enforces.
       if (!co.exists) return NextResponse.json({ ok: false, error: 'forbidden' }, { status: 403 })
-      if (co.data()?.providerId !== who.uid) {
+      if (co.data()?.providerId !== who.uid && !who.admin) {
         const access = await db.collection('staff_access').doc(`${companyId}_${who.uid}`).get()
         if (access.data()?.role !== 'admin') return NextResponse.json({ ok: false, error: 'forbidden' }, { status: 403 })
       }

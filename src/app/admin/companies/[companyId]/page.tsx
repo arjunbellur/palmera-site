@@ -37,7 +37,7 @@ import { DEFAULT_COMMISSION_RATE } from '@/lib/money'
 import { notifyDashboard } from '@/lib/notify-client'
 import type { Company, Provider, CompanyPrivateAdmin, CompanyPayoutProfile, Experience, Option, OptionGroup } from '@/lib/schema'
 
-type Tab = 'overview' | 'experiences' | 'bills' | 'form' | 'signoff' | 'admin'
+type Tab = 'overview' | 'photos' | 'team' | 'experiences' | 'bills' | 'form' | 'signoff' | 'admin'
 
 /** 0.118 → "11.8" (no rounding, no trailing zeros). Jordan sets rates like
  *  11.8% — Math.round was showing them as 12%. */
@@ -68,6 +68,11 @@ export default function AdminCompanyDetailPage({ params }: { params: Promise<{ c
   const [experiences, setExperiences] = useState<Experience[]>([])
   const [loading, setLoading] = useState(true)
   const [tab, setTab] = useState<Tab>('overview')
+  // ?tab=photos (or team, …) opens that tab straight away.
+  useEffect(() => {
+    const t = new URLSearchParams(window.location.search).get('tab')
+    if (t && ['overview', 'photos', 'team', 'experiences', 'bills', 'form', 'signoff', 'admin'].includes(t)) setTab(t as Tab)
+  }, [])
 
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [listingToDelete, setListingToDelete] = useState<Experience | null>(null)
@@ -295,6 +300,8 @@ export default function AdminCompanyDetailPage({ params }: { params: Promise<{ c
 
   const TABS: { key: Tab; label: string }[] = [
     { key: 'overview', label: 'Overview' },
+    { key: 'photos', label: 'Logo and photos' },
+    { key: 'team', label: 'Team' },
     { key: 'experiences', label: `Experiences (${experiences.length})` },
     { key: 'bills', label: 'Bills' },
     { key: 'form', label: 'Partner form' },
@@ -376,8 +383,6 @@ export default function AdminCompanyDetailPage({ params }: { params: Promise<{ c
           </p>
           <CompanyForm initial={company} submitLabel="Save company profile" saving={savingProfile} onSubmit={handleSaveProfile} />
           {savedProfile && <p style={{ fontSize: '13px', color: 'var(--pf-gold)', fontFamily: 'var(--font-sans)', marginTop: '12px' }}>✓ Saved</p>}
-          <SectionHeading>Photos</SectionHeading>
-          <CompanyPhotos companyId={companyId} initial={{ logo: company.logo ?? null, heroPhoto: company.heroPhoto ?? null, gallery: company.gallery ?? [] }} onChange={(m) => setCompany((c) => (c ? { ...c, ...m } : c))} />
           <SectionHeading>Locations</SectionHeading>
           <CompanyLocations companyId={companyId} initial={company.locations ?? []} onChange={(l) => setCompany((c) => (c ? { ...c, locations: l } : c))} />
           <SectionHeading>Contact person and login</SectionHeading>
@@ -390,9 +395,17 @@ export default function AdminCompanyDetailPage({ params }: { params: Promise<{ c
           ) : (
             <p style={noteStyle}>This company has no owner account on record.</p>
           )}
-          <SectionHeading>Team</SectionHeading>
-          {company.providerId && <CompanyTeam companyId={companyId} providerId={company.providerId} ownerName={provider?.fullName} />}
         </div>
+      )}
+
+      {tab === 'photos' && (
+        <div>
+          <CompanyPhotos companyId={companyId} initial={{ logo: company.logo ?? null, heroPhoto: company.heroPhoto ?? null, gallery: company.gallery ?? [] }} onChange={(m) => setCompany((c) => (c ? { ...c, ...m } : c))} />
+        </div>
+      )}
+
+      {tab === 'team' && company.providerId && (
+        <CompanyTeam companyId={companyId} providerId={company.providerId} ownerName={provider?.fullName} ownerEmail={provider?.email} />
       )}
 
       {tab === 'experiences' && (

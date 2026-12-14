@@ -228,6 +228,11 @@ function AdminDirectory() {
                   )}
                   {cos.map((c) => (
                     <div key={c.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', flexWrap: 'wrap', border: '1px solid var(--pf-border)', borderRadius: '12px', padding: '10px 14px', background: 'var(--pf-card-solid)' }}>
+                      {/* The business's logo: click to change it. */}
+                      <Link href={`/admin/companies/${c.id}?tab=photos`} title={c.logo ? 'Change logo' : 'Add a logo'} aria-label={c.logo ? `Change the logo of ${c.name}` : `Add a logo for ${c.name}`}
+                        style={{ width: '40px', height: '40px', borderRadius: '10px', flexShrink: 0, overflow: 'hidden', display: 'grid', placeItems: 'center', textDecoration: 'none', background: 'var(--pf-card)', border: c.logo ? '1px solid var(--pf-border)' : '1px dashed var(--pf-border-strong)', color: 'var(--pf-gold)', fontFamily: 'var(--font-sans)', fontSize: '9.5px', letterSpacing: '0.04em' }}>
+                        {c.logo ? <img loading="lazy" decoding="async" src={c.logo} alt="" style={{ width: '100%', height: '100%', objectFit: 'contain' }} /> : '+ logo'}
+                      </Link>
                       <div style={{ minWidth: 0, flex: '1 1 12rem' }}>
                         <div style={{ fontFamily: 'var(--font-serif)', fontSize: '13px', color: 'var(--pf-text)' }}>{c.name || 'Untitled company'}</div>
                         <div style={{ fontFamily: 'var(--font-sans)', fontSize: '10.5px', color: 'var(--pf-faint)', textTransform: 'capitalize' }}>
