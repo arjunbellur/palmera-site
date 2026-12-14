@@ -7,7 +7,7 @@
 import { auth } from './firebase'
 
 export type DashboardMail =
-  | { kind: 'staff_invite'; companyId: string; email: string; name?: string | null }
+  | { kind: 'staff_invite'; companyId: string; email: string; name?: string | null; role?: 'admin' | 'manager' | 'door' }
   | { kind: 'agreement_countersigned'; providerId: string }
   | { kind: 'payout_sent'; payoutId: string }
 

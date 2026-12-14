@@ -298,14 +298,24 @@ export function renderBookingEmail(kind: BookingEmailKind, ctx: BookingCtx, extr
 
 // ── Dashboard-originated ────────────────────────────────────────────────────
 
-export const staffInvite = (args: { companyName: string; name?: string | null; invitedBy?: string | null }): Rendered => ({
-  subject: `Accès équipe — ${subj(args.companyName)} sur Palmera`,
-  html: shell('Palmera · équipe', `Vous rejoignez l’équipe de ${args.companyName}`,
-    `${p(`${args.name ? `${esc(args.name)}, b` : 'B'}ienvenue. <strong>${esc(args.companyName)}</strong> vous a donné accès à son tableau de bord Palmera pour accueillir les clients et scanner leurs billets.`)}
-    ${p('Connectez-vous avec cette adresse e-mail — l’accès est rattaché à l’adresse, pas besoin d’invitation supplémentaire.')}
-    ${button(`${SITE}/dashboard`, 'Ouvrir le tableau de bord')}
-    ${en(`${args.companyName} added you to their Palmera team. Sign in with this email address to check guests in.`)}`),
-})
+export const staffInvite = (args: { companyName: string; name?: string | null; invitedBy?: string | null; role?: 'admin' | 'manager' | 'door' }): Rendered => {
+  const role = args.role ?? 'door'
+  const door = role === 'door'
+  const what = door
+    ? 'pour accueillir les clients et scanner leurs billets'
+    : role === 'manager'
+      ? 'en tant que Manager : réservations et annonces'
+      : 'en tant qu’Admin : réservations, annonces, revenus et équipe'
+  const whatEn = door ? 'to check guests in' : role === 'manager' ? 'as a Manager: reservations and listings' : 'as an Admin: reservations, listings, earnings and team'
+  return {
+    subject: `Accès équipe — ${subj(args.companyName)} sur Palmera`,
+    html: shell('Palmera · équipe', `Vous rejoignez l’équipe de ${args.companyName}`,
+      `${p(`${args.name ? `${esc(args.name)}, b` : 'B'}ienvenue. <strong>${esc(args.companyName)}</strong> vous a donné accès à son tableau de bord Palmera ${what}.`)}
+      ${p('Connectez-vous avec cette adresse e-mail (créez votre mot de passe à la première connexion). L’accès est rattaché à l’adresse.')}
+      ${button(door ? `${SITE}/door` : `${SITE}/dashboard`, door ? 'Ouvrir le scanner' : 'Ouvrir le tableau de bord')}
+      ${en(`${args.companyName} added you to their Palmera team ${whatEn}. Sign in with this email address; create your password the first time.`)}`),
+  }
+}
 
 export const agreementCountersigned = (args: { providerName: string; signatoryName: string; signatoryTitle?: string | null; agreementVersion?: string | null }): Rendered => ({
   subject: 'Votre accord partenaire Palmera est signé',

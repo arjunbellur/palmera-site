@@ -151,6 +151,59 @@ time-based mails (12h partner reminder, member day-before reminder).
 Every dashboard change that touches documents/rules/indexes the app consumes
 gets a line here, newest first. Pure-UI dashboard changes are never listed.
 
+- 2026-12-13 ⚠ **Team roles: Owner, Admin, Manager, Door (Jordan, urgent
+  for the Dec 19 launch party).** The `staff` and `staff_access` collections
+  are now SHARED with the app (they were dashboard-only). Rules: in
+  `firestore.rules` here; they go live with the next `npm run rules:deploy`.
+  - **Owner** is not a staff doc: it is `companies/{id}.providerId`.
+  - **`staff/{autoId}`** = one invite / membership: `companyId`, `providerId`
+    (the owner, copied from the company), `role` `'admin' | 'manager' |
+    'door'`, `status` `'active' | 'revoked' | 'declined'`, `name`, `uid`
+    (null until accepted), `invitedBy` (uid), and WHO it is for, one of:
+    `email` (lowercase; dashboard account), `phone` (E.164, must equal the
+    phone number on the invited person's sign-in token) or `inviteUid` (the
+    uid a username resolves to in `usernames`; keep the handle in
+    `username` for display). Send `email: ''` when inviting by phone or
+    username. Created with `uid: null`, `status: 'active'`.
+  - **Who may invite, change a role or remove:** the owner and team Admins
+    (and Palmera admin). A role change must update `staff.role` and, when
+    `uid` is set, `staff_access/{companyId}_{uid}.role` too (only `role` and
+    `updatedAt` may change there). Remove = delete that `staff_access` doc
+    and set `staff.status: 'revoked'`.
+  - **Accept (the invited person, in the app):** find invites with
+    `where('phone','==', myPhone)` or `where('inviteUid','==', myUid)`
+    (status `active`, `uid == null`); then write
+    `staff_access/{companyId}_{myUid}` = `{ companyId, uid: myUid, role:
+    <the invite's role>, staffDocId, createdAt }` and update the invite with
+    only `uid: myUid` (+ `updatedAt`). **Decline:** update the invite with
+    only `status: 'declined'` (+ `updatedAt`).
+  - **What a role unlocks (enforced by rules through `staff_access`):** any
+    member reads the business (`companies/{id}`, single get) and its
+    bookings (query must carry `where('companyId','==', id)`) and records
+    check-ins (confirmed → completed inside the 12 h window, and the
+    arrival fields `checkedInGuests` / `checkedInAt` / `checkedInUids` /
+    `checkedIn` / `checkedInCount`). Admin and Manager also confirm,
+    decline, suggest a time, mark no-show, and create and edit listings and
+    options (`providerId` stays the owner's). Admin also edits the business
+    profile, deletes listings, reads `ledger` and manages the team. Nobody
+    but the owner reads `payouts` or `companies/{id}/private/payout`.
+  - **Door scan screen in the app:** a Door member lists today's bookings
+    with the `companyId` query above; name = `customerName`, party =
+    `guestCount`, paid = `paymentStatus`, arrivals = `checkedInGuests`.
+    Still open from 2026-09-27: `checkInBooking` authorizes providerId or
+    admin only, so a scan by a team member through that function is
+    refused; it needs to accept a `staff_access` doc. Until then the app
+    can write the check-in fields directly, as the dashboard scanner does.
+  - **Dashboard side:** new Team tab (`/partner/team`), Admins and Managers
+    sign in at `/dashboard` and get the tabs their role allows, Door stays
+    at `/door` and now shows today's guest list. Dashboard invites are by
+    email only for now.
+  - **Not covered yet:** Market orders, bills, guest pushes and the
+    agreement stay owner-only. A Manager can still read the amounts stored
+    on a booking document itself (`bookingTotal`, `payoutAmount`); the
+    dashboard hides commission and earnings from them, the rules cannot
+    hide single fields.
+
 - 2026-12-12 **Partners can confirm or decline from the WhatsApp alert (Arjun).**
   Dashboard-side only; dormant until the `…_reply` templates (request and
   reminder, with Confirm / Decline buttons) are approved at WhatsApp. A tap

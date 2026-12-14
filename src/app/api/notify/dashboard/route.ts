@@ -7,7 +7,7 @@
 // design: callers never block the write on the mail.
 //
 //   POST /api/notify/dashboard      Authorization: Bearer <Firebase ID token>
-//   { kind: 'staff_invite', companyId, email, name? }
+//   { kind: 'staff_invite', companyId, email, name?, role? }
 //   { kind: 'agreement_countersigned', providerId }
 //   { kind: 'payout_sent', payoutId }
 import { NextRequest, NextResponse } from 'next/server'
@@ -63,10 +63,15 @@ export async function POST(req: NextRequest) {
       const email = str('email').toLowerCase()
       if (!companyId || !EMAIL.test(email)) return NextResponse.json({ ok: false, error: 'bad request: companyId + email' }, { status: 400 })
       const co = await db.collection('companies').doc(companyId).get()
-      // Owner only — the same condition the `staff` create rule enforces.
-      if (!co.exists || co.data()?.providerId !== who.uid) return NextResponse.json({ ok: false, error: 'forbidden' }, { status: 403 })
+      // Owner or a team Admin — the same condition the `staff` create rule enforces.
+      if (!co.exists) return NextResponse.json({ ok: false, error: 'forbidden' }, { status: 403 })
+      if (co.data()?.providerId !== who.uid) {
+        const access = await db.collection('staff_access').doc(`${companyId}_${who.uid}`).get()
+        if (access.data()?.role !== 'admin') return NextResponse.json({ ok: false, error: 'forbidden' }, { status: 403 })
+      }
+      const role = (['admin', 'manager', 'door'] as const).find((r) => r === str('role')) ?? 'door'
       to = email
-      mail = staffInvite({ companyName: co.data()?.name || 'votre établissement', name: str('name').slice(0, 80) || null })
+      mail = staffInvite({ companyName: co.data()?.name || 'votre établissement', name: str('name').slice(0, 80) || null, role })
       Object.assign(meta, { companyId, title: co.data()?.name ?? null })
     } else if (kind === 'agreement_countersigned') {
       if (!who.admin) return NextResponse.json({ ok: false, error: 'forbidden' }, { status: 403 })

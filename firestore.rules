@@ -30,6 +30,30 @@ service cloud.firestore {
       return signedIn() &&
         get(/databases/$(database)/documents/companies/$(companyId)).data.providerId == request.auth.uid;
     }
+    // ── Team roles (2026-12-13) ─────────────────────────────────────────────
+    // A business has ONE owner (companies.providerId) and a team. A team
+    // member's access is the doc staff_access/{companyId}_{uid}; its `role` is
+    // 'admin' | 'manager' | 'door'. Owner: everything. Admin: everything
+    // except payout details and payouts. Manager: reservations and listings,
+    // no money. Door: reads the reservations and checks guests in.
+    function hasTeamRole(companyId, roles) {
+      return signedIn()
+        && exists(/databases/$(database)/documents/staff_access/$(companyId + '_' + request.auth.uid))
+        && get(/databases/$(database)/documents/staff_access/$(companyId + '_' + request.auth.uid)).data.role in roles;
+    }
+    // May invite, change and remove team members of this business.
+    function canManageTeam(companyId) {
+      return ownsCompany(companyId) || hasTeamRole(companyId, ['admin']) || isAdmin();
+    }
+    // Is this invite addressed to the caller? By verified email (dashboard
+    // accounts), by the phone number they signed in with, or by their uid
+    // (the app resolves a username to a uid when it creates the invite).
+    function inviteIsMine(s) {
+      return (request.auth.token.get('email_verified', false) == true
+              && s.get('email', '') != '' && s.get('email', '') == request.auth.token.get('email', null))
+          || (s.get('phone', '') != '' && s.get('phone', '') == request.auth.token.get('phone_number', null))
+          || s.get('inviteUid', '') == request.auth.uid;
+    }
     // On an update, is `field` unchanged between the stored doc and the write?
     // Uses .get(field, null) so a missing field compares equal to a missing field.
     function keep(field) {
@@ -71,6 +95,8 @@ service cloud.firestore {
     // Companies (a business). Owner = the referenced provider.
     match /companies/{companyId} {
       allow read: if signedIn() && (resource.data.providerId == request.auth.uid || isAdmin());
+      // Team members read the business they belong to.
+      allow get: if hasTeamRole(companyId, ['admin', 'manager', 'door']);
       // A provider creates their own company, but can NOT self-activate it.
       allow create: if signedIn()
                     && request.resource.data.providerId == request.auth.uid
@@ -82,6 +108,10 @@ service cloud.firestore {
                     && resource.data.providerId == request.auth.uid
                     && keep('providerId')
                     && keep('active');
+      // A team Admin edits the profile under the same limits.
+      allow update: if hasTeamRole(companyId, ['admin'])
+                    && keep('providerId')
+                    && keep('active');
       allow delete: if isAdmin();
       // The partner's own payout details — owner read/write, admin read.
       match /private/payout {
@@ -90,7 +120,8 @@ service cloud.firestore {
       match /private/{doc} {
         // Owner reads own rate; only admin writes commission/activation.
         allow read: if signedIn() &&
-          (get(/databases/$(database)/documents/companies/$(companyId)).data.providerId == request.auth.uid || isAdmin());
+          (get(/databases/$(database)/documents/companies/$(companyId)).data.providerId == request.auth.uid || isAdmin()
+           || hasTeamRole(companyId, ['admin']));
         allow write: if isAdmin();
       }
     }
@@ -100,7 +131,8 @@ service cloud.firestore {
     match /experiences/{id} {
       allow read: if resource.data.status == 'published'
                   || resource.data.get('active', false) == true
-                  || (signedIn() && (resource.data.providerId == request.auth.uid || isAdmin()));
+                  || (signedIn() && (resource.data.providerId == request.auth.uid || isAdmin()))
+                  || hasTeamRole(resource.data.companyId, ['admin', 'manager']);
       // Create for yourself under a company you own — or as admin on a
       // partner's behalf (providerId = the partner, never the admin). `active`
       // must stay consistent with `status`; curation `tag` is Palmera's alone
@@ -111,6 +143,13 @@ service cloud.firestore {
                          && request.resource.data.get('tag', null) == null
                          && request.resource.data.get('rating', 0) == 0
                          && request.resource.data.get('reviews', 0) == 0)
+                        // A team Admin or Manager creates it for the owner.
+                        || (hasTeamRole(request.resource.data.companyId, ['admin', 'manager'])
+                            && request.resource.data.providerId ==
+                               get(/databases/$(database)/documents/companies/$(request.resource.data.companyId)).data.providerId
+                            && request.resource.data.get('tag', null) == null
+                            && request.resource.data.get('rating', 0) == 0
+                            && request.resource.data.get('reviews', 0) == 0)
                         || isAdmin())
                     && request.resource.data.get('active', false) == (request.resource.data.get('status', 'draft') == 'published');
       // Admin may change anything (publish, tag, curate).
@@ -119,23 +158,27 @@ service cloud.firestore {
       //   • `active` must always equal (status == 'published')
       //   • `tag` stays admin-only; ownership immutable; rating server-owned
       allow update: if signedIn()
-                    && resource.data.providerId == request.auth.uid
+                    && (resource.data.providerId == request.auth.uid
+                        || hasTeamRole(resource.data.companyId, ['admin', 'manager']))
                     && keep('providerId')
                     && keep('companyId')
                     && keep('tag')
                     && keep('rating')
                     && keep('reviews')
                     && request.resource.data.get('active', false) == (request.resource.data.get('status', 'draft') == 'published');
-      allow delete: if isAdmin() || (signedIn() && resource.data.providerId == request.auth.uid);
+      allow delete: if isAdmin() || (signedIn() && resource.data.providerId == request.auth.uid)
+                    || hasTeamRole(resource.data.companyId, ['admin']);
       // Options subcollection — public read, same as the listing they belong to.
       match /options/{optionId} {
         // Visible exactly when the parent listing is: published → public;
         // otherwise owner/admin only (draft pricing must not leak by id).
         allow read: if get(/databases/$(database)/documents/experiences/$(id)).data.status == 'published'
                     || get(/databases/$(database)/documents/experiences/$(id)).data.get('active', false) == true
-                    || (signedIn() && (get(/databases/$(database)/documents/experiences/$(id)).data.providerId == request.auth.uid || isAdmin()));
+                    || (signedIn() && (get(/databases/$(database)/documents/experiences/$(id)).data.providerId == request.auth.uid || isAdmin()))
+                    || hasTeamRole(get(/databases/$(database)/documents/experiences/$(id)).data.companyId, ['admin', 'manager']);
         allow write: if signedIn() &&
-          (get(/databases/$(database)/documents/experiences/$(id)).data.providerId == request.auth.uid || isAdmin());
+          (get(/databases/$(database)/documents/experiences/$(id)).data.providerId == request.auth.uid || isAdmin()
+           || hasTeamRole(get(/databases/$(database)/documents/experiences/$(id)).data.companyId, ['admin', 'manager']));
       }
     }
 
@@ -144,6 +187,10 @@ service cloud.firestore {
     // + updates their OWN with anchors and money frozen; partner answers
     // pending (confirm/decline) and marks confirmed no-show after the fact.
     match /bookings/{id} {
+      // The owner, or a team Admin or Manager of the booking's business.
+      function answersBookings(b) {
+        return b.providerId == request.auth.uid || hasTeamRole(b.companyId, ['admin', 'manager']);
+      }
       allow read: if signedIn() && (resource.data.providerId == request.auth.uid || isAdmin());
       allow write: if isAdmin();
       // Customer app: a member reads + creates their OWN bookings.
@@ -193,7 +240,7 @@ service cloud.firestore {
       // Partner answers a request for THEIR OWN booking — one-way out of
       // 'pending'; every money field frozen.
       allow update: if signedIn()
-                    && resource.data.providerId == request.auth.uid
+                    && answersBookings(resource.data)
                     && resource.data.status == 'pending'
                     && request.resource.data.status in ['confirmed', 'declined']
                     && keep('providerId') && keep('companyId') && keep('experienceId')
@@ -207,7 +254,7 @@ service cloud.firestore {
       // pending and every other field, money included, is untouched.
       // proposedTime = { at, note, status: 'open', proposedBy, proposedAt }.
       allow update: if signedIn()
-                    && resource.data.providerId == request.auth.uid
+                    && answersBookings(resource.data)
                     && resource.data.status == 'pending'
                     && resource.data.get('confirmationType', '') != 'instant'
                     && request.resource.data.diff(resource.data).affectedKeys()
@@ -280,7 +327,7 @@ service cloud.firestore {
                     && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['checkedInGuests', 'checkedInAt', 'checkedInUids', 'checkedIn', 'checkedInCount', 'updatedAt']);
       // …and may mark a CONFIRMED booking no-show, only after its time passed.
       allow update: if signedIn()
-                    && resource.data.providerId == request.auth.uid
+                    && answersBookings(resource.data)
                     && resource.data.status == 'confirmed'
                     && request.resource.data.status == 'no_show'
                     && request.time > resource.data.scheduledFor
@@ -293,6 +340,8 @@ service cloud.firestore {
     // ledger — derived money events. Owner reads own; only admin/server writes.
     match /ledger/{id} {
       allow read: if signedIn() && (resource.data.providerId == request.auth.uid || isAdmin());
+      // A team Admin sees the business's earnings (never payouts or payout details).
+      allow read: if hasTeamRole(resource.data.companyId, ['admin']);
       allow write: if isAdmin();
     }
     // payouts — biweekly batches. Owner reads own; only admin/server writes.
@@ -594,51 +643,76 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
 
-    // ══ Company staff (dashboard-owned; the app never touches this) ═════════
-    // A partner invites staff by email + role ('door' = check-in scanner
-    // only, via /door). Claim mirrors the supplier pattern: verified email,
-    // uid null → own uid, nothing else. Owner manages; staff read their own.
+    // ══ Team (staff) ═══════════════════════════════════════════════════════
+    // staff/{id} = one invite / membership: companyId, providerId (the
+    // owner), role 'admin' | 'manager' | 'door', status, and WHO it is for:
+    // `email` (dashboard account), `phone` (E.164, app account) or
+    // `inviteUid` (app account found by username). `uid` stays null until
+    // the invited person accepts; accepting sets uid and creates their
+    // staff_access doc. The owner and team Admins manage the team.
     match /staff/{id} {
       allow read: if signedIn() && (resource.data.uid == request.auth.uid
-                    || (resource.data.email == request.auth.token.email && request.auth.token.email_verified == true)
                     || resource.data.providerId == request.auth.uid
                     || isAdmin());
+      // The invited person finds their invite. Written field-by-field (not
+      // through inviteIsMine) so a query on that one field is provable.
+      allow read: if signedIn() && request.auth.token.email_verified == true
+                    && resource.data.email == request.auth.token.email;
+      allow read: if signedIn() && resource.data.phone == request.auth.token.phone_number;
+      allow read: if signedIn() && resource.data.inviteUid == request.auth.uid;
+      allow read: if hasTeamRole(resource.data.companyId, ['admin']);
       allow create: if signedIn()
-                    && request.resource.data.providerId == request.auth.uid
-                    && ownsCompany(request.resource.data.companyId)
+                    && canManageTeam(request.resource.data.companyId)
+                    && request.resource.data.providerId ==
+                       get(/databases/$(database)/documents/companies/$(request.resource.data.companyId)).data.providerId
                     && request.resource.data.uid == null
-                    && request.resource.data.role in ['door']
+                    && request.resource.data.role in ['admin', 'manager', 'door']
                     && request.resource.data.status == 'active';
-      // Owner (or admin) manages status; the invitee's claim sets ONLY uid.
-      allow update: if signedIn() && (resource.data.providerId == request.auth.uid || isAdmin());
+      // Managers of the team change role and status; the business is fixed.
       allow update: if signedIn()
-                    && request.auth.token.email_verified == true
+                    && (resource.data.providerId == request.auth.uid || canManageTeam(resource.data.companyId))
+                    && keep('companyId') && keep('providerId')
+                    && request.resource.data.role in ['admin', 'manager', 'door'];
+      // The invited person ACCEPTS: sets uid to their own, nothing else…
+      allow update: if signedIn()
                     && resource.data.uid == null
                     && resource.data.status == 'active'
-                    && resource.data.email == request.auth.token.email
+                    && inviteIsMine(resource.data)
                     && request.resource.data.uid == request.auth.uid
                     && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['uid', 'updatedAt']);
-      allow delete: if signedIn() && (resource.data.providerId == request.auth.uid || isAdmin());
+      // …or DECLINES it.
+      allow update: if signedIn()
+                    && resource.data.uid == null
+                    && resource.data.status == 'active'
+                    && inviteIsMine(resource.data)
+                    && request.resource.data.status == 'declined'
+                    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt']);
+      allow delete: if signedIn() && (resource.data.providerId == request.auth.uid || canManageTeam(resource.data.companyId));
     }
-    // staff_access/{companyId}_{uid} — the O(1) membership lookup booking
-    // rules key on. Created by the invitee AT CLAIM TIME (validated against
-    // their invite); deleted on revocation. Existence == door access.
+    // staff_access/{companyId}_{uid} — the membership lookup every rule above
+    // keys on. Created by the invited person when they accept, with the role
+    // their invite carries; its role follows the invite when a manager of
+    // the team changes it; deleted when access is removed.
     match /staff_access/{id} {
       allow read: if signedIn() && (resource.data.uid == request.auth.uid
-                    || ownsCompany(resource.data.companyId) || isAdmin());
+                    || canManageTeam(resource.data.companyId));
       allow create: if signedIn()
-                    && request.auth.token.email_verified == true
                     && id == request.resource.data.companyId + '_' + request.auth.uid
                     && request.resource.data.uid == request.auth.uid
-                    && request.resource.data.role in ['door']
-                    && get(/databases/$(database)/documents/staff/$(request.resource.data.staffDocId)).data.email == request.auth.token.email
+                    && request.resource.data.role in ['admin', 'manager', 'door']
+                    && request.resource.data.role == get(/databases/$(database)/documents/staff/$(request.resource.data.staffDocId)).data.role
                     && get(/databases/$(database)/documents/staff/$(request.resource.data.staffDocId)).data.companyId == request.resource.data.companyId
-                    && get(/databases/$(database)/documents/staff/$(request.resource.data.staffDocId)).data.status == 'active';
+                    && get(/databases/$(database)/documents/staff/$(request.resource.data.staffDocId)).data.status == 'active'
+                    && (get(/databases/$(database)/documents/staff/$(request.resource.data.staffDocId)).data.uid == request.auth.uid
+                        || (get(/databases/$(database)/documents/staff/$(request.resource.data.staffDocId)).data.uid == null
+                            && inviteIsMine(get(/databases/$(database)/documents/staff/$(request.resource.data.staffDocId)).data)));
+      allow update: if canManageTeam(resource.data.companyId)
+                    && request.resource.data.role in ['admin', 'manager', 'door']
+                    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['role', 'updatedAt']);
       allow delete: if signedIn() && (resource.data.uid == request.auth.uid
-                    || ownsCompany(resource.data.companyId) || isAdmin());
-      allow update: if false;
+                    || canManageTeam(resource.data.companyId));
     }
-    // Active door staff of the booking's company?
+    // Any active team member of the booking's company (reads + check-ins).
     function isDoorStaff(companyId) {
       return signedIn() &&
         exists(/databases/$(database)/documents/staff_access/$(companyId + '_' + request.auth.uid));

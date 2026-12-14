@@ -886,24 +886,30 @@ export interface SupplierLedgerEntry {
   createdAt: TS
 }
 
-// ── Company staff (dashboard-owned; the iOS app never touches this) ────────
-// A partner invites staff by email with a ROLE. 'door' = the check-in
-// scanner only (bouncer at the venue), via the dedicated /door surface.
-// Doc id = `${companyId}_${uid-or-invite}`; uid stays null until the staff
-// member first signs in with the invited (verified) email and claims it.
+// ── Team (staff) — shared with the app since 2026-12-13 ────────────────────
+// The owner or a team Admin invites people with a ROLE. Admin: everything
+// except payouts. Manager: reservations and listings, no money. Door: the
+// check-in scanner. uid stays null until the invited person accepts.
 export interface CompanyLocation { id: string; name: string; address: string; mapsLink: string | null; lat: number | null; lng: number | null }
 
-export type StaffRole = 'door'
+/** Team roles. The OWNER is not a staff doc: it is companies.providerId. */
+export type StaffRole = 'admin' | 'manager' | 'door'
+/** A person's role in one business, owner included. */
+export type TeamRole = 'owner' | StaffRole
 
 export interface StaffMember {
   id?: string
   companyId: string
-  providerId: string          // the owning partner — invite issuer
-  uid: string | null          // auth uid once claimed
-  email: string               // claim key
-  name: string                // display, set by the partner
+  providerId: string          // the owning partner
+  uid: string | null          // auth uid once the invite is accepted
+  email: string               // dashboard invite: the address they sign in with ('' for app invites)
+  phone?: string | null       // app invite: E.164 phone the member signs in with
+  username?: string | null    // app invite: the handle typed, for display
+  inviteUid?: string | null   // app invite: the uid that handle resolves to
+  invitedBy?: string | null   // uid of who sent the invite
+  name: string                // display, set by whoever invites
   role: StaffRole
-  status: 'active' | 'revoked'
+  status: 'active' | 'revoked' | 'declined'
   createdAt?: TS
   updatedAt?: TS
 }

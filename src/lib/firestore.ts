@@ -190,9 +190,13 @@ export const getExperiencesByProvider = async (providerId: string): Promise<Expe
   return snap.docs.map((d) => ({ ...(d.data() as Experience), id: d.id }))
 }
 
+// Both filters go to the server (two equalities need no composite index): a
+// team member may only read their own business's listings, so the query has
+// to name the business for the rules to allow it.
 export const getExperiencesByCompany = async (providerId: string, companyId: string): Promise<Experience[]> => {
-  const all = await getExperiencesByProvider(providerId)
-  return all.filter((e) => e.companyId === companyId)
+  const q = query(collection(db, COLLECTIONS.experiences), where('providerId', '==', providerId), where('companyId', '==', companyId))
+  const snap = await getDocs(q)
+  return snap.docs.map((d) => ({ ...(d.data() as Experience), id: d.id }))
 }
 
 /**
@@ -544,6 +548,16 @@ export const getLedgerByProvider = async (uid: string): Promise<LedgerEntry[]> =
 
 
 /** Payout batches for a provider, newest scheduled first. */
+/** Earnings of ONE business, for a team Admin (who may not read the owner's
+ *  other businesses). No orderBy: sorted here, so no extra index. */
+export const getLedgerByCompany = async (companyId: string): Promise<LedgerEntry[]> => {
+  try {
+    const snap = await getDocs(query(collection(db, COLLECTIONS.ledger), where('companyId', '==', companyId)))
+    const ms = (e: LedgerEntry) => (e.createdAt as { toMillis?: () => number })?.toMillis?.() ?? 0
+    return rows<LedgerEntry>(snap).sort((a, b) => ms(b) - ms(a))
+  } catch (e) { console.error('getLedgerByCompany failed:', e); return [] }
+}
+
 export const getPayoutsByProvider = async (uid: string): Promise<Payout[]> => {
   try {
     const snap = await getDocs(query(
@@ -853,14 +867,46 @@ export const getStaffByCompany = async (providerId: string, companyId: string): 
   return snap.docs.map(d => ({ ...d.data(), id: d.id }) as StaffMember)
 }
 
-export const inviteStaff = async (data: Pick<StaffMember, 'companyId' | 'providerId' | 'email' | 'name' | 'role'>) => {
+export const inviteStaff = async (data: Pick<StaffMember, 'companyId' | 'providerId' | 'email' | 'name' | 'role'> & { invitedBy?: string }) => {
   const email = data.email.trim().toLowerCase()
   await addDoc(collection(db, 'staff'), {
     ...data, email, uid: null, status: 'active',
     createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
   })
   // Tell the invitee — best-effort, the invite stands even if the mail fails.
-  void notifyDashboard({ kind: 'staff_invite', companyId: data.companyId, email, name: data.name })
+  void notifyDashboard({ kind: 'staff_invite', companyId: data.companyId, email, name: data.name, role: data.role })
+}
+
+/** Change a member's role. The access doc carries the role the rules read,
+ *  so it moves with the invite. */
+export const setStaffRole = async (m: StaffMember, role: StaffMember['role']) => {
+  await updateDoc(doc(db, 'staff', m.id!), { role, updatedAt: serverTimestamp() })
+  if (m.uid) await updateDoc(doc(db, 'staff_access', `${m.companyId}_${m.uid}`), { role, updatedAt: serverTimestamp() })
+}
+
+/**
+ * Every business this person is on the team of. Accepts any invite still
+ * waiting on their verified email first (accepting = their access doc + uid
+ * on the invite), then returns the active memberships.
+ */
+export const getTeamMemberships = async (user: { uid: string; email?: string | null; emailVerified?: boolean }): Promise<StaffMember[]> => {
+  try {
+    if (user.email && user.emailVerified) {
+      const pending = await getDocs(query(collection(db, 'staff'), where('email', '==', user.email.toLowerCase())))
+      for (const d of pending.docs) {
+        const x = d.data()
+        if (x.uid || x.status !== 'active') continue
+        try {
+          await setDoc(doc(db, 'staff_access', `${x.companyId}_${user.uid}`), {
+            companyId: x.companyId, uid: user.uid, role: x.role, staffDocId: d.id, createdAt: serverTimestamp(),
+          })
+          await updateDoc(doc(db, 'staff', d.id), { uid: user.uid, updatedAt: serverTimestamp() })
+        } catch (e) { console.error('accept invite failed:', e) }
+      }
+    }
+    const snap = await getDocs(query(collection(db, 'staff'), where('uid', '==', user.uid)))
+    return snap.docs.map((d) => ({ ...d.data(), id: d.id }) as StaffMember).filter((m) => m.status === 'active')
+  } catch (e) { console.error('getTeamMemberships failed:', e); return [] }
 }
 
 export const setStaffStatus = async (id: string, status: StaffMember['status']) => {

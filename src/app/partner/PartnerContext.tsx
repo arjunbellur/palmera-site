@@ -1,9 +1,15 @@
 'use client'
 import { createContext, useContext } from 'react'
-import type { Booking, Company, Provider } from '@/lib/schema'
+import type { Booking, Company, Provider, TeamRole } from '@/lib/schema'
 
 export interface PartnerCtx {
+  /** The OWNER of the selected business. Queries and writes that are keyed
+   *  on the partner use this, so a team member acts on the owner's data. */
   uid: string
+  /** The person signed in. Same as `uid` for an owner. */
+  me: string
+  /** Their role in the selected business. */
+  role: TeamRole
   email: string
   provider: Provider | null
   /** Every ACTIVATED company this provider owns — the dashboard only shows live ones. */

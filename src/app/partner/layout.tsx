@@ -5,15 +5,15 @@ import { useRouter, usePathname } from 'next/navigation'
 import { onAuthChange, needsEmailVerification } from '@/lib/auth'
 import VerifyEmailGate from '@/components/dashboard/VerifyEmailGate'
 import { ThemeProvider, useTheme } from '@/lib/theme'
-import { getProvider, ensureGraduated, getCompanies, subscribeBookingsByCompany, updateProvider } from '@/lib/firestore'
+import { getProvider, ensureGraduated, getCompanies, getCompany, getTeamMemberships, subscribeBookingsByCompany, updateProvider } from '@/lib/firestore'
 import Tour from '@/components/partner/Tour'
 import { track } from '@/lib/ga'
-import type { Booking, Company, Provider } from '@/lib/schema'
+import type { Booking, Company, Provider, TeamRole } from '@/lib/schema'
 import { PartnerContext } from './PartnerContext'
 import { t, type Locale } from './i18n'
 import { IconButton, Spinner } from '@/components/partner/ui'
 import { isAdminEmail } from '@/lib/admin'
-import { House, CalendarDays, Wallet, LayoutGrid, ShoppingBasket, MessageCircle, Settings, Moon, Sun, LogOut, PanelLeftClose, PanelLeftOpen } from 'lucide-react'
+import { House, CalendarDays, Wallet, LayoutGrid, ShoppingBasket, Users, Settings, Moon, Sun, LogOut, PanelLeftClose, PanelLeftOpen } from 'lucide-react'
 
 const STORE_KEY = 'palmera.partner.companyId'
 
@@ -26,14 +26,29 @@ const NAV = [
   // Messages hidden from nav until customer chat routing is figured out
   // (Jordan, Dashboard Time call 2026-08-19). Page stays routable directly.
   // { href: '/partner/messages', icon: MessageCircle, key: 'nav_msg' },
+  { href: '/partner/team', icon: Users, key: 'nav_team' },
   { href: '/partner/settings', icon: Settings, key: 'nav_set' },
 ] as const
+
+// What each role may open. Enforced again by the Firestore rules: hiding a
+// tab is the courtesy, the rules are the lock.
+const ROLE_PAGES: Record<TeamRole, readonly string[]> = {
+  owner: NAV.map((n) => n.href),
+  // Marketplace orders are billed to the owner's account, so they stay with the owner.
+  admin: ['/partner', '/partner/reservations', '/partner/earnings', '/partner/listings', '/partner/team', '/partner/settings'],
+  manager: ['/partner', '/partner/reservations', '/partner/listings'],
+  door: [],
+}
 
 function Shell({ children }: { children: React.ReactNode }) {
   const router = useRouter()
   const pathname = usePathname()
   const { theme, toggle: toggleTheme } = useTheme()
-  const [uid, setUid] = useState('')
+  // `me` is who is signed in. `uid` (below) is the OWNER of the selected
+  // business: every page queries and writes on the owner's behalf, so a team
+  // member sees the same data the owner does, within what their role allows.
+  const [me, setMe] = useState('')
+  const [roles, setRoles] = useState<Record<string, TeamRole>>({})
   const [email, setEmail] = useState('')
   const [provider, setProvider] = useState<Provider | null>(null)
   const [companies, setCompanies] = useState<Company[]>([])
@@ -54,23 +69,23 @@ function Shell({ children }: { children: React.ReactNode }) {
   const closeTour = async (done: boolean) => {
     setTourOpen(false)
     track('partner_tour', { outcome: done ? 'completed' : 'skipped' })
-    if (!uid) return
-    try { localStorage.setItem(`palmera.partner.tour.${uid}`, done ? 'done' : 'skipped') } catch { /* private mode */ }
+    if (!me) return
+    try { localStorage.setItem(`palmera.partner.tour.${me}`, done ? 'done' : 'skipped') } catch { /* private mode */ }
     if (provider && !provider.tourCompletedAt) {
       const at = new Date()
       setProvider({ ...provider, tourCompletedAt: at })
-      try { await updateProvider(uid, { tourCompletedAt: at }) } catch { /* the device flag covers it */ }
+      try { await updateProvider(me, { tourCompletedAt: at }) } catch { /* the device flag covers it */ }
     }
   }
   useEffect(() => {
-    if (loading || !uid || !provider || provider.tourCompletedAt) return
+    if (loading || !me || !provider || provider.tourCompletedAt) return
     let seen = false
-    try { seen = !!localStorage.getItem(`palmera.partner.tour.${uid}`) } catch { /* ignore */ }
+    try { seen = !!localStorage.getItem(`palmera.partner.tour.${me}`) } catch { /* ignore */ }
     if (seen) return
     const id = setTimeout(() => setTourOpen(true), 900)
     return () => clearTimeout(id)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [loading, uid, provider?.tourCompletedAt])
+  }, [loading, me, provider?.tourCompletedAt])
   const toggleNav = () => setCollapsed(c => { localStorage.setItem('palmera.partner.nav', c ? 'open' : 'collapsed'); return !c })
 
   useEffect(() => {
@@ -82,31 +97,61 @@ function Shell({ children }: { children: React.ReactNode }) {
     return () => window.removeEventListener('resize', check)
   }, [])
 
+  // The businesses this person may open: the ones they own (once graduated)
+  // plus the ones they are on the team of as Admin or Manager.
+  const loadAccess = async (user: { uid: string; email?: string | null; emailVerified?: boolean }) => {
+    const [p0, own, team] = await Promise.all([getProvider(user.uid), getCompanies(user.uid), getTeamMemberships(user)])
+    const p = await ensureGraduated(user.uid, p0)
+    const graduated = p?.onboardingStage === 'complete' && own.length > 0
+    const mine = graduated ? own : []
+    const r: Record<string, TeamRole> = {}
+    mine.forEach((c) => { r[c.id!] = 'owner' })
+    const managed = team.filter((m) => m.role !== 'door' && !r[m.companyId])
+    const theirs = (await Promise.all(managed.map((m) => getCompany(m.companyId).catch(() => null))))
+      .filter((c): c is Company => !!c)
+    managed.forEach((m) => { if (theirs.some((c) => c.id === m.companyId)) r[m.companyId] = m.role })
+    return { p, all: [...mine, ...theirs], roles: r, doorOnly: team.length > 0 }
+  }
+
   useEffect(() => {
     const unsub = onAuthChange(async user => {
       if (!user) { localStorage.removeItem('palmera.role'); router.replace('/dashboard'); return }
       if (isAdminEmail(user.email)) { router.replace('/admin'); return }
-      setUid(user.uid); setEmail(user.email || '')
+      setMe(user.uid); setEmail(user.email || '')
       // Email verification gate — accounts created after the cutoff must
       // confirm their address before they see anything.
       if (needsEmailVerification(user)) { setUnverified(true); setLoading(false); return }
       setUnverified(false)
-      const [p0, all] = await Promise.all([getProvider(user.uid), getCompanies(user.uid)])
-      const p = await ensureGraduated(user.uid, p0)
+      const { p, all, roles: r, doorOnly } = await loadAccess(user)
       // GRADUATION GATE (mirror of the /dashboard guard): the dashboard is for
-      // partners who have finished onboarding by publishing a listing. Anyone
-      // else belongs back in the onboarding portal.
-      if (p?.onboardingStage !== 'complete' || all.length === 0) { localStorage.removeItem('palmera.role'); router.replace('/dashboard/home'); return }
+      // partners who have finished onboarding by publishing a listing, and for
+      // their team. Door staff have their own surface; anyone else belongs
+      // back in the onboarding portal.
+      if (all.length === 0) { localStorage.removeItem('palmera.role'); router.replace(doorOnly ? '/door' : '/dashboard/home'); return }
       // Remembered on-device: /dashboard uses this to skip its own render
       // entirely for graduated partners (kills the onboarding flash).
       localStorage.setItem('palmera.role', 'partner')
-      setProvider(p); setCompanies(all)
+      setProvider(p); setCompanies(all); setRoles(r)
       const stored = typeof window !== 'undefined' ? localStorage.getItem(STORE_KEY) : null
       setCompanyIdState(all.some(c => c.id === stored) ? stored! : all[0].id!)
       setLoading(false)
     })
     return () => unsub()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [router])
+
+  const selected = companies.find(c => c.id === companyId) || companies[0] || null
+  const uid = selected?.providerId || me
+  const role: TeamRole = (selected?.id && roles[selected.id]) || 'owner'
+  const allowed = ROLE_PAGES[role]
+  // A page this role may not open sends them home (the rules would refuse the data anyway).
+  useEffect(() => {
+    if (loading || unverified || !selected) return
+    const tab = NAV.find((n) => n.href !== '/partner' && pathname.startsWith(n.href))?.href
+    const ownerOnly = ['/partner/agreement', '/partner/bills', '/partner/push'].some((h) => pathname.startsWith(h))
+    if ((tab && !allowed.includes(tab)) || (ownerOnly && role !== 'owner')) router.replace('/partner')
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loading, unverified, pathname, role, selected?.id])
 
   const setCompanyId = (id: string) => {
     setCompanyIdState(id)
@@ -129,10 +174,9 @@ function Shell({ children }: { children: React.ReactNode }) {
   }, [uid, companyId])
 
   const refresh = async () => {
-    if (!uid) return
-    const [p, all] = await Promise.all([getProvider(uid), getCompanies(uid)])
-    setProvider(p)
-    setCompanies(all)
+    if (!me) return
+    const { p, all, roles: r } = await loadAccess({ uid: me, email, emailVerified: true })
+    setProvider(p); setCompanies(all); setRoles(r)
   }
   const setLocale = (l: Locale) => {
     setLocaleState(l)
@@ -154,7 +198,8 @@ function Shell({ children }: { children: React.ReactNode }) {
     </div>
   )
 
-  const company = companies.find(c => c.id === companyId) || companies[0] || null
+  const company = selected
+  const nav = NAV.filter((n) => allowed.includes(n.href))
   const L = (k: string) => t(locale, k)
   const initial = (company?.name || '?').trim().charAt(0).toUpperCase()
 
@@ -211,7 +256,7 @@ function Shell({ children }: { children: React.ReactNode }) {
   }
 
   return (
-    <PartnerContext.Provider value={{ uid, email, provider, companies, company, bookings, bookingsLoaded, setCompanyId, locale, setLocale, refresh, startTour }}>
+    <PartnerContext.Provider value={{ uid, me, role, email, provider, companies, company, bookings, bookingsLoaded, setCompanyId, locale, setLocale, refresh, startTour }}>
       <div data-theme={theme} style={{ minHeight: '100vh', background: 'var(--pf-bg)', display: 'flex' }}>
         {!isMobile && (
           <aside className="pf-glass-bar" style={{ width: collapsed ? '68px' : '236px', flexShrink: 0, borderRight: '1px solid var(--pf-border)', padding: collapsed ? '22px 10px' : '22px 16px', position: 'sticky', top: 0, height: '100vh', display: 'flex', flexDirection: 'column', gap: '20px', transition: 'width 0.25s cubic-bezier(0.22,1,0.36,1), padding 0.25s ease', overflow: 'hidden', zIndex: 20 }}>
@@ -219,7 +264,7 @@ function Shell({ children }: { children: React.ReactNode }) {
               <img loading="lazy" decoding="async" src="/images/PALMERA_cracked.png" alt="" width={24} height={24} style={{ objectFit: 'contain' }} />
               {!collapsed && <span style={{ fontFamily: 'var(--font-display)', color: 'var(--pf-head)', fontSize: '14px', letterSpacing: '0.12em' }}>PALMERA</span>}
             </div>
-            <nav style={{ display: 'flex', flexDirection: 'column', gap: '3px' }}>{NAV.map(n => navLink(n, false))}</nav>
+            <nav style={{ display: 'flex', flexDirection: 'column', gap: '3px' }}>{nav.map(n => navLink(n, false))}</nav>
             <div style={{ marginTop: 'auto', paddingTop: '16px', borderTop: '1px solid var(--pf-border)', display: 'flex', flexDirection: 'column', gap: '14px', alignItems: collapsed ? 'center' : 'stretch' }}>
               {!collapsed && CompanyPill}
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexDirection: collapsed ? 'column' : 'row', justifyContent: 'space-between' }}>
@@ -257,8 +302,8 @@ function Shell({ children }: { children: React.ReactNode }) {
           </main>
 
           {isMobile && (
-            <nav className="pf-tabbar" style={{ ['--n' as string]: NAV.length, ['--i' as string]: Math.max(0, NAV.findIndex(n => n.href === pathname)) }}>
-              {NAV.map(n => navLink(n, true))}
+            <nav className="pf-tabbar" style={{ ['--n' as string]: nav.length, ['--i' as string]: Math.max(0, nav.findIndex(n => n.href === pathname)) }}>
+              {nav.map(n => navLink(n, true))}
             </nav>
           )}
         </div>

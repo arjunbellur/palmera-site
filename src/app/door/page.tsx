@@ -21,14 +21,14 @@ const STR = {
     email: 'Adresse e-mail', password: 'Mot de passe', signin: 'Se connecter', signup: 'Créer mon accès',
     first: 'Première connexion ? Créez votre mot de passe avec la même adresse.', back: 'Déjà un accès ? Se connecter', forgot: 'Mot de passe oublié',
     none_t: 'Aucun accès', none_b: 'Aucun accès porte n’est associé à cette adresse. Demandez à votre établissement de vous inviter (Réglages → Équipe).',
-    open: 'Ouvrir le scanner', today: 'réservation(s) confirmées aujourd’hui', signout: 'Déconnexion', reset_sent: 'E-mail envoyé.',
+    open: 'Ouvrir le scanner', guests: 'pers.', paid: 'Payé', unpaid: 'À payer', arrived: 'arrivés', today: 'réservation(s) confirmées aujourd’hui', signout: 'Déconnexion', reset_sent: 'E-mail envoyé.',
   },
   en: {
     tag: 'Door', title: 'Door access', intro: 'Sign in with the email your venue invited.',
     email: 'Email address', password: 'Password', signin: 'Sign in', signup: 'Create my access',
     first: 'First time? Create your password with the same email.', back: 'Already have access? Sign in', forgot: 'Forgot password',
     none_t: 'No access', none_b: 'No door access is linked to this email. Ask your venue to invite you (Settings → Team).',
-    open: 'Open the scanner', today: 'confirmed reservation(s) today', signout: 'Sign out', reset_sent: 'Email sent.',
+    open: 'Open the scanner', guests: 'guests', paid: 'Paid', unpaid: 'Unpaid', arrived: 'in', today: 'confirmed reservation(s) today', signout: 'Sign out', reset_sent: 'Email sent.',
   },
 }
 
@@ -77,12 +77,15 @@ function Shell() {
     setBusy(false)
   }
 
-  const today = bookings.filter(b => {
-    if (b.status !== 'confirmed') return false
-    const d = (b.scheduledFor as { toDate?: () => Date })?.toDate?.()
-    const n = new Date()
+  const when = (b: Booking) => (b.scheduledFor as { toDate?: () => Date })?.toDate?.() ?? null
+  const isToday = (b: Booking) => {
+    const d = when(b); const n = new Date()
     return !!d && d.getDate() === n.getDate() && d.getMonth() === n.getMonth() && d.getFullYear() === n.getFullYear()
-  }).length
+  }
+  const today = bookings.filter(b => b.status === 'confirmed' && isToday(b)).length
+  // Today's guest list: who is expected and who is already in.
+  const guestList = bookings.filter(b => ['confirmed', 'completed'].includes(b.status) && isToday(b))
+    .sort((a, b) => (when(a)?.getTime() ?? 0) - (when(b)?.getTime() ?? 0))
 
   const center: React.CSSProperties = { minHeight: '100vh', background: 'var(--pf-bg)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '20px' }
   const Brand = (
@@ -133,9 +136,30 @@ function Shell() {
         </div>
         <IconButton onClick={() => logOut()} label={s.signout}><LogOut size={15} strokeWidth={1.75} /></IconButton>
       </header>
-      <main className="pf-ambient" style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '16px', padding: '24px' }}>
+      <main className="pf-ambient" style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '16px', padding: '24px 16px' }}>
         <p style={{ fontFamily: 'var(--font-sans)', color: 'var(--pf-muted)', fontSize: '13px', margin: 0 }}>{today} {s.today}</p>
         <PrimaryButton onClick={() => setScanOpen(true)}><ScanLine size={16} strokeWidth={1.75} /> {s.open}</PrimaryButton>
+        {guestList.length > 0 && (
+          <div className="pf-glass" style={{ width: 'min(520px, 100%)', borderRadius: '16px', padding: '6px 16px' }}>
+            {guestList.map((b, i) => {
+              const inCount = b.checkedInGuests?.length ?? 0
+              const t = when(b)
+              return (
+                <div key={b.id} style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '11px 0', borderTop: i === 0 ? 'none' : '1px solid var(--pf-border)' }}>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ fontFamily: 'var(--font-serif)', color: 'var(--pf-text)', fontSize: '14px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{b.customerName || '—'}</div>
+                    <div style={{ fontFamily: 'var(--font-sans)', color: 'var(--pf-faint)', fontSize: '11.5px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                      {t ? t.toLocaleTimeString(locale === 'fr' ? 'fr-FR' : 'en-US', { hour: '2-digit', minute: '2-digit' }) : ''} · {b.guestCount} {s.guests} · {b.title}
+                    </div>
+                  </div>
+                  {b.paymentStatus === 'paid' && <Chip tone="green">{s.paid}</Chip>}
+                  {b.paymentStatus === 'unpaid' && <Chip tone="neutral">{s.unpaid}</Chip>}
+                  <Chip tone={inCount > 0 ? 'gold' : 'neutral'}>{inCount}/{b.guestCount} {s.arrived}</Chip>
+                </div>
+              )
+            })}
+          </div>
+        )}
       </main>
       {scanOpen && (
         <TicketScanner bookings={bookings} locale={locale} onClose={() => setScanOpen(false)}

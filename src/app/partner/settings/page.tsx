@@ -9,7 +9,7 @@ import { formatDate } from '@/lib/money'
 import { changePassword, resendVerification, refreshVerified } from '@/lib/auth'
 import { auth } from '@/lib/firebase'
 import { MailCheck, MailWarning, Mail, MessageCircle, Languages, Wallet, Sparkles } from 'lucide-react'
-import { updateProvider, updateCompany, getPayoutProfile, setPayoutProfile, getExperiencesByCompany, updateExperience, syncListingWhatsapp, getCompanyAdmin, getStaffByCompany, inviteStaff, revokeStaff } from '@/lib/firestore'
+import { updateProvider, updateCompany, getPayoutProfile, setPayoutProfile, getExperiencesByCompany, updateExperience, syncListingWhatsapp, getCompanyAdmin } from '@/lib/firestore'
 import { getEnabledCategories, getEnabledCities } from '@/lib/config'
 import { useSWRLite } from '@/lib/swr-lite'
 import type { CompanyPayoutProfile } from '@/lib/schema'
@@ -31,13 +31,13 @@ const EMPTY_CO = { name: '', legalName: '', category: '', categories: [] as Main
 
 export default function SettingsScreen() {
   const router = useRouter()
-  const { uid, provider, email, company, companies, locale, setLocale, setCompanyId, refresh, startTour } = usePartner()
+  const { uid, me, role, provider, email, company, companies, locale, setLocale, setCompanyId, refresh, startTour } = usePartner()
   const { theme, toggle } = useTheme()
   const L = (k: string) => t(locale, k)
   // Notifications: the switches live on the provider, absent = on.
   const prefs = provider?.notificationPrefs || {}
   const setPref = async (patch: Partial<NonNullable<typeof prefs>>) => {
-    await updateProvider(uid, { notificationPrefs: { ...prefs, ...patch } })
+    await updateProvider(me, { notificationPrefs: { ...prefs, ...patch } })
     await refresh()
   }
   const waNumber = alertWhatsApp(provider, company)
@@ -79,10 +79,6 @@ export default function SettingsScreen() {
   // The real commission rate lives in companies/{id}/private/admin — never hardcode it.
   const { data: adm } = useSWRLite(companyId ? `settings:admin:${companyId}` : null, () => getCompanyAdmin(companyId!).catch(() => null), [companyId])
   const rate = typeof adm?.commissionRate === 'number' ? adm.commissionRate : null
-  const [inv, setInv] = useState({ name: '', email: '' })
-  const [invBusy, setInvBusy] = useState(false)
-  const { data: staff, reload: loadStaff } = useSWRLite(section === 'team' && companyId && uid ? `settings:staff:${companyId}` : null,
-    () => getStaffByCompany(uid, companyId!).catch(e => { console.error('staff load failed:', e); return [] }), [uid, companyId])
 
   // Contact & hours — light operational info Jordan asked for.
   const [contact, setContact] = useState({ phone: '', whatsapp: '', hours: '', opsName: '', opsWa: '' })
@@ -259,12 +255,14 @@ export default function SettingsScreen() {
             { k: 'support', label: L('sec_support'), hint: '' },
           ]},
         ]
-        return rows.map(g => (
+        // The agreement and the payout details belong to the owner alone.
+        const ownerOnly = ['agreement', 'payout']
+        return rows.map(g => ({ ...g, items: g.items.filter(it => role === 'owner' || !ownerOnly.includes(it.k)) })).filter(g => g.items.length > 0).map(g => (
           <div key={g.group} style={{ marginBottom: '18px' }}>
             <div style={{ ...eyebrow, color: 'var(--pf-eyebrow)', margin: '0 0 8px' }}>{g.group}</div>
             <div style={{ borderRadius: '16px', background: 'var(--pf-card)', border: '1px solid var(--pf-border)', overflow: 'hidden' }}>
               {g.items.map((it, i) => (
-                <button key={it.k} onClick={() => it.k === 'agreement' ? router.push('/partner/agreement') : it.k === 'tour' ? startTour() : setSection(it.k)}
+                <button key={it.k} onClick={() => it.k === 'agreement' ? router.push('/partner/agreement') : it.k === 'team' ? router.push('/partner/team') : it.k === 'tour' ? startTour() : setSection(it.k)}
                   style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', width: '100%', textAlign: 'left', padding: '14px 16px', background: 'transparent', border: 'none', borderTop: i === 0 ? 'none' : '1px solid var(--pf-border)', cursor: 'pointer' }}>
                   <span style={{ fontFamily: 'var(--font-serif)', color: 'var(--pf-text)', fontSize: '14px' }}>{it.label}</span>
                   <span style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0 }}>
@@ -311,7 +309,7 @@ export default function SettingsScreen() {
           <div style={{ maxWidth: '18rem' }}>
             <PhotoUpload uid={uid} label={L('your_logo')} fieldName="provider_logo" existingUrl={logo}
               hint={locale === 'fr' ? 'Carré, PNG transparent de préférence' : 'Square, transparent PNG preferred'}
-              onUploaded={async (url) => { setLogo(url); await updateProvider(uid, { logo: url }) }} />
+              onUploaded={async (url) => { setLogo(url); await updateProvider(me, { logo: url }) }} />
           </div>
         </div>
       </div>
@@ -353,40 +351,6 @@ export default function SettingsScreen() {
             </div>
           </>
         )}
-      </div>
-      </>)}
-
-      {section === 'team' && (<>
-      <div className="pf-glass" style={cardShape}>
-        <div style={{ ...eyebrow, marginBottom: '6px' }}>{L('team_title')}</div>
-        <p style={{ ...bodyText, fontSize: '0.8125rem', margin: '0 0 14px' }}>{L('team_intro')}</p>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 12rem), 1fr))', gap: '10px', marginBottom: '10px' }}>
-          <input style={inputStyle} placeholder={L('team_name_ph')} value={inv.name} onChange={e => setInv(v => ({ ...v, name: e.target.value }))} />
-          <input style={inputStyle} type="email" placeholder={L('team_email_ph')} value={inv.email} onChange={e => setInv(v => ({ ...v, email: e.target.value }))} />
-        </div>
-        <PrimaryButton disabled={invBusy || !inv.email.trim() || !inv.name.trim()} onClick={async () => {
-          if (!company?.id || !uid) return
-          setInvBusy(true)
-          try { await inviteStaff({ companyId: company.id, providerId: uid, email: inv.email, name: inv.name.trim(), role: 'door' }); setInv({ name: '', email: '' }); await loadStaff() } catch (e) { console.error('invite failed:', e) }
-          setInvBusy(false)
-        }}>{invBusy ? '…' : L('team_invite')}</PrimaryButton>
-        <p style={{ fontFamily: 'var(--font-sans)', fontSize: '11px', color: 'var(--pf-faint)', margin: '10px 0 0', lineHeight: 1.5 }}>{L('team_role_door_note').replace('{url}', 'palmeraexp.com/door')}</p>
-
-        <div style={{ marginTop: '16px', borderTop: '1px solid var(--pf-border)', paddingTop: '4px' }}>
-          {staff === null ? <p style={{ ...bodyText, fontSize: '12px' }}>…</p> :
-           staff.length === 0 ? <p style={{ fontFamily: 'var(--font-sans)', fontSize: '12px', color: 'var(--pf-faint)', margin: '10px 0 0' }}>{L('team_empty')}</p> :
-           staff.map(m => (
-            <div key={m.id} style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '11px 0', borderBottom: '1px solid var(--pf-border)', flexWrap: 'wrap' }}>
-              <div style={{ flex: 1, minWidth: 0 }}>
-                <span style={{ fontFamily: 'var(--font-serif)', color: 'var(--pf-text)', fontSize: '14px' }}>{m.name}</span>
-                <span style={{ fontFamily: 'var(--font-sans)', fontSize: '11px', color: 'var(--pf-faint)', marginLeft: '8px' }}>{m.email}</span>
-              </div>
-              <Chip tone="gold">{L('team_role_door')}</Chip>
-              <Chip tone={m.status === 'revoked' ? 'alert' : m.uid ? 'green' : 'neutral'}>{m.status === 'revoked' ? L('team_revoked') : m.uid ? L('team_active') : L('team_invited')}</Chip>
-              {m.status === 'active' && <GhostButton tone="alert" onClick={async () => { await revokeStaff(m); loadStaff() }}>{L('team_revoke')}</GhostButton>}
-            </div>
-          ))}
-        </div>
       </div>
       </>)}
 

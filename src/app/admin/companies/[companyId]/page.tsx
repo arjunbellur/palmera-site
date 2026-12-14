@@ -31,6 +31,7 @@ import PartnerFormPanel from '@/components/admin/PartnerFormPanel'
 import BillsPanel from '@/components/admin/BillsPanel'
 import CompanyLocations from '@/components/admin/CompanyLocations'
 import CompanyPhotos from '@/components/admin/CompanyPhotos'
+import CompanyTeam from '@/components/admin/CompanyTeam'
 import { adminApi } from '@/lib/admin-client'
 import { DEFAULT_COMMISSION_RATE } from '@/lib/money'
 import { notifyDashboard } from '@/lib/notify-client'
@@ -389,6 +390,8 @@ export default function AdminCompanyDetailPage({ params }: { params: Promise<{ c
           ) : (
             <p style={noteStyle}>This company has no owner account on record.</p>
           )}
+          <SectionHeading>Team</SectionHeading>
+          {company.providerId && <CompanyTeam companyId={companyId} providerId={company.providerId} ownerName={provider?.fullName} />}
         </div>
       )}
 

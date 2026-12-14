@@ -3,7 +3,7 @@ import Link from 'next/link'
 import { useEffect, useState } from 'react'
 import { usePartner } from './PartnerContext'
 import { t } from './i18n'
-import { getLedgerByProvider, getPayoutsByProvider, getExperiencesByCompany, getPayoutProfile } from '@/lib/firestore'
+import { getLedgerByProvider, getLedgerByCompany, getPayoutsByProvider, getExperiencesByCompany, getPayoutProfile } from '@/lib/firestore'
 import type { Experience, LedgerEntry, Payout } from '@/lib/schema'
 import { formatAmount, formatDate, toDate, isDelivered, isUpcoming, nextPayoutDate } from '@/lib/money'
 import { ScreenHeader, StatTile, Money, EmptyState, SectionTitle, Skeleton, card, cardShape, eyebrow } from '@/components/partner/ui'
@@ -26,7 +26,7 @@ function CircleStatHome({ label, value }: { label: string; value: string }) {
 
 
 export default function PartnerHome() {
-  const { uid, company, provider, locale, bookings, startTour } = usePartner()
+  const { uid, role, company, provider, locale, bookings, startTour } = usePartner()
   const L = (k: string) => t(locale, k)
   const [ledger, setLedger] = useState<LedgerEntry[]>([])
   const [payouts, setPayouts] = useState<Payout[]>([])
@@ -39,18 +39,22 @@ export default function PartnerHome() {
     if (!uid || !company?.id) return
     ;(async () => {
       const [l, p, e, pp, adm] = await Promise.all([
-        getLedgerByProvider(uid), getPayoutsByProvider(uid),
-        getExperiencesByCompany(uid, company.id!), getPayoutProfile(company.id!),
-        getCompanyAdmin(company.id!).catch(() => null),
+        // Owner: all their money. Team Admin: this business's earnings, no
+        // payouts. Manager: no money at all.
+        role === 'owner' ? getLedgerByProvider(uid) : role === 'admin' ? getLedgerByCompany(company.id!) : Promise.resolve([]),
+        role === 'owner' ? getPayoutsByProvider(uid) : Promise.resolve([]),
+        getExperiencesByCompany(uid, company.id!),
+        role === 'owner' ? getPayoutProfile(company.id!) : Promise.resolve(null),
+        role === 'manager' ? Promise.resolve(null) : getCompanyAdmin(company.id!).catch(() => null),
       ])
       setRate(typeof adm?.commissionRate === 'number' ? adm.commissionRate : null)
       setLedger(l.filter(x => x.companyId === company.id))
       setPayouts(p.filter(x => x.companyId === company.id))
       setExperiences(e)
-      setHasPayoutProfile(!!pp)
+      setHasPayoutProfile(role !== 'owner' || !!pp)
       setLoaded(true)
     })()
-  }, [uid, company?.id])
+  }, [uid, company?.id, role])
 
   const ledgerBalance = ledger.reduce((s, e) => s + (e.amount || 0), 0)
   // Same fallback as /partner/earnings: until the ledger writer exists, show
@@ -103,7 +107,7 @@ export default function PartnerHome() {
           // 3 — unfinished listings can't sell. Gold.
           ...(incompleteListings > 0 ? [{ href: '/partner/listings', label: `${incompleteListings} ${L('pa_incomplete_listing')}`, icon: <LayoutGrid size={14} strokeWidth={1.75} />, tone: 'gold' as Tone, act: L('pa_act_finish'), when: L('pa_soon') }] : []),
           // 4 — polish. Neutral, bottom.
-          ...(missingPhotos ? [{ href: '/partner/settings?s=photos', label: L('pa_missing_photos'), icon: <ImageIcon size={14} strokeWidth={1.75} />, tone: 'neutral' as Tone, act: L('pa_act_upload'), when: L('pa_optional') }] : []),
+          ...(missingPhotos && role !== 'manager' ? [{ href: '/partner/settings?s=photos', label: L('pa_missing_photos'), icon: <ImageIcon size={14} strokeWidth={1.75} />, tone: 'neutral' as Tone, act: L('pa_act_upload'), when: L('pa_optional') }] : []),
         ]
         if (items.length === 0) return null
         return (
@@ -131,7 +135,7 @@ export default function PartnerHome() {
           { href: '/partner/reservations?scan=1', label: `⌞⌝ ${L('scan_btn')}`, primary: true },
           { href: '/partner/listings', label: `+ ${L('qa_new')}` },
           { href: '/partner/reservations', label: L('qa_res') },
-          { href: '/partner/settings?s=company', label: L('qa_company') },
+          ...(role === 'manager' ? [] : [{ href: '/partner/settings?s=company', label: L('qa_company') }]),
           { href: `mailto:${SUPPORT_EMAIL}`, label: L('qa_support') },
         ].map((a: { href: string; label: string; primary?: boolean }) => (
           a.href.startsWith('/')
@@ -173,13 +177,13 @@ export default function PartnerHome() {
       </div>}
 
       {/* Metrics: balance leads full-width, the two smaller tiles sit beside it. */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 15rem), 1fr))', gap: '12px' }}>
+      {role !== 'manager' && <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 15rem), 1fr))', gap: '12px' }}>
         <div style={{ gridColumn: '1 / -1' }}>
           <EarningsHero bookings={bookings} locale={locale} rate={rate} nextPayout={next ? toDate(next.scheduledFor) : null} available={balance} size={46}>
             <CircleStatHome label={L('upcoming_earn')} value={`${formatAmount(upcomingEarn)} XOF`} />
           </EarningsHero>
         </div>
-      </div>
+      </div>}
 
 
       <SectionTitle action={upcoming.length > 0 ? <Link href="/partner/reservations" style={{ fontFamily: 'var(--font-sans)', fontSize: '11.5px', color: 'var(--pf-gold)' }}>{L('see_all')}</Link> : undefined}>

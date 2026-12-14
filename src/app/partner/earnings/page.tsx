@@ -5,7 +5,7 @@
 import { useState } from 'react'
 import { usePartner } from '../PartnerContext'
 import { t } from '../i18n'
-import { getLedgerByProvider, getPayoutsByProvider, getCompanyAdmin, getExperiencesByCompany } from '@/lib/firestore'
+import { getLedgerByProvider, getLedgerByCompany, getPayoutsByProvider, getCompanyAdmin, getExperiencesByCompany } from '@/lib/firestore'
 import { useSWRLite } from '@/lib/swr-lite'
 import type { Booking, LedgerEntry, LedgerEntryType, Payout, PayoutStatus } from '@/lib/schema'
 import { formatAmount, formatDate, toDate, isDelivered, isUpcoming, nextPayoutDate, moneySplit } from '@/lib/money'
@@ -37,7 +37,7 @@ function CircleStat({ icon, label, value, tone = 'var(--pf-gold)' }: { icon: Rea
 }
 
 export default function EarningsScreen() {
-  const { uid, company, locale, bookings } = usePartner()
+  const { uid, role, company, locale, bookings } = usePartner()
   const L = (k: string) => t(locale, k)
   const [period, setPeriod] = useState<'all' | 'month' | 'last' | '30'>('all')
 
@@ -46,7 +46,9 @@ export default function EarningsScreen() {
   const companyId = company?.id
   const { data, loaded } = useSWRLite(uid && companyId ? `earnings:${companyId}` : null, async () => {
     const [l, p, adm, exps] = await Promise.all([
-      getLedgerByProvider(uid), getPayoutsByProvider(uid),
+      // A team Admin sees this business's earnings; payouts stay with the owner.
+      role === 'owner' ? getLedgerByProvider(uid) : getLedgerByCompany(companyId!),
+      role === 'owner' ? getPayoutsByProvider(uid) : Promise.resolve([]),
       getCompanyAdmin(companyId!).catch(() => null),
       getExperiencesByCompany(uid, companyId!).catch(() => []),
     ])
@@ -57,7 +59,7 @@ export default function EarningsScreen() {
       ledger: l.filter(e => e.companyId === companyId),
       payouts: p.filter(x => x.companyId === companyId),
     }
-  }, [uid, companyId])
+  }, [uid, companyId, role])
   const ledger: LedgerEntry[] = data?.ledger ?? []
   const payouts: Payout[] = data?.payouts ?? []
   const rate = data?.rate ?? null

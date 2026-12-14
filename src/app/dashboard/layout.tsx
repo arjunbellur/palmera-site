@@ -83,6 +83,15 @@ function DashboardInner({ children }: { children: React.ReactNode }) {
       const { getProvider, getCompanies, ensureGraduated } = await import('@/lib/firestore')
       const [p0, companies] = await Promise.all([getProvider(user.uid), getCompanies(user.uid)])
       const p = await ensureGraduated(user.uid, p0)
+      // Someone with no business of their own who is on a team goes to that
+      // team's surface: the dashboard for Admins and Managers, the scanner
+      // for door staff.
+      if (companies.length === 0) {
+        const { getTeamMemberships } = await import('@/lib/firestore')
+        const team = await getTeamMemberships(user)
+        if (team.some((m) => m.role !== 'door')) { router.replace('/partner'); return }
+        if (team.length > 0) { router.replace('/door'); return }
+      }
       const onCompanyPage = pathname.startsWith('/dashboard/companies/')
       if (p?.onboardingStage === 'complete' && companies.length > 0 && !onCompanyPage) { router.replace('/partner'); return }
       setLoading(false)

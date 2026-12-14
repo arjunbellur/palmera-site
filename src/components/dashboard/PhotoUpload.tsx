@@ -1,7 +1,7 @@
 'use client'
 import { useState, useRef, useEffect } from 'react'
 import { ref, uploadBytesResumable, getDownloadURL } from 'firebase/storage'
-import { storage } from '@/lib/firebase'
+import { storage, auth } from '@/lib/firebase'
 import { useLocale } from '@/lib/use-locale'
 import { uploadErrorText } from '@/lib/upload-errors'
 
@@ -41,7 +41,7 @@ export default function PhotoUpload({ uid, label, fieldName, existingUrl, onUplo
     setUploading(true)
     setProgress(0)
     setError('')
-    const storageRef = ref(storage, `partners/${uid}/${fieldName}/${Date.now()}_${file.name}`)
+    const storageRef = ref(storage, `partners/${auth.currentUser?.uid || uid}/${fieldName}/${Date.now()}_${file.name}`)
     const task = uploadBytesResumable(storageRef, file)
     task.on('state_changed',
       snap => setProgress(Math.round((snap.bytesTransferred / snap.totalBytes) * 100)),

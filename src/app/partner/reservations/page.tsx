@@ -23,7 +23,7 @@ import { Clock } from 'lucide-react'
 type Filter = 'all' | 'action' | 'upcoming' | 'done' | 'cancelled' | 'noshow'
 
 export default function ReservationsScreen() {
-  const { uid, email, company, locale, bookings, bookingsLoaded: loaded } = usePartner()
+  const { me, role, email, company, locale, bookings, bookingsLoaded: loaded } = usePartner()
   const L = (k: string) => t(locale, k)
   // Jordan: the page must OPEN on what's coming next, past excluded.
   const [filter, setFilter] = useState<Filter>('upcoming')
@@ -73,7 +73,7 @@ export default function ReservationsScreen() {
     setHelp(h => ({ ...h, busy: true }))
     try {
       await addDoc(collection(db, 'support_messages'), {
-        user_id: uid, source: 'partner_dashboard', created_at: serverTimestamp(),
+        user_id: me, source: 'partner_dashboard', created_at: serverTimestamp(),
         message: help.text.trim(),
         email: email || null, company_name: company?.name || null,
         booking: {
@@ -107,7 +107,7 @@ export default function ReservationsScreen() {
     }
     setSug(x => ({ ...x, busy: true, err: '' }))
     try {
-      await proposeBookingTime(b.id, at, sug.note, uid)
+      await proposeBookingTime(b.id, at, sug.note, me)
       setDetail(null) // the live snapshot shows "suggestion sent" on the card
     } catch (e) {
       console.error('suggest time failed:', e)
@@ -558,11 +558,12 @@ export default function ReservationsScreen() {
                 return row(L('dt_respond_by'), <span style={{ color: late ? 'var(--pf-alert)' : 'var(--pf-gold)', fontWeight: 600 }}>{late ? L('dt_overdue') : formatDate(deadline, true)}</span>)
               })()}
               {row(L('total'), `${formatAmount(b.bookingTotal)} ${b.currency || 'XOF'}`)}
-              {row(`${L('commission')}${typeof b.commissionRate === 'number' ? ` (${+(b.commissionRate * 100).toFixed(2)}%)` : ''}`, `−${formatAmount(b.commissionAmount)}`)}
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', padding: '10px 0 0' }}>
+              {/* A Manager sees the guest's bill, not what the business earns. */}
+              {role !== 'manager' && row(`${L('commission')}${typeof b.commissionRate === 'number' ? ` (${+(b.commissionRate * 100).toFixed(2)}%)` : ''}`, `−${formatAmount(b.commissionAmount)}`)}
+              {role !== 'manager' && <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', padding: '10px 0 0' }}>
                 <span style={eyebrow}>{L('you_earn')}</span>
                 <Money amount={formatAmount(b.payoutAmount)} size={24} currency={b.currency || 'XOF'} />
-              </div>
+              </div>}
               {/* Who is this guest to us? (Jordan) — history with THIS
                   company, plus how far the group's split payment has got. */}
               {(() => {

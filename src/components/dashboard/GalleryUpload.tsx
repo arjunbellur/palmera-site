@@ -1,7 +1,7 @@
 'use client'
 import { useRef, useState } from 'react'
 import { ref, uploadBytesResumable, getDownloadURL } from 'firebase/storage'
-import { storage } from '@/lib/firebase'
+import { storage, auth } from '@/lib/firebase'
 import { useLocale } from '@/lib/use-locale'
 import { uploadErrorText } from '@/lib/upload-errors'
 
@@ -46,7 +46,7 @@ export default function GalleryUpload({ uid, value, onChange, max = 12, onPromot
       if (file.type.startsWith('video/') && file.size > 100 * 1024 * 1024) { reject(new Error(gs.tooBig)); return }
       // Keep a lowercase extension on the name: the apps tell a video by it.
       const safe = file.name.replace(/[^\w.\-]+/g, '_')
-      const storageRef = ref(storage, `partners/${uid}/gallery/${Date.now()}_${Math.random().toString(36).slice(2)}_${safe}`)
+      const storageRef = ref(storage, `partners/${auth.currentUser?.uid || uid}/gallery/${Date.now()}_${Math.random().toString(36).slice(2)}_${safe}`)
       const task = uploadBytesResumable(storageRef, file, { contentType: file.type || undefined })
       task.on('state_changed', undefined, reject, async () => resolve(await getDownloadURL(task.snapshot.ref)))
     })
