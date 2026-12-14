@@ -180,6 +180,30 @@ gets a line here, newest first. Pure-UI dashboard changes are never listed.
     order. Options and extras keep the order they have in the listing
     (`optionGroups` array, options by `sortOrder`).
 
+- 2026-12-13 **Apps (iOS 1.87, Android 3.25) and server d13 for Jordan's Dec 13 list (Claude).**
+  - **Team:** Profile ▸ Your businesses (shown to owners, team members and
+    anyone with an invite). Invites by phone (E.164) or username, exactly as
+    the contract above; the app also writes `companyName` on the invite so
+    the invitee sees the business before accepting. Accept / decline / role
+    change / remove / leave follow the contract. Door scan: camera QR of the
+    member ticket (`palmera://checkin?booking=…&guest=…`), today's list from
+    the `companyId` query (owners add `providerId`), check-in writes the
+    same fields as `checkInBookingGuest` in one `:commit` (arrayUnion +
+    increment). A list tap without a ticket records guest `door-<n>`.
+  - **Server d13:** `onStaffInvite` (staff create): a phone invite with no
+    `inviteUid` gets the uid of the member whose saved phone matches
+    (`phone_hashes`), so app users signed in by email/Apple/Google can accept;
+    the invitee gets a notification (`target_type: team_invite`).
+    `onListingPublishedFollowers`: when a listing with a `companyId` goes
+    `published`, the business's followers get a notification (`newlisting:<id>`).
+    `findCompanyDoc` prefers the name match when one owner has several
+    businesses (logo of Seven vs Le Jardin).
+  - **Ordering:** apps read `config/ordering.lists` and
+    `config/handpicked.picks` as specified; Handpicked shows only Palmera's
+    picks and hides when there are none; Trending keeps its click ranking
+    with the `trending:<area>` pins first; See all, search, business pages
+    and the map follow the order; new Sort "Date (soonest)".
+
 - 2026-12-13 ⚠ **Team roles: Owner, Admin, Manager, Door (Jordan, urgent
   for the Dec 19 launch party).** The `staff` and `staff_access` collections
   are now SHARED with the app (they were dashboard-only). Rules: in
