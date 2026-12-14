@@ -13,6 +13,7 @@ import { PartnerContext } from './PartnerContext'
 import { t, type Locale } from './i18n'
 import { IconButton, Spinner } from '@/components/partner/ui'
 import { isAdminEmail } from '@/lib/admin'
+import BugReport from '@/components/partner/BugReport'
 import { House, CalendarDays, Wallet, LayoutGrid, ShoppingBasket, Users, Megaphone, Settings, Moon, Sun, LogOut, PanelLeftClose, PanelLeftOpen } from 'lucide-react'
 
 const STORE_KEY = 'palmera.partner.companyId'
@@ -268,6 +269,7 @@ function Shell({ children }: { children: React.ReactNode }) {
             <nav style={{ display: 'flex', flexDirection: 'column', gap: '3px' }}>{nav.map(n => navLink(n, false))}</nav>
             <div style={{ marginTop: 'auto', paddingTop: '16px', borderTop: '1px solid var(--pf-border)', display: 'flex', flexDirection: 'column', gap: '14px', alignItems: collapsed ? 'center' : 'stretch' }}>
               {!collapsed && CompanyPill}
+              <BugReport locale={locale} companyId={selected?.id} role={role} variant={collapsed ? 'icon' : 'row'} />
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexDirection: collapsed ? 'column' : 'row', justifyContent: 'space-between' }}>
                 {!collapsed && LocaleToggle}
                 <div style={{ display: 'flex', gap: '8px', flexDirection: collapsed ? 'column' : 'row' }}>
@@ -292,6 +294,7 @@ function Shell({ children }: { children: React.ReactNode }) {
               {CompanyPill}
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                 {LocaleToggle}
+                <BugReport locale={locale} companyId={selected?.id} role={role} variant="icon" />
                 <IconButton onClick={toggleTheme} label="Toggle theme" tone="gold">{theme === 'dark' ? <Moon size={16} strokeWidth={1.75} /> : <Sun size={16} strokeWidth={1.75} />}</IconButton>
                 <IconButton onClick={signOut} label={L('signout')}><LogOut size={16} strokeWidth={1.75} /></IconButton>
               </div>

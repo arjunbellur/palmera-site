@@ -7,6 +7,7 @@ import { useRouter, usePathname } from 'next/navigation'
 import { onAuthChange } from '@/lib/auth'
 import { ThemeProvider, useTheme } from '@/lib/theme'
 import { isAdminEmail } from '@/lib/admin'
+import { adminApi } from '@/lib/admin-client'
 import { IconButton, Spinner } from '@/components/partner/ui'
 import { AdminContext } from './AdminContext'
 import { Moon, Sun, LogOut } from 'lucide-react'
@@ -31,6 +32,16 @@ function Shell({ children }: { children: React.ReactNode }) {
   // count on Money, until each one is marked as sent. Starts once we know
   // this is an admin (the queries are admin-only).
   const refundsDue = useRefundsDue(!loading)
+  // Bug reports from partners still open: a count on its menu item.
+  const [bugs, setBugs] = useState(0)
+  useEffect(() => {
+    if (loading) return
+    const load = () => { adminApi<{ open: number }>('GET', '/api/admin/bugs?count=1').then((r) => setBugs(r.open)).catch(() => {}) }
+    load()
+    const t = setInterval(load, 120_000)
+    window.addEventListener('palmera:bugs', load)
+    return () => { clearInterval(t); window.removeEventListener('palmera:bugs', load) }
+  }, [loading])
   useEffect(() => { setCollapsed(localStorage.getItem('palmera.admin.nav') === 'collapsed') }, [])
   const toggleNav = () => setCollapsed((c) => { localStorage.setItem('palmera.admin.nav', c ? 'open' : 'collapsed'); return !c })
 
@@ -76,7 +87,7 @@ function Shell({ children }: { children: React.ReactNode }) {
 
   const ThemeButton = <IconButton onClick={toggleTheme} label="Toggle theme" tone="gold">{theme === 'dark' ? <Moon size={16} strokeWidth={1.75} /> : <Sun size={16} strokeWidth={1.75} />}</IconButton>
 
-  const counts = { refunds: refundsDue.rows.length, messages: unread }
+  const counts = { refunds: refundsDue.rows.length, messages: unread, bugs }
 
   return (
     <AdminContext.Provider value={{ email, uid, refundsDue }}>

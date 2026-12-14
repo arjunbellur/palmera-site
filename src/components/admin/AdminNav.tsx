@@ -6,9 +6,9 @@ import Link from 'next/link'
 import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import type { LucideIcon } from 'lucide-react'
-import { Home, CircleDollarSign, MessageSquare, Building2, Tags, Truck, Users, Bell, Sparkles, MoreHorizontal, Send, LogOut, PanelLeftClose, PanelLeftOpen } from 'lucide-react'
+import { Home, CircleDollarSign, MessageSquare, Building2, Tags, Truck, Users, Bell, Sparkles, MoreHorizontal, Send, Bug, LogOut, PanelLeftClose, PanelLeftOpen } from 'lucide-react'
 
-export interface NavItem { href: string; icon: LucideIcon; label: string; under?: string[]; badge?: 'refunds' | 'messages' }
+export interface NavItem { href: string; icon: LucideIcon; label: string; under?: string[]; badge?: 'refunds' | 'messages' | 'bugs' }
 export const NAV_GROUPS: { label: string | null; items: NavItem[] }[] = [
   { label: null, items: [
     { href: '/admin', icon: Home, label: 'Today' },
@@ -16,6 +16,7 @@ export const NAV_GROUPS: { label: string | null; items: NavItem[] }[] = [
   { label: 'Operate', items: [
     { href: '/admin/money', icon: CircleDollarSign, label: 'Bookings & money', badge: 'refunds' },
     { href: '/admin/messages', icon: MessageSquare, label: 'Messages', badge: 'messages' },
+    { href: '/admin/bugs', icon: Bug, label: 'Bug reports', badge: 'bugs' },
   ] },
   { label: 'Supply', items: [
     { href: '/admin/directory', icon: Building2, label: 'Partners', under: ['/admin/companies'] },
@@ -37,8 +38,8 @@ export const navActive = (item: NavItem, pathname: string) =>
   item.href === '/admin' ? pathname === '/admin'
     : pathname.startsWith(item.href) || (item.under ?? []).some((p) => pathname.startsWith(p))
 
-export interface NavCounts { refunds: number; messages: number }
-const countFor = (item: NavItem, c: NavCounts) => item.badge === 'refunds' ? c.refunds : item.badge === 'messages' ? c.messages : 0
+export interface NavCounts { refunds: number; messages: number; bugs: number }
+const countFor = (item: NavItem, c: NavCounts) => item.badge === 'refunds' ? c.refunds : item.badge === 'messages' ? c.messages : item.badge === 'bugs' ? c.bugs : 0
 
 function Count({ n, urgent, floating }: { n: number; urgent: boolean; floating?: boolean }) {
   if (n <= 0) return null
