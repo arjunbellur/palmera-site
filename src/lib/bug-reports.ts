@@ -5,6 +5,9 @@
 // dashboard can show guests' names. Admins see them at /admin/bugs.
 import { FieldValue } from 'firebase-admin/firestore'
 import { adminDb, adminBucket } from '@/lib/firebase-admin'
+import { ADMIN_EMAILS } from '@/lib/admin'
+import { sendEmail } from '@/lib/email'
+import { SITE, button, esc, row, shell, subj, type Rendered } from '@/lib/email-templates'
 
 export class BugError extends Error { constructor(message: string, public status = 400) { super(message) } }
 export type BugStatus = 'open' | 'fixed'
@@ -19,6 +22,30 @@ const COL = 'bug_reports'
 const MAX_SHOT = 3_000_000   // bytes, after the browser has scaled it down
 const iso = (v: unknown) => (v as { toDate?: () => Date } | null)?.toDate?.().toISOString() ?? null
 const text = (v: unknown, max: number) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, max)
+
+/** Who is mailed about a new report: every admin, plus any address in
+ *  BUG_REPORT_EMAILS (comma-separated, set in the host's environment). */
+export const bugReportRecipients = (): string[] => [...new Set([
+  ...ADMIN_EMAILS,
+  ...String(process.env.BUG_REPORT_EMAILS || '').split(',').map((e) => e.trim()).filter((e) => e.includes('@')),
+])]
+
+/** The mail to the admins. English: internal. The screenshot is not in the
+ *  mail (it can show guests' names); the button opens it in the admin. */
+export function renderBugMail(b: { text: string; companyName: string; name: string; email: string; role: string; page: string; hasScreenshot: boolean }): Rendered {
+  const from = b.companyName || b.name || b.email || 'a partner'
+  const who = [b.name || b.email, b.role ? b.role.charAt(0).toUpperCase() + b.role.slice(1) : ''].filter(Boolean).join(', ')
+  const body = `
+  <p style="color:#2a2119;font-size:15px;line-height:1.5;white-space:pre-wrap;border-left:3px solid #9e763b;padding-left:12px">${esc(b.text)}</p>
+  <table style="border-collapse:collapse;margin-top:14px">
+    ${b.companyName ? row('Business', esc(b.companyName)) : ''}
+    ${who ? row('From', esc(who)) : ''}
+    ${b.page ? row('Page', esc(b.page)) : ''}
+    ${row('Screenshot', b.hasScreenshot ? 'Attached to the report' : 'None')}
+  </table>
+  ${button(`${SITE}/admin/bugs`, 'Open bug reports')}`
+  return { subject: subj(`Bug report from ${from}: ${b.text.replace(/\s+/g, ' ').slice(0, 60)}`), html: shell('Partner dashboard', 'New bug report', body) }
+}
 
 export async function createBug(args: { uid: string; email: string; body: Record<string, unknown> }): Promise<{ id: string }> {
   const db = adminDb()
@@ -44,13 +71,25 @@ export async function createBug(args: { uid: string; email: string; body: Record
   ])
   const ref = db.collection(COL).doc()
   if (shot) await adminBucket().file(`${COL}/${ref.id}.jpg`).save(shot, { contentType: 'image/jpeg', resumable: false, metadata: { cacheControl: 'private, max-age=0' } })
-  await ref.set({
+  const doc = {
     status: 'open', text: what, page: text(b.page, 200),
     uid: args.uid, email: args.email, name: text(me.data()?.fullName, 120),
     companyId: co?.exists ? companyId : null, companyName: text(co?.data()?.name, 120), role: text(b.role, 20),
     device: text(b.device, 300), screen: text(b.screen, 40), locale: text(b.locale, 5),
     hasScreenshot: !!shot, createdAt: FieldValue.serverTimestamp(), fixedAt: null, fixedBy: null,
-  })
+  }
+  await ref.set(doc)
+  // Tell the admins. A mail that fails never loses the report: it is saved
+  // already and counted in the admin menu; the failure is kept on the report.
+  const mail = renderBugMail(doc)
+  let failed = ''
+  for (const to of bugReportRecipients()) {
+    try { await sendEmail({ to, ...mail }) } catch (e) {
+      failed = (e instanceof Error ? e.message : String(e)).slice(0, 200)
+      console.error('bug report mail failed:', failed)
+    }
+  }
+  await ref.update(failed ? { mailed: false, mailError: failed } : { mailed: true }).catch(() => {})
   return { id: ref.id }
 }
 
