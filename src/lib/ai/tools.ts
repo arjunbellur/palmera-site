@@ -19,7 +19,7 @@ import { findPlace, resolveMapsLink } from '@/lib/maps-resolve'
 import { parseMapsLink } from '@/lib/maps-link'
 import { optionHasPrice } from '@/lib/listing-options'
 import { BillError, cancelBill, createBill, getBill, listBills, sendBill, updateBill, BILL_MAX_LINES, BILL_MAX_PAYERS } from '@/lib/bills'
-import { CurationError, getHandpicked, setHandpicked } from '@/lib/curation'
+import { CurationError, getHandpickedPicks, saveHandpickedPicks, setHandpicked, removeHandpicked, getOrdering, saveOrdering } from '@/lib/curation'
 import { UploadError, createUploadLink, uploadsById, UPLOAD_LINK_HOURS, UPLOAD_MAX_FILES } from '@/lib/upload-links'
 import { PartnerError, addCompany, createPartner, deleteListing, partnerByEmail, setCompanyMedia, updateCompanyProfile, COMPANY_FIELDS, COMPANY_GALLERY_MAX } from '@/lib/admin-partners'
 
@@ -783,12 +783,12 @@ export const TOOLS: ToolDef[] = [
   },
   {
     name: 'get_handpicked', title: 'Handpicked for You', scope: 'read',
-    description: 'The listings placed in "Handpicked for You", by area and category, with their dates. A paid placement.',
+    description: 'The listings placed in "Handpicked for You" for each area, in the order members see them (position 1 first), with their category and dates. Several listings of one category are allowed. A paid placement.',
     inputSchema: { type: 'object', additionalProperties: false, properties: {} },
     annotations: { readOnlyHint: true },
     run: async () => {
-      const byCity = await getHandpicked()
-      const rows = Object.entries(byCity).flatMap(([city, cats]) => Object.entries(cats ?? {}).map(([category, s]) => ({ city, category, listingId: s?.experienceId ?? null, from: s?.from ?? null, until: s?.until ?? null })))
+      const picks = await getHandpickedPicks()
+      const rows = Object.entries(picks).flatMap(([city, list]) => list.map((s, i) => ({ city, position: i + 1, category: s.category, listingId: s.experienceId, from: s.from ?? null, until: s.until ?? null })))
       const ids = [...new Set(rows.map((r) => r.listingId).filter(Boolean))] as string[]
       const docs = ids.length ? await adminDb().getAll(...ids.map((i) => adminDb().collection('experiences').doc(i))) : []
       const title = new Map(docs.map((d) => [d.id, d.exists ? `${d.data()?.title} (${d.data()?.status})` : 'deleted listing']))
@@ -796,17 +796,84 @@ export const TOOLS: ToolDef[] = [
     },
   },
   {
-    name: 'set_handpicked', title: 'Set Handpicked for You', scope: 'publish',
-    description: 'Place a listing in "Handpicked for You" for one area and category, optionally between two dates, or clear the slot (listingId null). The listing must be published, in that category, and in that city unless the area is "all" (all of Senegal). Members see it once the apps read this. Each change is logged, which is the record to bill a placement from.',
-    inputSchema: { type: 'object', additionalProperties: false, required: ['city', 'category', 'listingId'], properties: {
-      city: { type: 'string', description: 'Enabled market id, lowercase, or "all".' }, category: { type: 'string', enum: [...MAIN_CATEGORY_IDS] }, listingId: { type: ['string', 'null'] },
-      from: { type: ['string', 'null'], description: 'First day, YYYY-MM-DD.' }, until: { type: ['string', 'null'], description: 'Last day, YYYY-MM-DD.' } } },
+    name: 'set_handpicked', title: 'Add or move a Handpicked listing', scope: 'publish',
+    description: 'Add a listing to "Handpicked for You" for one area, or move it / change its dates if it is already there. It does NOT replace other picks: an area can hold several listings of the same category. position is 1-based (1 = shown first); leave it out to keep the listing where it is, or to add a new one at the end. To set the whole order at once use set_handpicked_order. To take one listing out use remove_handpicked. listingId null with a category removes every pick of that category in the area. The listing must be published and in that city unless the area is "all" (all of Senegal). Each change is logged, which is the record to bill a placement from.',
+    inputSchema: { type: 'object', additionalProperties: false, required: ['city', 'listingId'], properties: {
+      city: { type: 'string', description: 'Enabled market id, lowercase, or "all".' }, category: { type: 'string', enum: [...MAIN_CATEGORY_IDS], description: 'Only needed with listingId null.' }, listingId: { type: ['string', 'null'] },
+      position: { type: 'integer', minimum: 1, description: 'Where to show it, 1 = first.' },
+      from: { type: ['string', 'null'], description: 'First day, YYYY-MM-DD. null = no start limit.' }, until: { type: ['string', 'null'], description: 'Last day, YYYY-MM-DD. null = no end limit.' } } },
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true },
     run: async (a, key) => {
       try {
-        const r = await setHandpicked({ city: str(a.city, 60), category: str(a.category, 40), experienceId: a.listingId === null ? null : idArg(a.listingId, 'listingId'), from: a.from ? str(a.from, 10) : null, until: a.until ? str(a.until, 10) : null, by: `ai-connector:${key.name}` })
-        await logAudit(key, 'set_handpicked', a, { ok: true, summary: r.slot ? `Handpicked in ${r.city} / ${r.category}: "${'title' in r ? r.title : ''}"` : `Cleared Handpicked for ${r.city} / ${r.category}` })
+        const day = (v: unknown) => v === undefined ? undefined : v === null ? null : str(v, 10)
+        const r = await setHandpicked({ city: str(a.city, 60), category: a.category ? str(a.category, 40) : undefined, experienceId: a.listingId === null ? null : idArg(a.listingId, 'listingId'), from: day(a.from), until: day(a.until), position: typeof a.position === 'number' ? a.position : null, by: `ai-connector:${key.name}` })
+        await logAudit(key, 'set_handpicked', a, { ok: true, summary: r.slot ? `Handpicked in ${r.city}, position ${'position' in r ? r.position : '?'}: "${'title' in r ? r.title : ''}"` : `Cleared Handpicked ${r.category} in ${r.city}` })
         return { saved: true, ...r }
+      } catch (e) { if (e instanceof CurationError) throw new ToolError(e.message); throw e }
+    },
+  },
+  {
+    name: 'set_handpicked_order', title: 'Set the Handpicked order', scope: 'publish',
+    description: 'Replace one area\'s "Handpicked for You" with exactly these listings, in this order (first = shown first). A listing left out is removed from the area; one already there keeps its dates. Call get_handpicked first and show the user the new order before saving.',
+    inputSchema: { type: 'object', additionalProperties: false, required: ['city', 'listingIds'], properties: {
+      city: { type: 'string', description: 'Enabled market id, lowercase, or "all".' }, listingIds: { type: 'array', maxItems: 40, items: { type: 'string' } } } },
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true },
+    run: async (a, key) => {
+      try {
+        const city = str(a.city, 60).toLowerCase()
+        const cur = new Map(((await getHandpickedPicks())[city] ?? []).map((p) => [p.experienceId, p]))
+        const ids = (Array.isArray(a.listingIds) ? a.listingIds : []).map((x) => idArg(x, 'listingIds'))
+        const r = await saveHandpickedPicks({ city, by: `ai-connector:${key.name}`, picks: ids.map((id) => ({ experienceId: id, from: cur.get(id)?.from ?? null, until: cur.get(id)?.until ?? null })) })
+        await logAudit(key, 'set_handpicked_order', a, { ok: true, summary: `Handpicked order in ${city}: ${r.picks.map((p) => p.title).join(' > ') || 'empty'}` })
+        return { saved: true, city, order: r.picks.map((p, i) => ({ position: i + 1, listingId: p.experienceId, title: p.title, category: p.category })) }
+      } catch (e) { if (e instanceof CurationError) throw new ToolError(e.message); throw e }
+    },
+  },
+  {
+    name: 'remove_handpicked', title: 'Remove a Handpicked listing', scope: 'publish',
+    description: 'Take one listing out of "Handpicked for You" in one area. The other picks keep their order.',
+    inputSchema: { type: 'object', additionalProperties: false, required: ['city', 'listingId'], properties: {
+      city: { type: 'string', description: 'Enabled market id, lowercase, or "all".' }, listingId: { type: 'string' } } },
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true },
+    run: async (a, key) => {
+      try {
+        const r = await removeHandpicked({ city: str(a.city, 60), experienceId: idArg(a.listingId, 'listingId'), by: `ai-connector:${key.name}` })
+        await logAudit(key, 'remove_handpicked', a, { ok: true, summary: `Removed a Handpicked listing in ${r.city}` })
+        return { saved: true, city: r.city, remaining: r.picks.length }
+      } catch (e) { if (e instanceof CurationError) throw new ToolError(e.message); throw e }
+    },
+  },
+  {
+    name: 'get_listing_order', title: 'Order of a list', scope: 'read',
+    description: 'The order members see for one list: "trending" (give area), "category" (give area and category) or "company" (a business\'s own page; give companyId). Returns the listings in the order shown, with whether Palmera pinned that order or it is the default (dated events soonest first, then everyday listings; past events dropped).',
+    inputSchema: { type: 'object', additionalProperties: false, required: ['list'], properties: {
+      list: { type: 'string', enum: ['trending', 'category', 'company'] }, area: { type: 'string', description: 'Enabled market id, lowercase, or "all" (all of Senegal).' },
+      category: { type: 'string', enum: [...MAIN_CATEGORY_IDS] }, companyId: { type: 'string' } } },
+    annotations: { readOnlyHint: true },
+    run: async (a) => {
+      const { orderKey, validOrderKey, inList, effectiveOrder, eventStart } = await import('@/lib/listing-order')
+      const k = orderKey({ list: a.list as 'trending' | 'category' | 'company', area: a.area ? str(a.area, 40) : 'all', category: a.category ? str(a.category, 40) : undefined, companyId: a.companyId ? idArg(a.companyId, 'companyId') : undefined })
+      if (!validOrderKey(k)) throw new ToolError('give area for trending, area and category for category, companyId for company')
+      const [lists, snap] = await Promise.all([getOrdering(), adminDb().collection('experiences').where('status', '==', 'published').get()])
+      const all = snap.docs.map((d) => ({ ...(d.data() as Record<string, unknown>), id: d.id })) as { id: string; title?: string; provider?: string }[]
+      const rows = effectiveOrder(inList(all, k), lists[k])
+      return { list: k, pinned: !!lists[k]?.length, order: rows.map((e, i) => { const st = eventStart(e); return { position: i + 1, listingId: e.id, title: e.title ?? '', business: e.provider ?? '', date: st ? new Date(st).toISOString().slice(0, 10) : null } }) }
+    },
+  },
+  {
+    name: 'set_listing_order', title: 'Set the order of a list', scope: 'publish',
+    description: 'Pin the order of one list members see: "trending" (area), "category" (area and category) or "company" (companyId). listingIds are shown first, in this order; live listings left out follow in the default order. An empty listingIds puts the list back to the default. Call get_listing_order first and show the user the new order before saving. Members see it once the apps read this.',
+    inputSchema: { type: 'object', additionalProperties: false, required: ['list', 'listingIds'], properties: {
+      list: { type: 'string', enum: ['trending', 'category', 'company'] }, area: { type: 'string', description: 'Enabled market id, lowercase, or "all".' },
+      category: { type: 'string', enum: [...MAIN_CATEGORY_IDS] }, companyId: { type: 'string' }, listingIds: { type: 'array', maxItems: 200, items: { type: 'string' } } } },
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true },
+    run: async (a, key) => {
+      try {
+        const { orderKey } = await import('@/lib/listing-order')
+        const k = orderKey({ list: a.list as 'trending' | 'category' | 'company', area: a.area ? str(a.area, 40) : 'all', category: a.category ? str(a.category, 40) : undefined, companyId: a.companyId ? idArg(a.companyId, 'companyId') : undefined })
+        const r = await saveOrdering({ key: k, ids: (Array.isArray(a.listingIds) ? a.listingIds : []).map((x) => idArg(x, 'listingIds')), by: `ai-connector:${key.name}` })
+        await logAudit(key, 'set_listing_order', a, { ok: true, summary: r.ids.length ? `Pinned the order of ${k} (${r.ids.length} listings)` : `${k} back to the default order` })
+        return { saved: true, list: k, pinned: r.ids.length }
       } catch (e) { if (e instanceof CurationError) throw new ToolError(e.message); throw e }
     },
   },

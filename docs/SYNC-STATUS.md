@@ -151,6 +151,35 @@ time-based mails (12h partner reminder, member day-before reminder).
 Every dashboard change that touches documents/rules/indexes the app consumes
 gets a line here, newest first. Pure-UI dashboard changes are never listed.
 
+- 2026-12-13 ⚠ **Handpicked in our order, several per category; the order
+  of every list (Jordan, Dec 13 items 3 to 5).** No rules change; both docs
+  are public read like the rest of `config`.
+  - **`config/handpicked.picks[<market id> | 'all']`** (NEW) =
+    `[{ experienceId, category, from, until }, …]`. The array order is the
+    order to show; several entries may share a category. Show exactly
+    these, nothing auto-filled; skip an entry outside `from` / `until`
+    ("YYYY-MM-DD" or null, Dakar time) or whose listing is no longer
+    published. `config/handpicked.byCity[<area>][<category>]` is still
+    written (the first pick of each category) for builds that read the old
+    shape; new builds should read `picks`.
+  - **`config/ordering.lists[<key>]`** (NEW doc) = `[experienceId, …]`, a
+    pinned order. Keys: `trending:<area>` (Trending in Senegal; area =
+    market id or `all`), `category:<area>:<main category id>`,
+    `company:<companyId>` (a business's page). Rule for any list: the pinned
+    ids first, in that order (skip ids that are not live or not in the
+    list); then every other listing in the default order. A list with no
+    key uses the default order only.
+  - **Default order** (also search, the map list and "Date (soonest)"):
+    dated events first, soonest at the top, then everyday listings. A dated
+    event is `scheduleType == 'one_time'` with `eventDate`; it is over, and
+    drops off, after `eventEnd`, or 12 h after `eventDate` when there is no
+    `eventEnd`. Everything else is an everyday listing. The next date of a
+    listing is therefore `eventDate`; there is no separate `nextDate` field
+    (it would go stale). Reference: `src/lib/listing-order.ts`.
+  - Featured stays one listing per area (`config/featured`), so it has no
+    order. Options and extras keep the order they have in the listing
+    (`optionGroups` array, options by `sortOrder`).
+
 - 2026-12-13 ⚠ **Team roles: Owner, Admin, Manager, Door (Jordan, urgent
   for the Dec 19 launch party).** The `staff` and `staff_access` collections
   are now SHARED with the app (they were dashboard-only). Rules: in
