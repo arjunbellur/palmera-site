@@ -7,6 +7,7 @@ import { useState } from 'react'
 import Link from 'next/link'
 import { auth } from '@/lib/firebase'
 import { adminApi } from '@/lib/admin-client'
+import WatchersPanel from '@/components/admin/WatchersPanel'
 import { useSWRLite } from '@/lib/swr-lite'
 import { ScreenHeader, Chip, Skeleton, EmptyState, SearchInput, SectionTitle, SettingRow, Segmented, PrimaryButton, eyebrow, type Tone } from '@/components/partner/ui'
 import { FilterChip, formatDate, timeAgo, glass, inputStyle } from '../ui'
@@ -193,6 +194,8 @@ export default function AdminEmailsPage() {
       <ScreenHeader label="Palmera HQ" title="Notifications" intro="The last 200 messages Palmera sent, skipped or failed to send, and why." />
 
       <WhatsAppPanel />
+
+      <WatchersPanel />
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 11rem), 1fr))', gap: '12px', marginBottom: '16px' }}>
         {(['sent', 'skipped', 'failed'] as Status[]).map((s) => (

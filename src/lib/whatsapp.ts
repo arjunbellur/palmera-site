@@ -352,12 +352,85 @@ export async function whatsappBackstop(db: Db, rows: { id: string; b: Doc }[], p
   const logs = await db.getAll(...jobs.map((j) => db.collection('email_log').doc(j.slot)))
   const results: (WaResult & { booking: string })[] = []
   for (const [i, j] of jobs.entries()) {
+    if (j.kind === 'request') await alertWatchersWhatsApp(db, { bookingId: j.id, b: j.b, kind: 'request', company: companies.get(j.b.companyId), via: 'backstop', dry: opts.dry, now })
     if (slotSettled(logs[i]?.data())) continue
     if (results.length >= MAX_PER_RUN) break
     const r = await alertPartnerWhatsApp(db, { bookingId: j.id, b: j.b, kind: j.kind, slot: j.slot, provider: providers.get(j.b.providerId), company: companies.get(j.b.companyId), via: 'backstop', dry: opts.dry, now })
     results.push({ booking: j.id, ...r })
   }
   return results
+}
+
+// ── Palmera's own copy of every reservation ────────────────────────────────
+// Jordan (Dec 14): Palmera must know about every reservation at every
+// business, so it can ring the business itself ("did you see this one?").
+// The people in `admin_settings/whatsapp_watch` (server only: no client rule
+// opens it; managed in Admin > Notifications) get the partner's own alert,
+// with the business and what was picked added to the listing's name, and
+// without the Confirm / Decline buttons. One message per reservation each.
+export interface Watcher { phone: string; name: string; lang: MailLang }
+const WATCH_DOC = ['admin_settings', 'whatsapp_watch'] as const
+export const MAX_WATCHERS = 5
+export async function getWatchers(db: Db): Promise<Watcher[]> {
+  const d = (await db.collection(WATCH_DOC[0]).doc(WATCH_DOC[1]).get()).data()
+  return (Array.isArray(d?.numbers) ? d.numbers : []).flatMap((w: Doc) => {
+    const phone = sendableWhatsApp(w?.phone)
+    return phone ? [{ phone, name: String(w?.name || '').slice(0, 60), lang: w?.lang === 'fr' ? 'fr' as const : 'en' as const }] : []
+  })
+}
+export async function saveWatchers(db: Db, list: Watcher[], by: string) {
+  await db.collection(WATCH_DOC[0]).doc(WATCH_DOC[1]).set({ numbers: list.slice(0, MAX_WATCHERS), updatedAt: FieldValue.serverTimestamp(), updatedBy: by })
+}
+/** "Launch Party · Palmera Nights (Table VIP ×1, Bottle ×2)" */
+export function watchTitle(b: Doc, company: Doc | undefined): string {
+  const picks = (Array.isArray(b.selections) ? b.selections : []).map((x: Doc) => {
+    const n = String(x?.name || x?.title || x?.label || '').trim()
+    const q = Number(x?.quantity ?? x?.qty ?? 1) || 1
+    return n ? (q > 1 ? `${n} ×${q}` : n) : ''
+  }).filter(Boolean).join(', ')
+  const business = String(company?.name || b.provider || '').trim()
+  return value(`${b.title || 'Palmera'}${business ? ` · ${business}` : ''}${picks ? ` (${picks})` : ''}`, 160, 'Palmera')
+}
+export async function alertWatchersWhatsApp(db: Db, a: { bookingId: string; b: Doc; kind: 'request' | 'confirmed'; company: Doc | undefined; via?: string; dry?: boolean; now?: number }): Promise<WaResult[]> {
+  const out: WaResult[] = []
+  try {
+    if (!whatsappConfig().ready) return out
+    const watchers = await getWatchers(db)
+    if (watchers.length === 0) return out
+    const { bookingId, b, kind } = a
+    const now = a.now ?? Date.now()
+    const list = await whatsappTemplates()
+    for (const w of watchers) {
+      const slot = `${bookingId}_watch_${createHash('sha1').update(w.phone).digest('hex').slice(0, 10)}_wa`
+      const slotRef = db.collection('email_log').doc(slot)
+      const base = { channel: 'whatsapp', bookingId, title: b.title ?? null, party: partyKey(b), sentAt: new Date(now), watch: true, ...(a.via ? { via: a.via } : {}) }
+      try {
+        const picked = pickTemplate(list, kind, w.lang, bookingHasTotal(b), { buttons: false })
+        if (!picked.template) { out.push({ kind, skipped: picked.reason }); continue }
+        const template = picked.template
+        const variables = { ...whatsappVariables(kind, b, w.lang, picked.withTotal), 2: watchTitle(b, a.company) }
+        if (a.dry) { out.push({ kind, skipped: 'dry run', to: maskPhone(w.phone), template: `${template.name} (${w.lang})` }); continue }
+        // Claim before sending: an event retry and the daily check must not both send.
+        const claimed = await db.runTransaction(async (tx) => {
+          if (slotSettled((await tx.get(slotRef)).data())) return false
+          tx.set(slotRef, { ...base, kind: 'sending', to: w.phone, template: template.name, lang: w.lang })
+          return true
+        })
+        if (!claimed) { out.push({ kind, skipped: 'already sent' }); continue }
+        try {
+          const sent = await sendWhatsApp({ to: w.phone, contentSid: template.sid, variables, slot })
+          await slotRef.set({ ...base, kind: 'wa_watch', to: w.phone, template: template.name, lang: w.lang, sid: sent.sid }, { merge: true })
+          out.push({ kind, sent: true, to: maskPhone(w.phone), template: `${template.name} (${w.lang})` })
+        } catch (e) {
+          const reason = (e instanceof Error ? e.message : String(e)).slice(0, 200)
+          console.error('whatsapp watch send failed', bookingId, reason)
+          await slotRef.set({ ...base, kind: /^twilio \d/.test(reason) ? 'send_failed' : 'sending', reason, to: w.phone, template: template.name, lang: w.lang }).catch(() => {})
+          out.push({ kind, failed: reason, to: maskPhone(w.phone) })
+        }
+      } catch (e) { out.push({ kind, failed: (e instanceof Error ? e.message : String(e)).slice(0, 200) }) }
+    }
+  } catch (e) { console.error('whatsapp watch failed', a.bookingId, e) }
+  return out
 }
 
 // ── Delivery reports ────────────────────────────────────────────────────────
