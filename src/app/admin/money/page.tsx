@@ -1,4 +1,5 @@
 'use client'
+import { paymentMethodAndNumber } from '@/lib/payments'
 import Link from 'next/link'
 import { useSWRLite } from '@/lib/swr-lite'
 // Money — every booking across all partners, revenue, and what Palmera will
@@ -527,7 +528,7 @@ function AdminMoney() {
                     {b.title} <span style={{ color: 'var(--pf-muted)' }}>· {coName.get(b.companyId) || '—'}</span>
                   </div>
                   <div style={{ fontFamily: 'var(--font-sans)', fontSize: '10px', color: 'var(--pf-faint)', marginTop: '3px' }}>
-                    {d ? formatDate(d.toISOString()) : '—'} · {b.customerName || 'Guest'}{handle ? ` (${handle})` : ''} · {b.guestCount || 1} guest(s)
+                    {d ? formatDate(d.toISOString()) : '—'} · {b.customerName || 'Guest'}{handle ? ` (${handle})` : ''} · {b.guestCount || 1} guest(s){b.payment ? ` · ${paymentMethodAndNumber(b.payment)}` : ''}
                   </div>
                 </div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexShrink: 0 }}>

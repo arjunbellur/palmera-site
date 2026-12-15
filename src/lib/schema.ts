@@ -510,6 +510,10 @@ export type PaymentReceipt = (
   | { provider: 'paydunya'; amountXof: number; token?: string | null }
 ) & {
   status: PaymentReceiptStatus
+  /** The mobile-money number the guest typed at checkout (E.164), which is
+   *  not always their account phone (Jordan, Dec 15). Written by the
+   *  payment server. Shown to Palmera's admin only. */
+  payerPhone?: string | null
   payers?: number
   updatedAt?: TS
   refundedAt?: TS

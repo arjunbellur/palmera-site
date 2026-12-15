@@ -58,3 +58,11 @@ export function bookingPaymentLabel(b: Pick<Booking, 'mode' | 'payment' | 'paidC
 export const needsManualRefund = (b: Pick<Booking, 'payment' | 'copayPayments'>): boolean =>
   b.payment?.refundState === 'manual_review'
   || Object.values(b.copayPayments ?? {}).some((r) => r.refundState === 'manual_review')
+
+/** "Wave · +221 77 123 45 67" for the admin: the method, and the number the
+ *  guest paid with when the payment server recorded one. '' when unpaid. */
+export function paymentMethodAndNumber(r: PaymentReceipt | null | undefined): string {
+  if (!r) return ''
+  const phone = String(r.payerPhone || '').trim()
+  return [paymentMethodLabel(r, 'en'), phone].filter(Boolean).join(' · ')
+}

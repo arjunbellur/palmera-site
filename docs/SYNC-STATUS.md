@@ -210,6 +210,12 @@ gets a line here, newest first. Pure-UI dashboard changes are never listed.
   - Commission, ledger and payout for an order are the server's, as for a
     booking's extras. The dashboard does not yet add orders to a booking's
     totals.
+  - **Wave / Orange Money number (Jordan, Dec 15), payment server:** when a
+    payment is started with a number the guest typed, write it on the
+    receipt as `payment.payerPhone` (and `copayPayments[uid].payerPhone`),
+    E.164. Optional; the admin Money list shows method and number per
+    booking when present. Saved numbers per member, the return link and the
+    status callback are the app's and the payment server's.
   - **NEW doc `config/rewards_partners`** (public read like the rest of
     `config`): `partners = [{ companyId, name, from, until, rewards:
     [{ title, rewardId, limitPerMember }] }, …]`. The array order is the
