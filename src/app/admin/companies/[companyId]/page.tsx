@@ -330,6 +330,7 @@ export default function AdminCompanyDetailPage({ params }: { params: Promise<{ c
       <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '14px', flexWrap: 'wrap', marginBottom: '8px' }}>
         <ScreenHeader label="Company profile" title={company.name || 'Untitled company'} />
         <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
+          <a href={`/partner?as=${companyId}`} style={{ display: 'inline-flex', alignItems: 'center', minHeight: '40px', padding: '0 16px', borderRadius: '999px', border: '1px solid var(--pf-gold)', color: 'var(--pf-gold)', fontFamily: 'var(--font-sans)', fontSize: '13px', textDecoration: 'none' }}>View as partner</a>
           <GhostButton onClick={handleDuplicate} disabled={duplicating}>{duplicating ? 'Duplicating…' : 'Duplicate company'}</GhostButton>
           <DangerButton onClick={() => { setDeleteError(''); setConfirmDelete(true) }}>Delete company</DangerButton>
         </div>

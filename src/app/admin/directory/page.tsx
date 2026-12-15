@@ -241,6 +241,7 @@ function AdminDirectory() {
                         </div>
                       </div>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
+                        <a href={`/partner?as=${c.id}`} style={{ fontFamily: 'var(--font-sans)', fontSize: '12px', color: 'var(--pf-gold)', textDecoration: 'none', padding: '9px 14px', borderRadius: '999px', border: '1px solid var(--pf-border-strong)' }}>View as</a>
                         <Link href={`/admin/companies/${c.id}`} style={{ fontFamily: 'var(--font-sans)', fontSize: '12px', color: '#f4ecdb', background: 'var(--pf-gold-deep)', textDecoration: 'none', padding: '9px 16px', borderRadius: '10px', letterSpacing: '0.03em' }}>Manage company →</Link>
                         <DangerButton onClick={() => { setDeleteError(''); setToDelete(c) }}>Delete</DangerButton>
                       </div>

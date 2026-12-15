@@ -18,6 +18,7 @@ import { House, CalendarDays, Wallet, LayoutGrid, ShoppingBasket, Users, Megapho
 
 const STORE_KEY = 'palmera.partner.companyId'
 
+const VIEW_AS_KEY = 'palmera.viewAs'
 const NAV = [
   { href: '/partner', icon: House, key: 'nav_home' },
   { href: '/partner/reservations', icon: CalendarDays, key: 'nav_res' },
@@ -58,6 +59,8 @@ function Shell({ children }: { children: React.ReactNode }) {
   const [locale, setLocaleState] = useState<Locale>('fr')
   const [loading, setLoading] = useState(true)
   const [unverified, setUnverified] = useState(false)
+  // A Palmera admin looking at this business as its owner.
+  const [viewAs, setViewAs] = useState(false)
   const [isMobile, setIsMobile] = useState(false)
   const [switcherOpen, setSwitcherOpen] = useState(false)
   const [pendingCount, setPendingCount] = useState(0)
@@ -80,7 +83,7 @@ function Shell({ children }: { children: React.ReactNode }) {
     }
   }
   useEffect(() => {
-    if (loading || !me || !provider || provider.tourCompletedAt) return
+    if (loading || viewAs || !me || !provider || provider.tourCompletedAt) return
     let seen = false
     try { seen = !!localStorage.getItem(`palmera.partner.tour.${me}`) } catch { /* ignore */ }
     if (seen) return
@@ -118,7 +121,20 @@ function Shell({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     const unsub = onAuthChange(async user => {
       if (!user) { localStorage.removeItem('palmera.role'); router.replace('/dashboard'); return }
-      if (isAdminEmail(user.email)) { router.replace('/admin'); return }
+      if (isAdminEmail(user.email)) {
+        // "View as partner": an admin opens one business exactly as its owner
+        // sees it. Asked for with ?as=<companyId>, kept for this tab only.
+        const asked = new URLSearchParams(window.location.search).get('as')
+        if (asked) sessionStorage.setItem(VIEW_AS_KEY, asked)
+        const as = sessionStorage.getItem(VIEW_AS_KEY)
+        const co = as && /^[A-Za-z0-9_-]{4,60}$/.test(as) ? await getCompany(as).catch(() => null) : null
+        if (!co?.providerId) { sessionStorage.removeItem(VIEW_AS_KEY); router.replace('/admin'); return }
+        const owner = await getProvider(co.providerId).catch(() => null)
+        setViewAs(true); setMe(co.providerId); setEmail(owner?.email || '')
+        setProvider(owner); setCompanies([co]); setRoles({ [co.id!]: 'owner' }); setCompanyIdState(co.id!)
+        setUnverified(false); setLoading(false)
+        return
+      }
       setMe(user.uid); setEmail(user.email || '')
       // Email verification gate — accounts created after the cutoff must
       // confirm their address before they see anything.
@@ -301,6 +317,12 @@ function Shell({ children }: { children: React.ReactNode }) {
             </header>
           )}
 
+          {viewAs && (
+            <div role="status" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '12px', flexWrap: 'wrap', padding: '9px 16px', background: 'var(--pf-gold-soft)', borderBottom: '1px solid var(--pf-border)', fontFamily: 'var(--font-sans)', fontSize: '12.5px', color: 'var(--pf-text)' }}>
+              <span>Viewing <strong>{selected?.name}</strong> as its owner. Changes you make here are real.</span>
+              <a href={`/admin/companies/${selected?.id}`} onClick={() => sessionStorage.removeItem(VIEW_AS_KEY)} style={{ color: 'var(--pf-gold)', textDecoration: 'none', fontWeight: 600 }}>Back to admin</a>
+            </div>
+          )}
           <main className="pf-scroll pf-ambient" style={{ flex: 1, padding: isMobile ? '20px 18px 104px' : '34px 40px 52px', maxWidth: '1320px', width: '100%', margin: '0 auto' }}>
             {children}
           </main>
