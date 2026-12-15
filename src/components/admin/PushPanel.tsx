@@ -9,15 +9,15 @@ import type { PushView, PushStatus, FollowerView } from '@/lib/push-requests'
 
 const STR = {
   en: { title: 'Title', body: 'Message', to: 'To', send: 'Send', sending: 'Sending…', none: 'Nothing sent yet', cancel: 'Cancel', guests: (n: number | null) => `Guests who booked with you${n == null ? '' : ` (${n})`}`, followers: 'Followers', followersN: (n: number | null) => `Followers${n == null ? '' : ` (${n})`}`, noFollowers: 'No followers yet', sent: 'Sent', privateN: (n: number) => `${n} in private mode`, all: 'Every member',
-    status: { queued: 'Waiting to go out', sent: 'Sent', failed: 'Failed', cancelled: 'Cancelled' } as Record<PushStatus, string>, reached: (n: number) => `${n} reached` },
+    status: { queued: 'Waiting to go out', scheduled: 'Scheduled', sent: 'Sent', failed: 'Failed', cancelled: 'Cancelled' } as Record<PushStatus, string>, event: 'Guests of an event', when: 'Send at', now: 'Now', schedule: 'Schedule', reached: (n: number) => `${n} reached` },
   fr: { title: 'Titre', body: 'Message', to: 'À', send: 'Envoyer', sending: 'Envoi…', none: 'Rien d’envoyé pour l’instant', cancel: 'Annuler', guests: (n: number | null) => `Clients ayant réservé chez vous${n == null ? '' : ` (${n})`}`, followers: 'Abonnés', followersN: (n: number | null) => `Abonnés${n == null ? '' : ` (${n})`}`, noFollowers: 'Pas encore d’abonnés', sent: 'Envoyés', privateN: (n: number) => `${n} en mode privé`, all: 'Tous les membres',
-    status: { queued: 'En attente d’envoi', sent: 'Envoyé', failed: 'Échec', cancelled: 'Annulé' } as Record<PushStatus, string>, reached: (n: number) => `${n} touchés` },
+    status: { queued: 'En attente d’envoi', scheduled: 'Programmé', sent: 'Envoyé', failed: 'Échec', cancelled: 'Annulé' } as Record<PushStatus, string>, event: 'Participants d’un événement', when: 'Envoyer le', now: 'Maintenant', schedule: 'Programmer', reached: (n: number) => `${n} touchés` },
 }
-const TONE: Record<PushStatus, 'neutral' | 'gold' | 'green' | 'alert'> = { queued: 'gold', sent: 'green', failed: 'alert', cancelled: 'neutral' }
+const TONE: Record<PushStatus, 'neutral' | 'gold' | 'green' | 'alert'> = { queued: 'gold', scheduled: 'gold', sent: 'green', failed: 'alert', cancelled: 'neutral' }
 const f: React.CSSProperties = { ...fieldStyle, minHeight: '40px', padding: '9px 12px', fontSize: '13.5px' }
 const faint: React.CSSProperties = { fontFamily: 'var(--font-sans)', fontSize: '12px', color: 'var(--pf-faint)' }
 
-export default function PushPanel({ api, companyId = '', cities = [], locale = 'en' }: { api: string; companyId?: string; cities?: { id: string; name: string }[]; locale?: 'fr' | 'en' }) {
+export default function PushPanel({ api, companyId = '', cities = [], events = [], locale = 'en' }: { api: string; companyId?: string; cities?: { id: string; name: string }[]; events?: { id: string; title: string }[]; locale?: 'fr' | 'en' }) {
   const S = STR[locale]
   const [pushes, setPushes] = useState<PushView[] | null>(null)
   const [guests, setGuests] = useState<number | null>(null)
@@ -27,18 +27,22 @@ export default function PushPanel({ api, companyId = '', cities = [], locale = '
   const [body, setBody] = useState('')
   const [audience, setAudience] = useState(companyId ? 'guests' : 'all')
   const [busy, setBusy] = useState(false)
+  // Scheduling and per-event messages: shown once the app's server sends them.
+  const [scheduling, setScheduling] = useState(false)
+  const [eventId, setEventId] = useState('')
+  const [sendAt, setSendAt] = useState('')
   const [error, setError] = useState('')
 
   useEffect(() => {
-    adminApi<{ pushes: PushView[]; guests: number | null; followers?: number | null; followerList?: FollowerView[] }>('GET', `${api}?companyId=${encodeURIComponent(companyId)}`)
-      .then((r) => { setPushes(r.pushes); setGuests(r.guests); setFollowers(r.followers ?? null); setFollowerList(r.followerList ?? []) }).catch((e) => { setPushes([]); setError((e as Error).message) })
+    adminApi<{ pushes: PushView[]; guests: number | null; followers?: number | null; followerList?: FollowerView[]; scheduling?: boolean }>('GET', `${api}?companyId=${encodeURIComponent(companyId)}`)
+      .then((r) => { setPushes(r.pushes); setGuests(r.guests); setFollowers(r.followers ?? null); setFollowerList(r.followerList ?? []); setScheduling(!!r.scheduling) }).catch((e) => { setPushes([]); setError((e as Error).message) })
   }, [api, companyId])
 
   const send = async () => {
     setBusy(true); setError('')
     try {
-      const r = await adminApi<{ push: PushView }>('POST', api, { companyId, audience, title, body })
-      setPushes((p) => [r.push, ...(p || [])]); setTitle(''); setBody('')
+      const r = await adminApi<{ push: PushView }>('POST', api, { companyId, audience, title, body, ...(audience === 'event' ? { experienceId: eventId } : {}), ...(sendAt ? { sendAt: new Date(sendAt).toISOString() } : {}) })
+      setPushes((p) => [r.push, ...(p || [])]); setTitle(''); setBody(''); setSendAt('')
     } catch (e) { setError((e as Error).message) }
     setBusy(false)
   }
@@ -46,7 +50,7 @@ export default function PushPanel({ api, companyId = '', cities = [], locale = '
     try { const r = await adminApi<{ push: PushView }>('POST', api, { companyId, action: 'cancel', pushId: id }); setPushes((p) => (p || []).map((x) => (x.id === id ? r.push : x))) }
     catch (e) { setError((e as Error).message) }
   }
-  const audienceLabel = (a: string) => a === 'guests' ? S.guests(null) : a === 'followers' ? S.followers : a === 'all' ? S.all : cities.find((c) => `city:${c.id}` === a)?.name || a
+  const audienceLabel = (a: string) => a === 'event' ? S.event : a === 'guests' ? S.guests(null) : a === 'followers' ? S.followers : a === 'all' ? S.all : cities.find((c) => `city:${c.id}` === a)?.name || a
 
   return (
     <div style={{ maxWidth: '720px' }}>
@@ -59,9 +63,20 @@ export default function PushPanel({ api, companyId = '', cities = [], locale = '
           <select aria-label={S.to} value={audience} onChange={(e) => setAudience(e.target.value)} style={{ ...f, width: 'auto', flex: '1 1 12rem' }}>
             {companyId ? (<><option value="guests">{S.guests(guests)}</option><option value="followers">{S.followersN(followers)}</option></>)
               : (<><option value="all">{S.all}</option>{cities.map((c) => <option key={c.id} value={`city:${c.id}`}>{c.name}</option>)}</>)}
+            {scheduling && events.length > 0 && <option value="event">{S.event}</option>}
           </select>
+          {audience === 'event' && (
+            <select aria-label={S.event} value={eventId} onChange={(e) => setEventId(e.target.value)} style={{ ...f, width: 'auto', flex: '1 1 12rem' }}>
+              <option value="">…</option>{events.map((e) => <option key={e.id} value={e.id}>{e.title}</option>)}
+            </select>
+          )}
+          {scheduling && (
+            <label style={{ ...faint, display: 'flex', alignItems: 'center', gap: '6px' }}>{S.when}
+              <input type="datetime-local" value={sendAt} onChange={(e) => setSendAt(e.target.value)} style={{ ...f, width: 'auto', colorScheme: 'dark' }} />
+            </label>
+          )}
           <span style={faint}>{body.length}/150</span>
-          <PrimaryButton onClick={send} disabled={busy || !title.trim() || !body.trim()}>{busy ? S.sending : S.send}</PrimaryButton>
+          <PrimaryButton onClick={send} disabled={busy || !title.trim() || !body.trim() || (audience === 'event' && !eventId)}>{busy ? S.sending : sendAt ? S.schedule : S.send}</PrimaryButton>
         </div>
         {error && <p role="alert" style={{ ...faint, color: 'var(--pf-alert)', margin: '12px 0 0' }}>{error}</p>}
       </div>
@@ -93,10 +108,10 @@ export default function PushPanel({ api, companyId = '', cities = [], locale = '
           <div style={{ flex: 1, minWidth: 0 }}>
             <div style={{ fontFamily: 'var(--font-display)', fontSize: '14px', fontWeight: 600, color: 'var(--pf-text)' }}>{p.title}</div>
             <div style={{ fontFamily: 'var(--font-sans)', fontSize: '12.5px', color: 'var(--pf-muted)', margin: '2px 0 4px' }}>{p.body}</div>
-            <div style={faint}>{audienceLabel(p.audience)}{p.createdAt ? ` · ${new Date(p.createdAt).toLocaleDateString(locale === 'fr' ? 'fr-FR' : 'en-GB', { day: 'numeric', month: 'short' })}` : ''}{p.sentCount != null ? ` · ${S.reached(p.sentCount)}` : ''}</div>
+            <div style={faint}>{audienceLabel(p.audience)}{p.createdAt ? ` · ${new Date(p.createdAt).toLocaleDateString(locale === 'fr' ? 'fr-FR' : 'en-GB', { day: 'numeric', month: 'short' })}` : ''}{p.experienceTitle ? ` · ${p.experienceTitle}` : ''}{p.sendAt && p.status === 'scheduled' ? ` · ${new Date(p.sendAt).toLocaleString(locale === 'fr' ? 'fr-FR' : 'en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}` : ''}{p.sentCount != null ? ` · ${S.reached(p.sentCount)}` : ''}</div>
           </div>
           <Chip tone={TONE[p.status]}>{S.status[p.status]}</Chip>
-          {p.status === 'queued' && <GhostButton onClick={() => cancel(p.id)}>{S.cancel}</GhostButton>}
+          {(p.status === 'queued' || p.status === 'scheduled') && <GhostButton onClick={() => cancel(p.id)}>{S.cancel}</GhostButton>}
         </div>
       ))}
     </div>

@@ -1,7 +1,7 @@
 // The push-request API, shared by the admin route (whole app) and the
 // partner route (one business the partner owns).
 import { NextRequest, NextResponse } from 'next/server'
-import { PushError, cancelPush, followersOf, guestCount, listPushes, requestPush } from '@/lib/push-requests'
+import { PushError, cancelPush, followersOf, guestCount, listPushes, requestPush, scheduledLive } from '@/lib/push-requests'
 
 /** `companyId: null` = an admin writing to the whole app. */
 export interface PushCaller { by: string; admin: boolean; owns: (companyId: string) => Promise<boolean> }
@@ -21,7 +21,7 @@ export async function pushGet(req: NextRequest, who: (r: NextRequest) => Promise
     const companyId = await scope(caller, req.nextUrl.searchParams.get('companyId') || '')
     if (companyId === false) return fail(403, 'This business is not yours to manage.')
     const [pushes, guests, followers] = await Promise.all([listPushes(companyId), companyId ? guestCount(companyId) : Promise.resolve(null), companyId ? followersOf(companyId) : Promise.resolve(null)])
-    return NextResponse.json({ ok: true, pushes, guests, followers: followers?.count ?? null, followerList: followers?.list ?? [] })
+    return NextResponse.json({ ok: true, pushes, guests, followers: followers?.count ?? null, followerList: followers?.list ?? [], scheduling: await scheduledLive() })
   } catch (e) { return caught(e) }
 }
 export async function pushPost(req: NextRequest, who: (r: NextRequest) => Promise<PushCaller | null>) {
@@ -31,6 +31,6 @@ export async function pushPost(req: NextRequest, who: (r: NextRequest) => Promis
     const companyId = await scope(caller, String(b.companyId ?? ''))
     if (companyId === false) return fail(403, 'This business is not yours to manage.')
     if (b.action === 'cancel') return NextResponse.json({ ok: true, push: await cancelPush({ pushId: String(b.pushId ?? ''), by: caller.by, companyId }) })
-    return NextResponse.json({ ok: true, push: await requestPush({ by: caller.by, companyId, audience: b.audience, title: b.title, body: b.body, experienceId: b.experienceId }) })
+    return NextResponse.json({ ok: true, push: await requestPush({ by: caller.by, companyId, audience: b.audience, title: b.title, body: b.body, experienceId: b.experienceId, sendAt: b.sendAt }) })
   } catch (e) { return caught(e) }
 }

@@ -210,6 +210,19 @@ gets a line here, newest first. Pure-UI dashboard changes are never listed.
   - Commission, ledger and payout for an order are the server's, as for a
     booking's extras. The dashboard does not yet add orders to a booking's
     totals.
+  - **Scheduled and per-event pushes (Jordan, Dec 15), proposed: NEW
+    collection `push_scheduled/{id}`**, Admin SDK only, kept apart from
+    `push_requests` so today's sender never meets a document it does not
+    know. Same fields as a push request, plus: `audience` may be `event`
+    with `experienceId` (members with a pending, confirmed or completed
+    booking on that listing, co-payers included); `sendAt` (timestamp, or
+    null = as soon as possible); `status: 'scheduled'` → `sent` / `failed`
+    / `cancelled` with `sentAt`, `sentCount`. A scheduled job (every 5
+    minutes) sends the due ones; one whose status is no longer `scheduled`
+    is skipped. The dashboard accepts these only when
+    `admin_settings/push.scheduledLive == true`: tell Arjun when the
+    server reads the collection and he switches it on. Until then, a
+    business's `guests` audience is the way to reach one event's guests.
   - WhatsApp: numbers kept server-side (Admin > Notifications) get the
     partner's `request` / `confirmed` template for every new reservation.
     No change for the apps: it rides the existing `created` notify event.
