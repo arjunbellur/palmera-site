@@ -21,6 +21,7 @@ import { optionHasPrice } from '@/lib/listing-options'
 import { BillError, cancelBill, createBill, getBill, listBills, sendBill, updateBill, BILL_MAX_LINES, BILL_MAX_PAYERS } from '@/lib/bills'
 import { contractState, saveContract, resetContract } from '@/lib/partner-contract'
 import { ContractError, standardContract, type ContractPair } from '@/lib/contract-shape'
+import { RewardsError, getRewardsPartners, saveRewardsPartners } from '@/lib/rewards-partners'
 import { CurationError, getHandpickedPicks, saveHandpickedPicks, setHandpicked, removeHandpicked, getOrdering, saveOrdering } from '@/lib/curation'
 import { UploadError, createUploadLink, uploadsById, UPLOAD_LINK_HOURS, UPLOAD_MAX_FILES } from '@/lib/upload-links'
 import { PartnerError, addCompany, createPartner, deleteListing, partnerByEmail, setCompanyMedia, updateCompanyProfile, COMPANY_FIELDS, COMPANY_GALLERY_MAX } from '@/lib/admin-partners'
@@ -875,6 +876,41 @@ export const TOOLS: ToolDef[] = [
         await logAudit(key, 'edit_partner_contract', { action: a.action, section: n, providerId: uid }, { ok: true, summary: `Contract of ${st.partnerName || uid}: ${a.action} section ${n}`, targetId: uid })
         return { saved: true, providerId: uid, text: r.custom ? 'their own copy (not signed yet)' : 'the standard agreement', sections: (r.custom?.content ?? standardContract()).en.sections.length }
       } catch (e) { if (e instanceof ContractError) throw new ToolError(e.message); throw e }
+    },
+  },
+  {
+    name: 'get_rewards_partners', title: 'Rewards partners', scope: 'read',
+    description: 'The businesses where members can redeem their Palmera rewards, in the order the app shows them (position 1 first), with each one\'s dates and what can be redeemed there.',
+    inputSchema: { type: 'object', additionalProperties: false, properties: {} },
+    annotations: { readOnlyHint: true },
+    run: async () => (await getRewardsPartners()).map((p, i) => ({ position: i + 1, ...p })),
+  },
+  {
+    name: 'set_rewards_partner', title: 'Add, change, move or remove a rewards partner', scope: 'publish',
+    description: 'Make a business a rewards partner (a place where members redeem rewards), change it, or take it off. remove true: take the business off the list. Otherwise the business is added, or updated if it is already there: from / until are optional days (YYYY-MM-DD, null = no limit); rewards, when given, REPLACES what can be redeemed there: [{ title, limitPerMember (null = no limit), rewardId (the app\'s reward id, if known) }]; position is 1-based (1 = shown first; left out = keep its place, or the end for a new one). Fields left out keep their value. Members see it once the app reads this list.',
+    inputSchema: { type: 'object', additionalProperties: false, required: ['companyId'], properties: {
+      companyId: { type: 'string' }, remove: { type: 'boolean' }, position: { type: 'integer', minimum: 1 },
+      from: { type: ['string', 'null'] }, until: { type: ['string', 'null'] },
+      rewards: { type: 'array', maxItems: 20, items: { type: 'object', additionalProperties: false, required: ['title'], properties: { title: { type: 'string' }, limitPerMember: { type: ['integer', 'null'] }, rewardId: { type: ['string', 'null'] } } } } } },
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true },
+    run: async (a, key) => {
+      try {
+        const companyId = idArg(a.companyId, 'companyId')
+        const cur = await getRewardsPartners()
+        const at = cur.findIndex((p) => p.companyId === companyId)
+        const rest = cur.filter((p) => p.companyId !== companyId)
+        if (a.remove === true) {
+          if (at < 0) throw new ToolError('that business is not a rewards partner')
+        } else {
+          const old = at >= 0 ? cur[at] : null
+          const mine = { companyId, name: old?.name ?? '', from: a.from === undefined ? old?.from ?? null : (a.from as string | null), until: a.until === undefined ? old?.until ?? null : (a.until as string | null), rewards: Array.isArray(a.rewards) ? a.rewards : old?.rewards ?? [] }
+          const pos = typeof a.position === 'number' && a.position >= 1 ? Math.min(a.position - 1, rest.length) : at >= 0 ? Math.min(at, rest.length) : rest.length
+          rest.splice(pos, 0, mine as typeof cur[number])
+        }
+        const saved = await saveRewardsPartners(rest, `ai-connector:${key.name}`)
+        await logAudit(key, 'set_rewards_partner', a, { ok: true, summary: a.remove === true ? 'Removed a rewards partner' : `Rewards partner saved: ${saved.find((p) => p.companyId === companyId)?.name ?? companyId}`, targetId: companyId })
+        return { saved: true, partners: saved.map((p, i) => ({ position: i + 1, companyId: p.companyId, name: p.name })) }
+      } catch (e) { if (e instanceof RewardsError) throw new ToolError(e.message); throw e }
     },
   },
   {

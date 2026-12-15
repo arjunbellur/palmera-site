@@ -210,6 +210,15 @@ gets a line here, newest first. Pure-UI dashboard changes are never listed.
   - Commission, ledger and payout for an order are the server's, as for a
     booking's extras. The dashboard does not yet add orders to a booking's
     totals.
+  - **NEW doc `config/rewards_partners`** (public read like the rest of
+    `config`): `partners = [{ companyId, name, from, until, rewards:
+    [{ title, rewardId, limitPerMember }] }, …]`. The array order is the
+    order to show. A partner is live between `from` and `until` (Dakar days,
+    "YYYY-MM-DD" or null = no limit); skip the others. On the redeem screen
+    show only these businesses, each with its logo (`publicCompanies`),
+    name, area and `rewards[].title`; `rewardId` is the app's own reward id
+    when set, `limitPerMember` null = no limit. An empty or missing list =
+    no partner to show.
   - **Scheduled and per-event pushes (Jordan, Dec 15), proposed: NEW
     collection `push_scheduled/{id}`**, Admin SDK only, kept apart from
     `push_requests` so today's sender never meets a document it does not
