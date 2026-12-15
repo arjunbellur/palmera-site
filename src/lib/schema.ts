@@ -27,6 +27,7 @@ export const COLLECTIONS = {
   // (Samson) and are the CANONICAL contract below; the dashboard reads them and
   // derives ledger + payouts. All three are provider/company-anchored for rules.
   bookings: 'bookings',
+  eventOrders: 'event_orders',
   ledger: 'ledger',
   payouts: 'payouts',
 } as const
@@ -274,6 +275,13 @@ export interface Experience {
    *  +country form) and to anyone opening its direct link. */
   private?: boolean | null
   invitedPhones?: string[] | null
+  /** Jordan, Dec 14: hide the total number of people going; the apps then
+   *  show only the member's own friends who are going. Set by Palmera
+   *  (admin or connector). Absent / false = the total shows. */
+  hideGoingCount?: boolean | null
+  /** Jordan, Dec 14: guests with a booking can buy more options and extras
+   *  during the event ("Order"). Set by Palmera. Orders: `event_orders`. */
+  orderAtEvent?: boolean | null
   /** The guest may book this as a repeating booking (weekly class…). */
   allowRecurring?: boolean | null
   /** Dec 7 checklist: "Women only" badge and filter in the apps. */
@@ -526,6 +534,21 @@ export interface ProposedTime {
   proposedBy: string
   proposedAt: TS
   respondedAt?: TS | null
+}
+
+/** An order placed during the event (listings with `orderAtEvent`). Written
+ *  by the app's payment server once paid; the business only marks it served. */
+export interface EventOrder {
+  id?: string
+  bookingId: string; experienceId: string; companyId: string; providerId: string
+  customerId: string; customerName: string
+  title?: string                     // the listing's title, frozen
+  items: { optionId?: string | null; name: string; quantity: number; unitPrice: number }[]
+  total: number; currency: string
+  paymentStatus: 'paid' | 'unpaid'
+  status: 'paid' | 'served'
+  createdAt: TS
+  servedAt?: TS | null; servedBy?: string | null
 }
 
 export interface Booking {

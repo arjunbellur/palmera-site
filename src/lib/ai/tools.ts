@@ -782,6 +782,25 @@ export const TOOLS: ToolDef[] = [
     },
   },
   {
+    name: 'set_listing_switches', title: 'Listing switches (people going, order at the event)', scope: 'publish',
+    description: 'Palmera-only switches on one listing. hideGoingCount true: the app hides the total number of people going and shows only the member\'s own friends who are going; false shows the total again. orderAtEvent true: guests with a booking can buy more options and extras during the event from an Order button. Give only the switch you want to change. Members see it once the apps read these fields.',
+    inputSchema: { type: 'object', additionalProperties: false, required: ['listingId'], properties: { listingId: { type: 'string' }, hideGoingCount: { type: 'boolean' }, orderAtEvent: { type: 'boolean' } } },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
+    run: async (a, key) => {
+      const id = idArg(a.listingId, 'listingId')
+      const patch: Record<string, boolean> = {}
+      if (typeof a.hideGoingCount === 'boolean') patch.hideGoingCount = a.hideGoingCount
+      if (typeof a.orderAtEvent === 'boolean') patch.orderAtEvent = a.orderAtEvent
+      if (!Object.keys(patch).length) throw new ToolError('give hideGoingCount and/or orderAtEvent (true or false)')
+      const ref = adminDb().collection('experiences').doc(id)
+      const snap = await ref.get()
+      if (!snap.exists) throw new ToolError('that listing does not exist')
+      await ref.update({ ...patch, updatedAt: FieldValue.serverTimestamp() })
+      await logAudit(key, 'set_listing_switches', a, { ok: true, summary: `"${snap.data()?.title}": ${Object.entries(patch).map(([k, v]) => `${k} ${v ? 'on' : 'off'}`).join(', ')}`, targetId: id })
+      return { saved: true, listingId: id, title: snap.data()?.title ?? '', ...patch }
+    },
+  },
+  {
     name: 'get_handpicked', title: 'Handpicked for You', scope: 'read',
     description: 'The listings placed in "Handpicked for You" for each area, in the order members see them (position 1 first), with their category and dates. Several listings of one category are allowed. A paid placement.',
     inputSchema: { type: 'object', additionalProperties: false, properties: {} },

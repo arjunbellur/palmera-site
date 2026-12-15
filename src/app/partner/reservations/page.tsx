@@ -4,7 +4,8 @@ import { useEffect, useState, useMemo } from 'react'
 import { useEscape } from '@/lib/use-escape'
 import { usePartner } from '../PartnerContext'
 import { t } from '../i18n'
-import { setBookingStatus, checkInBookingGuest, proposeBookingTime } from '@/lib/firestore'
+import { setBookingStatus, checkInBookingGuest, proposeBookingTime, serveEventOrder } from '@/lib/firestore'
+import EventOrders, { useEventOrders } from '@/components/partner/EventOrders'
 import type { Booking } from '@/lib/schema'
 import { toDate } from '@/lib/money'
 import { bookingPaymentLabel } from '@/lib/payments'
@@ -24,6 +25,7 @@ type Filter = 'all' | 'action' | 'upcoming' | 'done' | 'cancelled' | 'noshow'
 
 export default function ReservationsScreen() {
   const { me, role, email, company, locale, bookings, bookingsLoaded: loaded } = usePartner()
+  const orders = useEventOrders(company?.id)
   const L = (k: string) => t(locale, k)
   // Jordan: the page must OPEN on what's coming next, past excluded.
   const [filter, setFilter] = useState<Filter>('upcoming')
@@ -264,6 +266,7 @@ export default function ReservationsScreen() {
           <Link href="/partner/bills" style={{ padding: '9px 14px', borderRadius: '999px', border: '1px solid var(--pf-border)', color: 'var(--pf-text)', fontFamily: 'var(--font-sans)', fontSize: '12.5px', textDecoration: 'none' }}>{locale === 'fr' ? 'Factures' : 'Bills'}</Link>
           <PrimaryButton onClick={() => setScanOpen(true)}><ScanLine size={15} strokeWidth={1.75} /> {L('scan_btn')}</PrimaryButton>
         </span>} />
+      <EventOrders orders={orders} uid={me} locale={locale} showMoney={role !== 'manager'} />
 
       {/* Search + date, above the status pills (Jordan: find a booking fast). */}
       <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: '10px' }}>
@@ -465,7 +468,7 @@ export default function ReservationsScreen() {
       )}
 
       {scanOpen && (
-        <TicketScanner bookings={bookings} locale={locale} onClose={() => setScanOpen(false)}
+        <TicketScanner bookings={bookings} locale={locale} onClose={() => setScanOpen(false)} orders={orders} onServe={async (o) => { await serveEventOrder(o.id!, me) }}
           onCheckIn={async (b, guestId) => { await checkInBookingGuest(b.id!, guestId, b.status === 'confirmed') }} />
       )}
 

@@ -5,7 +5,7 @@
 // money payable). Native BarcodeDetector where available; jsQR fallback
 // (Safari). Accepts a raw booking id (bk-XXXXXXXX) or any URL containing one.
 import { useEffect, useRef, useState } from 'react'
-import type { Booking } from '@/lib/schema'
+import type { Booking, EventOrder } from '@/lib/schema'
 import { formatAmount, formatDate, toDate } from '@/lib/money'
 import { Chip, PrimaryButton, GhostButton, eyebrow } from './ui'
 import { t, type Locale } from '@/app/partner/i18n'
@@ -23,7 +23,15 @@ const parseTicket = (raw: string): { bookingId: string | null; guestId: string |
   return { bookingId: raw.match(/bk-[A-Za-z0-9]{6,12}/i)?.[0] ?? null, guestId: null }
 }
 
-export default function TicketScanner({ bookings, locale, onCheckIn, onClose }: {
+/** An order's code: palmera://order?id=<event_orders id>. */
+const parseOrder = (raw: string): string | null => {
+  try { if (raw.startsWith('palmera://order')) return new URL(raw).searchParams.get('id') } catch { /* not a URL */ }
+  return null
+}
+
+export default function TicketScanner({ bookings, locale, onCheckIn, onClose, orders = [], onServe }: {
+  orders?: EventOrder[]
+  onServe?: (o: EventOrder) => Promise<void>
   bookings: Booking[]
   locale: Locale
   onCheckIn: (b: Booking, guestId: string | null) => Promise<void>
@@ -33,7 +41,7 @@ export default function TicketScanner({ bookings, locale, onCheckIn, onClose }: 
   const videoRef = useRef<HTMLVideoElement>(null)
   const [error, setError] = useState('')
   const [manual, setManual] = useState('')
-  const [hit, setHit] = useState<{ raw: string; booking: Booking | null; guestId: string | null } | null>(null)
+  const [hit, setHit] = useState<{ raw: string; booking: Booking | null; guestId: string | null; orderId?: string | null } | null>(null)
   const [busy, setBusy] = useState(false)
   const [done, setDone] = useState(false)
 
@@ -78,6 +86,8 @@ export default function TicketScanner({ bookings, locale, onCheckIn, onClose }: 
       }
     })()
     const found = (raw: string) => {
+      const orderId = parseOrder(raw)
+      if (orderId) { setHit({ raw, booking: null, guestId: null, orderId }); if (navigator.vibrate) navigator.vibrate(80); return }
       const { bookingId, guestId } = parseTicket(raw)
       const booking = bookingId ? bookings.find(b => b.id?.toLowerCase() === bookingId.toLowerCase()) ?? null : null
       setHit({ raw, booking, guestId })
@@ -100,12 +110,21 @@ export default function TicketScanner({ bookings, locale, onCheckIn, onClose }: 
     setBusy(false)
   }
 
+  // An order code: looked up live, so a second scan shows it as served.
+  const order = hit?.orderId ? orders.find((o) => o.id === hit.orderId) ?? null : null
+  const serve = async (o: EventOrder) => {
+    if (!onServe) return
+    setBusy(true)
+    try { await onServe(o); setDone(true) } catch { setError(L('scan_checkin_err')) }
+    setBusy(false)
+  }
   const b = hit?.booking
   const when = b ? toDate(b.scheduledFor) : null
   const guestSeen = !!(b && hit?.guestId && (b.checkedInGuests || []).includes(hit.guestId))
   // Per-guest tickets: a completed booking is only "used" for a guest whose
   // ticket was already scanned (or for a no-guest code scanned twice).
-  const verdict: 'ok' | 'used' | 'bad' | 'unknown' | null = !hit ? null
+  const verdict: 'ok' | 'used' | 'bad' | 'unknown' | 'order' | null = !hit ? null
+    : hit.orderId ? (order ? 'order' : 'unknown')
     : !b ? 'unknown'
     : b.status === 'confirmed' ? 'ok'
     : b.status === 'completed' ? (hit.guestId && !guestSeen ? 'ok' : 'used')
@@ -160,6 +179,23 @@ export default function TicketScanner({ bookings, locale, onCheckIn, onClose }: 
                 </>)}
               </div>
             )}
+            {verdict === 'order' && order && (() => {
+              const paid = order.paymentStatus === 'paid'
+              const servedAlready = order.status === 'served' && !done
+              const fr = locale === 'fr'
+              return (
+                <div style={{ border: `1px solid ${paid && !servedAlready ? 'rgba(122,158,107,0.5)' : 'rgba(190,154,86,0.5)'}`, background: paid && !servedAlready ? 'rgba(122,158,107,0.08)' : 'var(--pf-gold-soft)', borderRadius: '14px', padding: '16px' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: '10px', alignItems: 'center', marginBottom: '8px' }}>
+                    <span style={{ fontFamily: 'var(--font-serif)', color: 'var(--pf-head)', fontSize: '16px' }}>{order.customerName || '—'}</span>
+                    <Chip tone={done ? 'green' : servedAlready ? 'gold' : paid ? 'green' : 'alert'}>{done ? (fr ? 'Servi' : 'Served') : servedAlready ? (fr ? 'Déjà servi' : 'Already served') : paid ? (fr ? 'Payé' : 'Paid') : (fr ? 'Non payé' : 'Not paid')}</Chip>
+                  </div>
+                  <p style={{ fontFamily: 'var(--font-sans)', color: 'var(--pf-text)', fontSize: '14px', margin: 0 }}>{(order.items || []).map((i) => (i.quantity > 1 ? `${i.name} ×${i.quantity}` : i.name)).join(', ')}</p>
+                  {paid && !servedAlready && !done && onServe && (
+                    <div style={{ marginTop: '14px' }}><PrimaryButton fullWidth disabled={busy} onClick={() => serve(order)}>{busy ? '…' : fr ? 'Marquer servi' : 'Mark served'}</PrimaryButton></div>
+                  )}
+                </div>
+              )
+            })()}
             {verdict === 'used' && b && (
               <div style={{ border: '1px solid rgba(190,154,86,0.5)', background: 'var(--pf-gold-soft)', borderRadius: '14px', padding: '16px' }}>
                 <Chip tone="gold">{L('scan_used')}</Chip>

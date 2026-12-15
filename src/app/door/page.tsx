@@ -7,6 +7,9 @@ import { useEffect, useState } from 'react'
 import dynamic from 'next/dynamic'
 import { onAuthChange, signIn, signUp, resetPassword, logOut, needsEmailVerification } from '@/lib/auth'
 import { ThemeProvider, useTheme } from '@/lib/theme'
+import EventOrders, { useEventOrders } from '@/components/partner/EventOrders'
+import { serveEventOrder } from '@/lib/firestore'
+import { auth } from '@/lib/firebase'
 import { getStaffByUid, claimStaffByEmail, subscribeBookingsForStaff, checkInBookingGuest, getCompany } from '@/lib/firestore'
 import type { Booking, StaffMember } from '@/lib/schema'
 import type { Locale } from '@/app/partner/i18n'
@@ -42,6 +45,7 @@ function Shell() {
   const [companyName, setCompanyName] = useState('')
   const [bookings, setBookings] = useState<Booking[]>([])
   const [scanOpen, setScanOpen] = useState(true)
+  const orders = useEventOrders(member?.companyId)
   const [form, setForm] = useState({ email: '', pw: '' })
   const [mode, setMode] = useState<'signin' | 'signup'>('signin')
   const [err, setErr] = useState('')
@@ -139,6 +143,7 @@ function Shell() {
       <main className="pf-ambient" style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '16px', padding: '24px 16px' }}>
         <p style={{ fontFamily: 'var(--font-sans)', color: 'var(--pf-muted)', fontSize: '13px', margin: 0 }}>{today} {s.today}</p>
         <PrimaryButton onClick={() => setScanOpen(true)}><ScanLine size={16} strokeWidth={1.75} /> {s.open}</PrimaryButton>
+        <div style={{ width: 'min(520px, 100%)' }}><EventOrders orders={orders} uid={auth.currentUser?.uid || ''} locale={locale} showMoney={false} /></div>
         {guestList.length > 0 && (
           <div className="pf-glass" style={{ width: 'min(520px, 100%)', borderRadius: '16px', padding: '6px 16px' }}>
             {guestList.map((b, i) => {
@@ -162,7 +167,7 @@ function Shell() {
         )}
       </main>
       {scanOpen && (
-        <TicketScanner bookings={bookings} locale={locale} onClose={() => setScanOpen(false)}
+        <TicketScanner bookings={bookings} locale={locale} onClose={() => setScanOpen(false)} orders={orders} onServe={async (o) => { await serveEventOrder(o.id!, auth.currentUser?.uid || '') }}
           onCheckIn={async (b, guestId) => { await checkInBookingGuest(b.id!, guestId, b.status === 'confirmed') }} />
       )}
     </div>

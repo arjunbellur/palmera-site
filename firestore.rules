@@ -718,6 +718,26 @@ service cloud.firestore {
         exists(/databases/$(database)/documents/staff_access/$(companyId + '_' + request.auth.uid));
     }
 
+    // ══ Orders at the event (2026-12-15) ═══════════════════════════════════
+    // A guest with a booking buys more options or extras during the event
+    // (listings with `orderAtEvent`). The app's payment server writes the
+    // order once it is paid; no client creates or deletes one. The guest
+    // reads their own; the business (owner or anyone on its team, the door
+    // and bar included) reads its orders and marks a PAID one served,
+    // changing nothing else.
+    match /event_orders/{id} {
+      allow read: if signedIn() && (resource.data.customerId == request.auth.uid
+                    || ownsCompany(resource.data.companyId)
+                    || isDoorStaff(resource.data.companyId)
+                    || isAdmin());
+      allow update: if signedIn()
+                    && (ownsCompany(resource.data.companyId) || isDoorStaff(resource.data.companyId) || isAdmin())
+                    && resource.data.paymentStatus == 'paid'
+                    && request.resource.data.status == 'served'
+                    && request.resource.data.servedBy == request.auth.uid
+                    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'servedAt', 'servedBy']);
+    }
+
     // ══ Marketplace (dashboard-owned; the iOS app never touches these) ══════
     // Suppliers = wholesale businesses selling goods to partners (docs:
     // marketplace-plan.md). Concierge onboarding: admin creates the doc with

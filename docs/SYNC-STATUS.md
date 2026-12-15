@@ -180,6 +180,40 @@ gets a line here, newest first. Pure-UI dashboard changes are never listed.
     order. Options and extras keep the order they have in the listing
     (`optionGroups` array, options by `sortOrder`).
 
+- 2026-12-15 ⚠ **Jordan's Dec 14 list: people going, order at the event,
+  Palmera's WhatsApp copy.** Two new optional listing fields, one new
+  collection with its rules block (additive: nothing the apps do today
+  changes).
+  - **`experiences.hideGoingCount`** (boolean, absent / false = as today).
+    When true the apps hide the total number of people going and show only
+    the member's own friends who are going. Set by Palmera only: Admin >
+    business > Experiences, or connector `set_listing_switches`.
+  - **`experiences.orderAtEvent`** (boolean). When true, a guest with a
+    confirmed booking on this listing gets an Order button on the booking
+    while the event is on: the listing's options and extras, same checkout,
+    split payment as usual.
+  - **NEW collection `event_orders/{id}`**, written by the payment server
+    once the order is PAID (no client creates one):
+    `{ bookingId, experienceId, companyId, providerId, customerId,
+    customerName, title, items: [{ optionId, name, quantity, unitPrice }],
+    total, currency: 'XOF', paymentStatus: 'paid', status: 'paid',
+    createdAt, servedAt: null, servedBy: null }`.
+    Rules: the guest reads their own; the business (owner, or anyone on its
+    team) reads its orders and may set `status: 'served'`, `servedAt`,
+    `servedBy` (their own uid) on a paid one, nothing else. The dashboard
+    shows them live on Reservations and on the Door screen, oldest unserved
+    first, with a Mark served button.
+  - **Order code** the guest shows: a QR of `palmera://order?id=<order id>`;
+    the dashboard scanner reads it, shows guest, items and paid or not, and
+    marks it served. Also show the last 4 characters of the order id in
+    capitals: the dashboard lists that code beside each order.
+  - Commission, ledger and payout for an order are the server's, as for a
+    booking's extras. The dashboard does not yet add orders to a booking's
+    totals.
+  - WhatsApp: numbers kept server-side (Admin > Notifications) get the
+    partner's `request` / `confirmed` template for every new reservation.
+    No change for the apps: it rides the existing `created` notify event.
+
 - 2026-12-13 **Apps (iOS 1.87, Android 3.25) and server d13 for Jordan's Dec 13 list (Claude).**
   - **Team:** Profile ▸ Your businesses (shown to owners, team members and
     anyone with an invite). Invites by phone (E.164) or username, exactly as

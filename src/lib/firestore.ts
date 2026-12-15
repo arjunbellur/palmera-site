@@ -28,7 +28,7 @@ import {
   type Booking, type LedgerEntry, type Payout, type CompanyPayoutProfile,
   type AppProfile, type AppDoc,
   type Supplier, type SupplyProduct, type SupplyOrder, type StaffMember,
-  type CompanyBilling, type SupplierLedgerEntry,
+  type CompanyBilling, type SupplierLedgerEntry, type EventOrder,
 } from './schema'
 
 // ── Countersignature ─────────────────────────────────────────────
@@ -947,3 +947,17 @@ export const subscribeBookingsForStaff = (companyId: string, cb: (bs: Booking[])
     (snap) => cb(snap.docs.map((d) => ({ ...(d.data() as object), id: d.id })) as Booking[]),
     (e) => { console.error('subscribeBookingsForStaff failed:', e); cb([]) },
   )
+
+// ── Orders at the event (event_orders) ──────────────────────────────────────
+/** Live orders of one business, newest first. The query carries only
+ *  `companyId`, which is what the rules can prove for the owner and the team. */
+export const subscribeEventOrders = (companyId: string, cb: (os: EventOrder[]) => void): (() => void) =>
+  onSnapshot(query(collection(db, COLLECTIONS.eventOrders), where('companyId', '==', companyId)),
+    (snap) => cb((snap.docs.map((d) => ({ ...(d.data() as object), id: d.id })) as EventOrder[])
+      .sort((a, b) => ((b.createdAt as { toMillis?: () => number })?.toMillis?.() ?? 0) - ((a.createdAt as { toMillis?: () => number })?.toMillis?.() ?? 0))),
+    (e) => { console.error('subscribeEventOrders failed:', e); cb([]) },
+  )
+/** Hand the order over: paid → served. */
+export const serveEventOrder = async (id: string, uid: string) => {
+  await updateDoc(doc(db, COLLECTIONS.eventOrders, id), { status: 'served', servedAt: serverTimestamp(), servedBy: uid })
+}

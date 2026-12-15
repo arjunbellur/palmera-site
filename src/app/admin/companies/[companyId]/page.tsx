@@ -23,7 +23,7 @@ import { getAgreement, formatAgreementDate, PALMERA_SIGNATORY, AGREEMENT_VERSION
 import ContractPanel from '@/components/admin/ContractPanel'
 import { isCustomVersion } from '@/lib/contract-shape'
 import type { ContractState } from '@/lib/partner-contract'
-import { ScreenHeader, Chip, EmptyState, Skeleton, PrimaryButton, GhostButton, card, bodyText } from '@/components/partner/ui'
+import { ScreenHeader, Chip, EmptyState, Skeleton, PrimaryButton, GhostButton, card, bodyText, Switch } from '@/components/partner/ui'
 import { Field, Grid, SectionHeading, DangerButton, inputStyle, formatDate } from '../../ui'
 import { useAdmin } from '../../AdminContext'
 import { PersonEditor, PayoutEditor } from '@/components/admin/PartnerSetup'
@@ -229,6 +229,13 @@ export default function AdminCompanyDetailPage({ params }: { params: Promise<{ c
     if (!on && publishBlockers(e).length) { setPublishError(`Can’t open bookings on “${e.title}” yet. It still needs: ${publishBlockers(e).join(', ')}.`); return }
     await setExperienceComingSoon(e.id!, on)
     setExperiences((prev) => prev.map((x) => (x.id === e.id ? { ...x, comingSoon: on, ...(on ? { status: 'published' as const, active: true } : {}) } : x)))
+  }
+  /** Palmera-only switches on a listing (the partner's editor does not show them). */
+  const handleSwitch = async (e: Experience, field: 'hideGoingCount' | 'orderAtEvent', on: boolean) => {
+    setPublishError('')
+    setExperiences((prev) => prev.map((x) => (x.id === e.id ? { ...x, [field]: on } : x)))
+    try { await updateExperience(e.id!, { [field]: on }) }
+    catch { setExperiences((prev) => prev.map((x) => (x.id === e.id ? { ...x, [field]: !on } : x))); setPublishError(`That did not save on “${e.title}”. Try again.`) }
   }
   const handleTag = async (id: string, tag: string) => {
     await setExperienceTag(id, tag || null)
@@ -441,6 +448,13 @@ export default function AdminCompanyDetailPage({ params }: { params: Promise<{ c
                 <Field label="Price" value={e.price != null ? `${e.price.toLocaleString()} ${e.currency || ''} (${e.priceUnit})` : 'Reservation'} />
                 <Field label="Guests" value={e.minGuests != null || e.maxGuests != null ? `${e.minGuests ?? 1}–${e.maxGuests ?? '∞'}` : undefined} />
               </Grid>
+              <div style={{ display: 'flex', gap: '22px', flexWrap: 'wrap', marginTop: '14px' }}>
+                {([['hideGoingCount', 'Show how many are going', true], ['orderAtEvent', 'Order at the event', false]] as const).map(([field, label, inverted]) => (
+                  <label key={field} style={{ display: 'flex', alignItems: 'center', gap: '10px', fontFamily: 'var(--font-sans)', fontSize: '13px', color: 'var(--pf-muted)' }}>
+                    <Switch label={`${label}: ${e.title}`} on={inverted ? !e[field] : !!e[field]} onChange={(next) => handleSwitch(e, field, inverted ? !next : next)} />{label}
+                  </label>
+                ))}
+              </div>
               <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginTop: '12px', flexWrap: 'wrap' }}>
                 <GhostButton onClick={() => openEditExp(e)}>Edit</GhostButton>
                 {e.comingSoon
