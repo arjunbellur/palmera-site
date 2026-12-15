@@ -19,6 +19,8 @@ import { findPlace, resolveMapsLink } from '@/lib/maps-resolve'
 import { parseMapsLink } from '@/lib/maps-link'
 import { optionHasPrice } from '@/lib/listing-options'
 import { BillError, cancelBill, createBill, getBill, listBills, sendBill, updateBill, BILL_MAX_LINES, BILL_MAX_PAYERS } from '@/lib/bills'
+import { contractState, saveContract, resetContract } from '@/lib/partner-contract'
+import { ContractError, standardContract, type ContractPair } from '@/lib/contract-shape'
 import { CurationError, getHandpickedPicks, saveHandpickedPicks, setHandpicked, removeHandpicked, getOrdering, saveOrdering } from '@/lib/curation'
 import { UploadError, createUploadLink, uploadsById, UPLOAD_LINK_HOURS, UPLOAD_MAX_FILES } from '@/lib/upload-links'
 import { PartnerError, addCompany, createPartner, deleteListing, partnerByEmail, setCompanyMedia, updateCompanyProfile, COMPANY_FIELDS, COMPANY_GALLERY_MAX } from '@/lib/admin-partners'
@@ -26,6 +28,17 @@ import { PartnerError, addCompany, createPartner, deleteListing, partnerByEmail,
 type Doc = FirebaseFirestore.DocumentData
 type Json = Record<string, unknown>
 export class ToolError extends Error {}
+
+/** The partner a contract tool is about: by provider id, or by one of their businesses. */
+async function contractPartner(a: Record<string, unknown>): Promise<string> {
+  if (a.providerId) return String(a.providerId).trim()
+  const id = String(a.companyId ?? '').trim()
+  if (!/^[A-Za-z0-9_-]{4,128}$/.test(id)) throw new ToolError('give companyId or providerId')
+  const co = await adminDb().collection('companies').doc(id).get()
+  if (!co.exists || !co.data()?.providerId) throw new ToolError('that business does not exist')
+  return String(co.data()!.providerId)
+}
+const blockOut = (b: { kind: string; text?: string; items?: string[] }) => (b.kind === 'ul' ? b.items ?? [] : b.kind === 'h' ? `## ${b.text}` : b.text ?? '')
 
 export interface ToolDef {
   name: string
@@ -798,6 +811,70 @@ export const TOOLS: ToolDef[] = [
       await ref.update({ ...patch, updatedAt: FieldValue.serverTimestamp() })
       await logAudit(key, 'set_listing_switches', a, { ok: true, summary: `"${snap.data()?.title}": ${Object.entries(patch).map(([k, v]) => `${k} ${v ? 'on' : 'off'}`).join(', ')}`, targetId: id })
       return { saved: true, listingId: id, title: snap.data()?.title ?? '', ...patch }
+    },
+  },
+  {
+    name: 'get_partner_contract', title: 'A partner\'s contract', scope: 'read',
+    description: 'The agreement one partner will sign (or has signed): whether it is the standard text or a copy changed for them, whether it is signed, and every section with its number, title and paragraphs in English and French. Give companyId or providerId. Use this before edit_partner_contract.',
+    inputSchema: { type: 'object', additionalProperties: false, properties: { companyId: { type: 'string' }, providerId: { type: 'string' } } },
+    annotations: { readOnlyHint: true },
+    run: async (a) => {
+      try {
+        const uid = await contractPartner(a)
+        const st = await contractState(uid)
+        const pair = st.signedContent ?? st.custom?.content ?? standardContract()
+        return {
+          providerId: uid, partner: st.partnerName, signed: st.signed ? st.signed.signedAt : null,
+          text: st.signed ? (st.signedContent ? 'their own copy (signed)' : 'the standard agreement (signed)') : st.custom ? 'their own copy (not signed yet)' : 'the standard agreement',
+          canEdit: !st.signed,
+          sections: pair.en.sections.map((sec, i) => ({ number: i + 1, changedFromStandard: sec.origin === null ? 'added for this partner' : undefined, en: { title: sec.heading, paragraphs: sec.blocks.map(blockOut) }, fr: pair.fr.sections[i] ? { title: pair.fr.sections[i].heading, paragraphs: pair.fr.sections[i].blocks.map(blockOut) } : null })),
+        }
+      } catch (e) { if (e instanceof ContractError) throw new ToolError(e.message); throw e }
+    },
+  },
+  {
+    name: 'edit_partner_contract', title: 'Edit a partner\'s unsigned contract', scope: 'publish',
+    description: 'Change the agreement ONE partner will sign, before they sign it. action "replace": new title and paragraphs for section `section` (its number from get_partner_contract). "add": a new section placed after section `section` (0 = first). "remove": delete section `section`. "reset": back to the standard agreement. Always give both languages (en and fr) for replace and add: the two texts must say the same thing. A paragraph is a string; a bullet list is an array of strings. Refused once the partner has signed (that needs a written amendment). Show the user the exact new wording in both languages and get their yes before calling. The partner sees the new text the next time they open the agreement.',
+    inputSchema: { type: 'object', additionalProperties: false, required: ['action'], properties: {
+      companyId: { type: 'string' }, providerId: { type: 'string' }, action: { type: 'string', enum: ['replace', 'add', 'remove', 'reset'] }, section: { type: 'integer', minimum: 0 },
+      en: { type: 'object', additionalProperties: false, properties: { title: { type: 'string' }, paragraphs: { type: 'array', items: { anyOf: [{ type: 'string' }, { type: 'array', items: { type: 'string' } }] } } } },
+      fr: { type: 'object', additionalProperties: false, properties: { title: { type: 'string' }, paragraphs: { type: 'array', items: { anyOf: [{ type: 'string' }, { type: 'array', items: { type: 'string' } }] } } } } } },
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false },
+    run: async (a, key) => {
+      try {
+        const uid = await contractPartner(a)
+        const by = `ai-connector:${key.name}`
+        if (a.action === 'reset') {
+          await resetContract(uid, by)
+          await logAudit(key, 'edit_partner_contract', { action: 'reset', providerId: uid }, { ok: true, summary: 'Contract back to the standard agreement', targetId: uid })
+          return { saved: true, providerId: uid, text: 'the standard agreement' }
+        }
+        const st = await contractState(uid)
+        const pair = JSON.parse(JSON.stringify(st.custom?.content ?? standardContract())) as ContractPair
+        const n = typeof a.section === 'number' ? a.section : -1
+        const count = pair.en.sections.length
+        if (pair.fr.sections.length !== count) throw new ToolError('the English and French texts of this contract no longer have the same sections; edit it in the admin (Sign-off > Edit this partner\'s contract)')
+        const side = (v: unknown, lang: string) => {
+          const x = (v ?? {}) as { title?: unknown; paragraphs?: unknown }
+          const paragraphs = Array.isArray(x.paragraphs) ? x.paragraphs : []
+          if (!str(x.title, 200) || paragraphs.length === 0) throw new ToolError(`give ${lang}: { title, paragraphs }`)
+          return { heading: str(x.title, 200), blocks: paragraphs.map((b) => (Array.isArray(b) ? { kind: 'ul' as const, items: b.map((i) => String(i)) } : { kind: 'p' as const, text: String(b) })) }
+        }
+        if (a.action === 'remove') {
+          if (n < 1 || n > count) throw new ToolError(`section must be 1 to ${count}`)
+          pair.en.sections.splice(n - 1, 1); pair.fr.sections.splice(n - 1, 1)
+        } else if (a.action === 'replace') {
+          if (n < 1 || n > count) throw new ToolError(`section must be 1 to ${count}`)
+          pair.en.sections[n - 1] = { ...side(a.en, 'en'), origin: pair.en.sections[n - 1].origin }
+          pair.fr.sections[n - 1] = { ...side(a.fr, 'fr'), origin: pair.fr.sections[n - 1].origin }
+        } else if (a.action === 'add') {
+          if (n < 0 || n > count) throw new ToolError(`section must be 0 to ${count} (the new section goes after it)`)
+          pair.en.sections.splice(n, 0, { ...side(a.en, 'en'), origin: null }); pair.fr.sections.splice(n, 0, { ...side(a.fr, 'fr'), origin: null })
+        } else throw new ToolError('action must be replace, add, remove or reset')
+        const r = await saveContract(uid, pair, by)
+        await logAudit(key, 'edit_partner_contract', { action: a.action, section: n, providerId: uid }, { ok: true, summary: `Contract of ${st.partnerName || uid}: ${a.action} section ${n}`, targetId: uid })
+        return { saved: true, providerId: uid, text: r.custom ? 'their own copy (not signed yet)' : 'the standard agreement', sections: (r.custom?.content ?? standardContract()).en.sections.length }
+      } catch (e) { if (e instanceof ContractError) throw new ToolError(e.message); throw e }
     },
   },
   {
