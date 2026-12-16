@@ -23,12 +23,15 @@ export function middleware(request: NextRequest) {
   if (chosen && (current === 'fr' || current === 'en')) return response
   // Before this change every visitor was given "fr", so an "en" cookie can
   // only have been picked by hand: keep it as a choice.
-  if (current === 'en' && !chosen) {
+  // `lang_auto` marks a language this code set, so it keeps following the device.
+  const auto = request.cookies.get('lang_auto')?.value === '1'
+  if (current === 'en' && !auto) {
     response.cookies.set('lang_chosen', '1', { path: '/', maxAge: YEAR })
     return response
   }
   const want = deviceLocale(request.headers.get('accept-language'))
   if (current !== want) response.cookies.set('locale', want, { path: '/', maxAge: YEAR })
+  if (!auto) response.cookies.set('lang_auto', '1', { path: '/', maxAge: YEAR })
   return response
 }
 
