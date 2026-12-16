@@ -36,6 +36,7 @@ export default function CompanyReservations({ companyId, providerId }: { company
         <div style={{ fontFamily: 'var(--font-sans)', fontSize: '14px', color: 'var(--pf-text)' }}>{b.customerName || 'Guest'} <span style={faint}>· {b.guestCount} {b.guestCount === 1 ? 'guest' : 'guests'}</span></div>
         <div style={faint}>{b.title} · {when(b)}{b.bookingTotal ? ` · ${formatXOF(b.bookingTotal, b.currency)}` : ''}{b.paymentStatus === 'paid' ? ' · paid' : ''}</div>
       </div>
+      {b.seriesId && <Chip tone="neutral">↻ Recurring{b.seriesCount ? ` · ${b.seriesCount} dates` : ''}</Chip>}
       <Chip tone={TONE[b.status] ?? 'neutral'}>{LABEL[b.status] ?? b.status}</Chip>
       {b.status === 'pending' && (asking === b.id ? (
         <>

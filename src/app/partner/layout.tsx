@@ -1,4 +1,5 @@
 'use client'
+import { rememberLocale } from '@/lib/use-locale'
 import Link from 'next/link'
 import { useEffect, useState } from 'react'
 import { useRouter, usePathname } from 'next/navigation'
@@ -196,9 +197,17 @@ function Shell({ children }: { children: React.ReactNode }) {
     const { p, all, roles: r } = await loadAccess({ uid: me, email, emailVerified: true })
     setProvider(p); setCompanies(all); setRoles(r)
   }
+  // Emails and WhatsApp to this partner follow the language their dashboard
+  // opens in, unless they chose one in Settings (notify.ts partnerLang).
+  useEffect(() => {
+    if (loading || viewAs || !me || !provider || me !== uid) return
+    if (provider.deviceLang === locale) return
+    updateProvider(me, { deviceLang: locale }).then(() => setProvider((p) => (p ? { ...p, deviceLang: locale } : p))).catch(() => {})
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loading, viewAs, me, uid, locale, provider?.deviceLang])
   const setLocale = (l: Locale) => {
     setLocaleState(l)
-    document.cookie = `locale=${l}; path=/; max-age=31536000`
+    rememberLocale(l)
   }
 
   const signOut = async () => {

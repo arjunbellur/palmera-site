@@ -772,7 +772,7 @@ export default function ExperienceModal({ providerId, storageUid, companyId, com
     const appHours = availabilityFromSchedule(scheduleType, schedule)
     const menus = menuRows.filter((m) => m.url).map((m) => ({ label: m.label.trim().slice(0, 40), url: m.url, type: m.type }))
     const invitedPhones = form.private ? [...new Set(invitedText.split(/[\n,;]+/).map((v) => v.replace(/[^\d+]/g, '')).filter((v) => /^\+?\d{7,15}$/.test(v)).map((v) => (v.startsWith('+') ? v : `+${v}`)))].slice(0, 500) : []
-    const extraFields = { private: !!form.private, invitedPhones, allowRecurring: !!form.allowRecurring, womenOnly: !!form.womenOnly, totalSpots: form.totalSpots && form.totalSpots > 0 ? Math.round(form.totalSpots) : null, spotsAlertEvery: form.spotsAlertEvery && form.spotsAlertEvery >= 5 ? Math.round(form.spotsAlertEvery) : null, locationId: form.locationId ?? null, locationName: form.locationId ? (form.locationName ?? null) : null }
+    const extraFields = { private: !!form.private, invitedPhones, allowRecurring: !isOneTime && !!form.allowRecurring, womenOnly: !!form.womenOnly, totalSpots: form.totalSpots && form.totalSpots > 0 ? Math.round(form.totalSpots) : null, spotsAlertEvery: form.spotsAlertEvery && form.spotsAlertEvery >= 5 ? Math.round(form.spotsAlertEvery) : null, locationId: form.locationId ?? null, locationName: form.locationId ? (form.locationName ?? null) : null }
     const menuFields = { menus, menuUrl: menus[0]?.url ?? null, menuType: menus[0]?.type ?? null }
     await onSave(
       { ...form, ...menuFields, ...extraFields, allowOthersJoining: form.allowOthersJoining !== false, scheduleType, minGuests, maxGuests, eventDate, eventEnd, schedule, optionGroups, providerId, companyId, status, active: status === 'published',
@@ -1355,7 +1355,8 @@ export default function ExperienceModal({ providerId, storageUid, companyId, com
         {form.private && (
           <textarea aria-label={T.invited} placeholder={`${T.invited}\n+221 77 000 00 00`} value={invitedText} onChange={(e) => setInvitedText(e.target.value)} style={{ ...inputStyle, height: '5.5rem', resize: 'vertical' }} />
         )}
-        <label style={{ display: 'flex', gap: '0.625rem', alignItems: 'center', cursor: 'pointer', fontFamily: 'var(--font-sans)', fontSize: '0.8125rem', color: 'var(--db-text)' }}>
+        {/* Never on a one-off event (Jordan, Dec 15 Part 2). */}
+        <label style={{ display: isOneTime ? 'none' : 'flex', gap: '0.625rem', alignItems: 'center', cursor: 'pointer', fontFamily: 'var(--font-sans)', fontSize: '0.8125rem', color: 'var(--db-text)' }}>
           <input type="checkbox" checked={!!form.allowRecurring} style={{ accentColor: 'var(--db-gold)' }} onChange={(e) => set('allowRecurring', e.target.checked)} />{T.recurring}
         </label>
       </div>

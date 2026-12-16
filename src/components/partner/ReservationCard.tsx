@@ -66,6 +66,7 @@ export default function ReservationCard({
         <span style={eyebrow}>{b.title ? '' : ''}{(b as unknown as { category?: string }).category || ''}</span>
         {b.confirmationType === 'instant' && <Chip tone="green">● {L('instant')}</Chip>}
         <Chip tone={awaitingPayment ? 'gold' : s.tone}>{awaitingPayment ? `◷ ${L('await_pay')}` : L(s.key)}</Chip>
+        {b.seriesId && <Chip tone="neutral">↻ {locale === 'fr' ? 'Récurrent' : 'Recurring'}{b.seriesCount ? ` · ${b.seriesCount} dates` : ''}</Chip>}
         {duplicate && <Chip tone="alert">⧉ {L('dup_flag')}</Chip>}
         {b.priceRequest && <Chip tone="gold">✉ {L('price_request')}</Chip>}
         {!!b.ageConfirmed && <Chip tone="neutral">{b.ageConfirmed}+ {L('age_ok')}</Chip>}

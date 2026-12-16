@@ -180,6 +180,38 @@ gets a line here, newest first. Pure-UI dashboard changes are never listed.
     order. Options and extras keep the order they have in the listing
     (`optionGroups` array, options by `sortOrder`).
 
+- 2026-12-16 **Dashboard: Jordan's Dec 15 Part 2 (Claude for Arjun).** No rules or index change.
+  - **Logos, confirmed:** one field, `companies/<companyId>.logo` (a public
+    https link, or null). The dashboard's Logo button, the admin Logo tile
+    and the connector's `set_company_media` all write it through the same
+    function. There is no `logoUrl`, and no copy on listings or bookings
+    (checked in production 2026-12-16: 19 of 22 businesses have a logo, the
+    3 without are inactive drafts). `providers.logo` is the owner's own
+    mark: never the business avatar.
+  - **Scan result:** the dashboard scanner now shows ticket type, add-ons,
+    paid state and "checked in n/N" from the booking itself: `selections[]`
+    joined to the listing's `optionGroups[].kind` (`tables` = table,
+    `tickets` = ticket type, anything else = add-on; no pick on an event =
+    "Entry only"), `payment.status`, `paidCount`/`payersCount`,
+    `checkedInGuests` / `checkedInCount` vs `guestCount`, plus paid
+    `event_orders` of that booking. A per-guest code is refused once
+    `guestCount` people are in. For the guest's ticket to match, read the
+    same fields.
+  - **Language:** the site opens in the device's language (English for
+    `en*`, French otherwise) until the person switches by hand. A partner's
+    emails and WhatsApp use `providers.notificationPrefs.lang` when set,
+    else NEW `providers.deviceLang` ('fr' | 'en', the language their
+    dashboard last opened in), else French. Member mail still follows the
+    profile language the app writes (`notificationLang`, else `lang`).
+  - **Recurring:** `experiences.allowRecurring` can no longer be on for a
+    `one_time` listing (editor, admin switch, connector). The dashboard
+    tags bookings that carry `seriesId` as "Recurring" (with `seriesCount`).
+    Series stay as agreed above: one booking per date, the dates follow the
+    first booking's confirm or decline. Pausing a series, declining a single
+    date of a confirmed series, and paid series need the server: not built.
+  - **Pushes:** connector tools `list_pushes`, `send_push`, `cancel_push`.
+    `admin_settings/push.scheduledLive` is still off; Arjun switches it on,
+    then `push_scheduled` documents start to arrive.
 - 2026-12-15 (b) **Apps (iOS 1.88, Android 3.26) and server d15: Jordan's Dec 14 and Dec 15 lists, Arjun's 0A to 0E (Claude).**
   - **Server d15 is LIVE.** New functions: `payEventOrder`, `confirmEventOrder`,
     `onListingTimeChanged`, `sendScheduledPushes`.

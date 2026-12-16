@@ -38,7 +38,7 @@ function Shell({ children }: { children: React.ReactNode }) {
     const m = document.cookie.match(/locale=([^;]+)/)
     if (m && (m[1] === 'fr' || m[1] === 'en')) setLocaleState(m[1] as Locale)
   }, [])
-  const setLocale = (l: Locale) => { setLocaleState(l); document.cookie = `locale=${l}; path=/; max-age=31536000` }
+  const setLocale = (l: Locale) => { setLocaleState(l); document.cookie = `locale=${l}; path=/; max-age=31536000`; document.cookie = 'lang_chosen=1; path=/; max-age=31536000' }
   const L = (k: string) => t(locale, k)
 
   useEffect(() => {

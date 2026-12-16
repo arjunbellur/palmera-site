@@ -22,6 +22,7 @@ import { BillError, cancelBill, createBill, getBill, listBills, sendBill, update
 import { contractState, saveContract, resetContract } from '@/lib/partner-contract'
 import { ContractError, standardContract, type ContractPair } from '@/lib/contract-shape'
 import { RewardsError, getRewardsPartners, saveRewardsPartners } from '@/lib/rewards-partners'
+import { PushError, PUSH_BODY_MAX, PUSH_TITLE_MAX, PUSH_WEEKLY_LIMIT, cancelPush, listPushes, requestPush } from '@/lib/push-requests'
 import { CurationError, getHandpickedPicks, saveHandpickedPicks, setHandpicked, removeHandpicked, getOrdering, saveOrdering } from '@/lib/curation'
 import { UploadError, createUploadLink, uploadsById, UPLOAD_LINK_HOURS, UPLOAD_MAX_FILES } from '@/lib/upload-links'
 import { PartnerError, addCompany, createPartner, deleteListing, partnerByEmail, setCompanyMedia, updateCompanyProfile, COMPANY_FIELDS, COMPANY_GALLERY_MAX } from '@/lib/admin-partners'
@@ -796,19 +797,21 @@ export const TOOLS: ToolDef[] = [
     },
   },
   {
-    name: 'set_listing_switches', title: 'Listing switches (people going, order at the event)', scope: 'publish',
+    name: 'set_listing_switches', title: 'Listing switches (people going, order at the event, recurring)', scope: 'publish',
     description: 'Palmera-only switches on one listing. hideGoingCount true: the app hides the total number of people going and shows only the member\'s own friends who are going; false shows the total again. orderAtEvent true: guests with a booking can buy more options and extras during the event from an Order button. Give only the switch you want to change. Members see it once the apps read these fields.',
-    inputSchema: { type: 'object', additionalProperties: false, required: ['listingId'], properties: { listingId: { type: 'string' }, hideGoingCount: { type: 'boolean' }, orderAtEvent: { type: 'boolean' } } },
+    inputSchema: { type: 'object', additionalProperties: false, required: ['listingId'], properties: { listingId: { type: 'string' }, hideGoingCount: { type: 'boolean' }, orderAtEvent: { type: 'boolean' }, allowRecurring: { type: 'boolean', description: 'Guests may make a booking repeat (every week, every month…). Never on a one-off event.' } } },
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
     run: async (a, key) => {
       const id = idArg(a.listingId, 'listingId')
       const patch: Record<string, boolean> = {}
       if (typeof a.hideGoingCount === 'boolean') patch.hideGoingCount = a.hideGoingCount
       if (typeof a.orderAtEvent === 'boolean') patch.orderAtEvent = a.orderAtEvent
-      if (!Object.keys(patch).length) throw new ToolError('give hideGoingCount and/or orderAtEvent (true or false)')
+      if (typeof a.allowRecurring === 'boolean') patch.allowRecurring = a.allowRecurring
+      if (!Object.keys(patch).length) throw new ToolError('give hideGoingCount, orderAtEvent and/or allowRecurring (true or false)')
       const ref = adminDb().collection('experiences').doc(id)
       const snap = await ref.get()
       if (!snap.exists) throw new ToolError('that listing does not exist')
+      if (patch.allowRecurring && snap.data()?.scheduleType === 'one_time') throw new ToolError('a one-off event cannot be booked as a recurring booking')
       await ref.update({ ...patch, updatedAt: FieldValue.serverTimestamp() })
       await logAudit(key, 'set_listing_switches', a, { ok: true, summary: `"${snap.data()?.title}": ${Object.entries(patch).map(([k, v]) => `${k} ${v ? 'on' : 'off'}`).join(', ')}`, targetId: id })
       return { saved: true, listingId: id, title: snap.data()?.title ?? '', ...patch }
@@ -876,6 +879,39 @@ export const TOOLS: ToolDef[] = [
         await logAudit(key, 'edit_partner_contract', { action: a.action, section: n, providerId: uid }, { ok: true, summary: `Contract of ${st.partnerName || uid}: ${a.action} section ${n}`, targetId: uid })
         return { saved: true, providerId: uid, text: r.custom ? 'their own copy (not signed yet)' : 'the standard agreement', sections: (r.custom?.content ?? standardContract()).en.sections.length }
       } catch (e) { if (e instanceof ContractError) throw new ToolError(e.message); throw e }
+    },
+  },
+  {
+    name: 'list_pushes', title: 'Push messages', scope: 'read',
+    description: 'Push messages asked for from the dashboard, newest first, with their audience, status (queued, scheduled, sent, failed, cancelled), send time and how many members were reached. Without companyId: Palmera\'s own messages. With companyId: that business\'s.',
+    inputSchema: { type: 'object', additionalProperties: false, properties: { companyId: { type: 'string' } } },
+    annotations: { readOnlyHint: true },
+    run: async (a) => listPushes(a.companyId ? idArg(a.companyId, 'companyId') : null),
+  },
+  {
+    name: 'send_push', title: 'Send or schedule a push message', scope: 'publish',
+    description: `Send a push notification to members' phones, now or at a set time. This reaches real people and cannot be taken back once sent: show the user the exact title, message, audience and time, and get their yes first. title up to ${PUSH_TITLE_MAX} characters, body up to ${PUSH_BODY_MAX}. audience: "all" (every member), "city:<market id>", "event" (everyone with a booking on the listing in listingId), or with companyId "guests" / "followers" of that business. sendAt: an ISO time (with time zone) to schedule it, between a minute and 60 days ahead; left out = as soon as possible. listingId also makes the push open that listing. A business is limited to ${PUSH_WEEKLY_LIMIT} messages a week. A scheduled message can be cancelled with cancel_push until it goes out.`,
+    inputSchema: { type: 'object', additionalProperties: false, required: ['audience', 'title', 'body'], properties: { audience: { type: 'string' }, title: { type: 'string' }, body: { type: 'string' }, companyId: { type: 'string' }, listingId: { type: 'string' }, sendAt: { type: 'string' } } },
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false },
+    run: async (a, key) => {
+      try {
+        const push = await requestPush({ by: `ai-connector:${key.name}`, companyId: a.companyId ? idArg(a.companyId, 'companyId') : null, audience: a.audience, title: a.title, body: a.body, experienceId: a.listingId, sendAt: a.sendAt })
+        await logAudit(key, 'send_push', { audience: a.audience, companyId: a.companyId, listingId: a.listingId, sendAt: a.sendAt }, { ok: true, summary: `Push "${push.title}" to ${push.audience}${push.sendAt ? ` at ${push.sendAt}` : ''}`, targetId: push.id })
+        return push
+      } catch (e) { if (e instanceof PushError) throw new ToolError(e.message); throw e }
+    },
+  },
+  {
+    name: 'cancel_push', title: 'Cancel a push that has not gone out', scope: 'publish',
+    description: 'Cancel a queued or scheduled push message before it is sent. Give pushId (from list_pushes), and companyId when it is a business\'s message.',
+    inputSchema: { type: 'object', additionalProperties: false, required: ['pushId'], properties: { pushId: { type: 'string' }, companyId: { type: 'string' } } },
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true },
+    run: async (a, key) => {
+      try {
+        const push = await cancelPush({ pushId: str(a.pushId, 40), by: `ai-connector:${key.name}`, companyId: a.companyId ? idArg(a.companyId, 'companyId') : null })
+        await logAudit(key, 'cancel_push', a, { ok: true, summary: `Push "${push.title}" cancelled`, targetId: push.id })
+        return push
+      } catch (e) { if (e instanceof PushError) throw new ToolError(e.message); throw e }
     },
   },
   {

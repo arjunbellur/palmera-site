@@ -23,8 +23,9 @@ export const memberLang = (profile: Doc | undefined, requested: unknown): MailLa
   const raw = profile?.lang ?? profile?.language ?? profile?.app_language ?? profile?.appLanguage ?? profile?.locale
   return asMailLang(raw, 'fr')
 }
-/** A partner's mail language: Settings → Notifications → Language; French until chosen. */
-export const partnerLang = (provider: Doc | undefined): MailLang => asMailLang(provider?.notificationPrefs?.lang, 'fr')
+/** A partner's mail language: Settings → Notifications → Language when
+ *  chosen, else the language their dashboard opens in, else French. */
+export const partnerLang = (provider: Doc | undefined): MailLang => asMailLang(provider?.notificationPrefs?.lang ?? provider?.deviceLang, 'fr')
 
 /** Constant-time compare of `Authorization: Bearer …` against a secret.
  *  A missing secret never matches — an unset env var must fail closed. */

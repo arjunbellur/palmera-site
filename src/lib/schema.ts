@@ -72,6 +72,10 @@ export interface Provider {
    *  number). `lang`: the language both are written in (Settings →
    *  Notifications); absent = French. */
   notificationPrefs?: { bookings?: boolean; whatsapp?: boolean; payouts?: boolean; marketing?: boolean; lang?: 'fr' | 'en' }
+  /** The language this partner's dashboard last opened in (their device's,
+   *  or the one they switched to). Emails and WhatsApp use it when no
+   *  language is set in notificationPrefs. */
+  deviceLang?: 'fr' | 'en'
   onboardingStage: 'registered' | 'active' | 'complete'
   signoff: Signoff | null         // create-once, immutable; one agreement covers all companies
   /** The portal's guided tour was finished or skipped (dashboard-only; the
@@ -631,6 +635,12 @@ export interface Booking {
   checkedInAt?: TS | null
   /** Guest ids from scanned per-guest tickets (palmera://checkin?…&guest=). */
   checkedInGuests?: string[]
+  /** A repeating booking (listings with `allowRecurring`): every date is its
+   *  own booking `<id>-s<n>`; all share `seriesId`. Written by the app's
+   *  server. The dates follow the first booking's confirm or decline. */
+  seriesId?: string | null
+  seriesIndex?: number | null
+  seriesCount?: number | null
   // ── Split-payment flags the APP's functions write (Part 5, 2026-11-03).
   // We read them; the dashboard only ever adds `payoutAdjustment.settled`
   // and `copayRefundManual`, and flips the two booleans when an admin has

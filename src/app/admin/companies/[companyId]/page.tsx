@@ -231,7 +231,7 @@ export default function AdminCompanyDetailPage({ params }: { params: Promise<{ c
     setExperiences((prev) => prev.map((x) => (x.id === e.id ? { ...x, comingSoon: on, ...(on ? { status: 'published' as const, active: true } : {}) } : x)))
   }
   /** Palmera-only switches on a listing (the partner's editor does not show them). */
-  const handleSwitch = async (e: Experience, field: 'hideGoingCount' | 'orderAtEvent', on: boolean) => {
+  const handleSwitch = async (e: Experience, field: 'hideGoingCount' | 'orderAtEvent' | 'allowRecurring', on: boolean) => {
     setPublishError('')
     setExperiences((prev) => prev.map((x) => (x.id === e.id ? { ...x, [field]: on } : x)))
     try { await updateExperience(e.id!, { [field]: on }) }
@@ -450,7 +450,7 @@ export default function AdminCompanyDetailPage({ params }: { params: Promise<{ c
                 <Field label="Guests" value={e.minGuests != null || e.maxGuests != null ? `${e.minGuests ?? 1}–${e.maxGuests ?? '∞'}` : undefined} />
               </Grid>
               <div style={{ display: 'flex', gap: '22px', flexWrap: 'wrap', marginTop: '14px' }}>
-                {([['hideGoingCount', 'Show how many are going', true], ['orderAtEvent', 'Order at the event', false]] as const).map(([field, label, inverted]) => (
+                {([['hideGoingCount', 'Show how many are going', true], ['orderAtEvent', 'Order at the event', false], ['allowRecurring', 'Recurring bookings', false]] as const).filter(([field]) => field !== 'allowRecurring' || e.scheduleType !== 'one_time').map(([field, label, inverted]) => (
                   <label key={field} style={{ display: 'flex', alignItems: 'center', gap: '10px', fontFamily: 'var(--font-sans)', fontSize: '13px', color: 'var(--pf-muted)' }}>
                     <Switch label={`${label}: ${e.title}`} on={inverted ? !e[field] : !!e[field]} onChange={(next) => handleSwitch(e, field, inverted ? !next : next)} />{label}
                   </label>
