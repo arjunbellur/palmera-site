@@ -173,9 +173,9 @@ export default function TicketScanner({ bookings, locale, onCheckIn, onClose, or
           <div>
             {(verdict === 'ok' || verdict === 'used' || verdict === 'bad') && b && sum && (() => {
               const fr = locale === 'fr'
-              const tone = verdict === 'ok' ? { c: 'var(--pf-success)', bd: 'rgba(122,158,107,0.55)', bg: 'rgba(122,158,107,0.10)' }
+              const tone = verdict === 'ok' ? { c: 'var(--pf-success)', bd: 'color-mix(in srgb, var(--pf-success) 55%, transparent)', bg: 'color-mix(in srgb, var(--pf-success) 10%, transparent)' }
                 : verdict === 'used' ? { c: 'var(--pf-gold)', bd: 'rgba(190,154,86,0.55)', bg: 'var(--pf-gold-soft)' }
-                : { c: 'var(--pf-alert)', bd: 'rgba(196,124,124,0.55)', bg: 'var(--pf-alert-soft)' }
+                : { c: 'var(--pf-alert)', bd: 'color-mix(in srgb, var(--pf-alert) 55%, transparent)', bg: 'var(--pf-alert-soft)' }
               const head = done ? (fr ? 'ENTRÉE VALIDÉE' : 'CHECKED IN')
                 : verdict === 'ok' ? (fr ? 'VALIDE' : 'VALID')
                 : verdict === 'used' ? (full ? (fr ? 'GROUPE COMPLET' : 'GROUP FULL') : (fr ? 'DÉJÀ UTILISÉ' : 'ALREADY USED'))
@@ -227,7 +227,7 @@ export default function TicketScanner({ bookings, locale, onCheckIn, onClose, or
               const servedAlready = order.status === 'served' && !done
               const fr = locale === 'fr'
               return (
-                <div style={{ border: `1px solid ${paid && !servedAlready ? 'rgba(122,158,107,0.5)' : 'rgba(190,154,86,0.5)'}`, background: paid && !servedAlready ? 'rgba(122,158,107,0.08)' : 'var(--pf-gold-soft)', borderRadius: '14px', padding: '16px' }}>
+                <div style={{ border: `1px solid ${paid && !servedAlready ? 'color-mix(in srgb, var(--pf-success) 50%, transparent)' : 'rgba(190,154,86,0.5)'}`, background: paid && !servedAlready ? 'color-mix(in srgb, var(--pf-success) 8%, transparent)' : 'var(--pf-gold-soft)', borderRadius: '14px', padding: '16px' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', gap: '10px', alignItems: 'center', marginBottom: '8px' }}>
                     <span style={{ fontFamily: 'var(--font-serif)', color: 'var(--pf-head)', fontSize: '16px' }}>{order.customerName || '—'}</span>
                     <Chip tone={done ? 'green' : servedAlready ? 'gold' : paid ? 'green' : 'alert'}>{done ? (fr ? 'Servi' : 'Served') : servedAlready ? (fr ? 'Déjà servi' : 'Already served') : paid ? (fr ? 'Payé' : 'Paid') : (fr ? 'Non payé' : 'Not paid')}</Chip>

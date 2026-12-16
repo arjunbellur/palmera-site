@@ -50,13 +50,14 @@ export const mono: CSSProperties = { fontFamily: 'var(--font-sans)', color: 'var
 /** Page header — eyebrow with a gold rule, display title with a sheen, serif
  *  intro; an optional `aside` slot (actions, a chip) sits on the right. The
  *  page ground behind it carries the ambient light (.pf-ambient on <main>). */
-export function ScreenHeader({ title, intro, aside }: { label?: string; title: string; intro?: string; aside?: ReactNode }) {
+export function ScreenHeader({ title, intro, aside, eyebrow: over }: { label?: string; title: string; intro?: string; aside?: ReactNode; /** One quiet line above the title (Home: the business name). */ eyebrow?: string }) {
   // An app title, not a letterhead: the name of the screen, one quiet line
   // under it at most, the screen's own controls on the right. (`label` is
   // still accepted so callers need no change; it is no longer drawn.)
   return (
     <header style={{ marginBottom: '20px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '16px', flexWrap: 'wrap' }}>
       <div style={{ minWidth: 0 }}>
+        {over && <div style={{ ...eyebrow, marginBottom: '8px' }}>{over}</div>}
         <h1 style={{ fontFamily: 'var(--font-display)', color: 'var(--pf-head)', fontSize: 'clamp(1.5rem, 2.6vw, 1.875rem)', fontWeight: 600, letterSpacing: '-0.01em', lineHeight: 1.15, margin: 0 }}>{title}</h1>
         {intro && <p style={{ fontFamily: 'var(--font-sans)', fontSize: '12px', lineHeight: 1.5, color: 'var(--pf-faint)', margin: '6px 0 0', maxWidth: '44rem' }}>{intro}</p>}
       </div>
@@ -88,8 +89,8 @@ export function StatTile({ label, amount, sub, currency }: { label: string; amou
 
 const TONES = {
   gold: { color: 'var(--pf-gold)', bg: 'var(--pf-gold-soft)' },
-  green: { color: 'var(--pf-success)', bg: 'var(--pf-green-soft)' },
-  alert: { color: 'var(--pf-alert)', bg: 'rgba(196,124,124,0.14)' },
+  green: { color: 'var(--pf-on-green)', bg: 'var(--pf-green-solid)' },
+  alert: { color: 'var(--pf-alert)', bg: 'var(--pf-alert-soft)' },
   neutral: { color: 'var(--pf-faint)', bg: 'var(--pf-card)' },
 } as const
 export type Tone = keyof typeof TONES
@@ -142,7 +143,7 @@ export function GhostButton({ children, onClick, tone = 'neutral', ariaLabel, di
   return (
     <button type="button" onClick={onClick} disabled={disabled} aria-label={ariaLabel} className="pf-cap pf-cap-ghost" style={{
       padding: '9px 16px', minHeight: '40px', background: 'transparent', borderRadius: '999px', cursor: disabled ? 'default' : 'pointer', opacity: disabled ? 0.5 : 1,
-      border: `1px solid ${tone === 'alert' ? 'rgba(196,124,124,0.4)' : 'var(--pf-border-strong)'}`,
+      border: `1px solid ${tone === 'alert' ? 'color-mix(in srgb, var(--pf-alert) 40%, transparent)' : 'var(--pf-border-strong)'}`,
       color: tone === 'alert' ? 'var(--pf-alert)' : 'var(--pf-muted)',
       fontFamily: 'var(--font-sans)', fontSize: '12.5px', letterSpacing: '0.04em',
     }}>{children}</button>

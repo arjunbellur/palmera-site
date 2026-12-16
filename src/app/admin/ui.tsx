@@ -97,8 +97,8 @@ export function DangerButton({ children, onClick, disabled, solid }: { children:
   return (
     <button onClick={onClick} disabled={disabled} style={{
       padding: '9px 16px', borderRadius: '10px', cursor: disabled ? 'default' : 'pointer',
-      background: solid ? 'rgba(196,124,124,0.14)' : 'transparent',
-      border: `1px solid rgba(196,124,124,${solid ? 0.5 : 0.4})`,
+      background: solid ? 'var(--pf-alert-soft)' : 'transparent',
+      border: `1px solid color-mix(in srgb, var(--pf-alert) ${solid ? 50 : 40}%, transparent)`,
       color: 'var(--pf-alert)', opacity: disabled ? 0.6 : 1,
       fontFamily: 'var(--font-sans)', fontSize: '12px', letterSpacing: '0.04em',
     }}>{children}</button>

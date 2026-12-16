@@ -318,7 +318,7 @@ export default function ReservationsScreen() {
       </div>
 
       {error && (
-        <div style={{ padding: '11px 14px', borderRadius: '10px', background: 'rgba(196,124,124,0.12)', border: '1px solid rgba(196,124,124,0.3)', color: 'var(--pf-alert)', fontFamily: 'var(--font-sans)', fontSize: '12px', marginBottom: '12px' }}>{error}</div>
+        <div style={{ padding: '11px 14px', borderRadius: '10px', background: 'var(--pf-alert-soft)', border: '1px solid color-mix(in srgb, var(--pf-alert) 30%, transparent)', color: 'var(--pf-alert)', fontFamily: 'var(--font-sans)', fontSize: '12px', marginBottom: '12px' }}>{error}</div>
       )}
 
       {!loaded ? (

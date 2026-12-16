@@ -46,7 +46,7 @@ export default function EarningsHero({ bookings, locale, rate, nextPayout, avail
     { k: 'mtd', label: L('hp_mtd') }, { k: 'qtd', label: L('hp_qtd') }, { k: 'all', label: L('hp_all') },
   ]
   return (
-    <div style={{ padding: '24px', borderRadius: '18px', background: 'linear-gradient(150deg, rgba(190,154,86,0.12), var(--pf-card))', border: '1px solid var(--pf-border-strong)', display: 'flex', flexWrap: 'wrap', alignItems: 'flex-end', justifyContent: 'space-between', gap: '22px' }}>
+    <div className="pf-hero-green" style={{ padding: '24px', borderRadius: '18px', display: 'flex', flexWrap: 'wrap', alignItems: 'flex-end', justifyContent: 'space-between', gap: '22px' }}>
       <div style={{ position: 'relative', minWidth: 0 }}>
         <button onClick={() => setOpen(o => !o)} aria-haspopup="listbox" aria-expanded={open}
           style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', background: 'transparent', border: '1px solid var(--pf-border-strong)', borderRadius: '999px', padding: '6px 12px 6px 14px', cursor: 'pointer', color: 'var(--pf-gold)', fontFamily: 'var(--font-sans)', fontSize: '10.5px', letterSpacing: '0.14em', textTransform: 'uppercase' }}>
@@ -69,7 +69,7 @@ export default function EarningsHero({ bookings, locale, rate, nextPayout, avail
       </div>
       <div style={{ display: 'flex', gap: '20px', flexWrap: 'wrap' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-          <span style={{ width: '44px', height: '44px', borderRadius: '50%', border: '1px solid rgba(122,158,107,0.45)', display: 'grid', placeItems: 'center', color: 'var(--pf-success)', flexShrink: 0 }}><Wallet size={14} strokeWidth={1.75} /></span>
+          <span style={{ width: '44px', height: '44px', borderRadius: '50%', border: '1px solid color-mix(in srgb, var(--pf-success) 45%, transparent)', display: 'grid', placeItems: 'center', color: 'var(--pf-success)', flexShrink: 0 }}><Wallet size={14} strokeWidth={1.75} /></span>
           <div>
             <div style={{ ...eyebrow, fontSize: '9.5px' }}>{L('next_payout')} · {formatDate(nextPayout ?? nextPayoutDate())}</div>
             <div style={{ fontFamily: 'var(--font-display)', fontSize: '17px', color: 'var(--pf-text)', marginTop: '3px' }}>{formatAmount(available)} <span style={{ fontFamily: 'var(--font-sans)', fontSize: '10px', color: 'var(--pf-muted)' }}>XOF</span></div>

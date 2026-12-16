@@ -57,7 +57,7 @@ export default function ReservationCard({
   const [asking, setAsking] = useState<null | 'decline' | 'noshow'>(null)
   const quiet: React.CSSProperties = { background: 'transparent', border: 'none', padding: '8px 2px', minHeight: '40px', cursor: 'pointer', color: 'var(--pf-muted)', fontFamily: 'var(--font-sans)', fontSize: '12px', textDecoration: 'underline' }
   const secondary: React.CSSProperties = { flex: '1 1 9rem', minHeight: '40px', padding: '9px 14px', background: 'transparent', border: '1px solid var(--pf-border-strong)', borderRadius: '10px', color: 'var(--pf-text)', fontFamily: 'var(--font-sans)', fontSize: '12.5px', cursor: busy ? 'default' : 'pointer', opacity: busy ? 0.6 : 1 }
-  const danger: React.CSSProperties = { ...secondary, border: '1px solid rgba(196,124,124,0.5)', color: 'var(--pf-alert)' }
+  const danger: React.CSSProperties = { ...secondary, border: '1px solid color-mix(in srgb, var(--pf-alert) 50%, transparent)', color: 'var(--pf-alert)' }
 
   return (
     <div className="pf-glass" style={{ ...cardShape, padding: compact ? '14px 16px' : '16px 18px' }}>
@@ -136,11 +136,11 @@ export default function ReservationCard({
         </div>
       )}
       {asking && (
-        <div role="alertdialog" aria-label={asking === 'decline' ? L('decline_yes') : L('mark_noshow')} style={{ marginTop: '12px', padding: '12px', border: '1px solid rgba(196,124,124,0.4)', borderRadius: '12px' }}>
+        <div role="alertdialog" aria-label={asking === 'decline' ? L('decline_yes') : L('mark_noshow')} style={{ marginTop: '12px', padding: '12px', border: '1px solid color-mix(in srgb, var(--pf-alert) 40%, transparent)', borderRadius: '12px' }}>
           <p style={{ fontFamily: 'var(--font-sans)', fontSize: '12.5px', color: 'var(--pf-text)', lineHeight: 1.5, margin: '0 0 10px' }}>{asking === 'decline' ? L('decline_q') : L('noshow_q')}</p>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
             <button autoFocus onClick={() => setAsking(null)} disabled={busy} style={secondary}>{asking === 'decline' ? L('decline_keep') : L('cancel_short')}</button>
-            <button onClick={() => { if (busy) return; const what = asking; setAsking(null); if (what === 'decline') onDecline?.(b); else onNoShow?.(b) }} disabled={busy} style={{ ...danger, background: 'rgba(196,124,124,0.14)' }}>{asking === 'decline' ? L('decline_yes') : L('mark_noshow')}</button>
+            <button onClick={() => { if (busy) return; const what = asking; setAsking(null); if (what === 'decline') onDecline?.(b); else onNoShow?.(b) }} disabled={busy} style={{ ...danger, background: 'var(--pf-alert-soft)' }}>{asking === 'decline' ? L('decline_yes') : L('mark_noshow')}</button>
           </div>
         </div>
       )}

@@ -66,7 +66,7 @@ const FR: Record<string, string> = {
   your_logo: 'Votre logo',
   logo_hint: 'Votre marque personnelle de partenaire. Chaque établissement a aussi son propre logo, visible par les clients.',
 
-  greeting: 'Bonjour', home_label: 'Tableau de bord', home_title: 'Votre activité',
+  greeting: 'Bonjour', greet_morning: 'Bonjour', greet_afternoon: 'Bon après-midi', greet_evening: 'Bonsoir', home_label: 'Tableau de bord', home_title: 'Votre activité',
   home_intro: 'Vos réservations, vos revenus et vos annonces — en un coup d’œil.',
   action_title: 'Réservations à confirmer', action_sub: 'En attente de votre réponse',
   pa_title: 'À faire', pa_all_clear: 'Tout est à jour ✓',
@@ -322,7 +322,7 @@ const EN: Record<string, string> = {
   your_logo: 'Your logo',
   logo_hint: 'Your personal mark as a partner. Each company also has its own logo, which is what guests see.',
 
-  greeting: 'Welcome', home_label: 'Dashboard', home_title: 'Your activity',
+  greeting: 'Welcome', greet_morning: 'Good morning', greet_afternoon: 'Good afternoon', greet_evening: 'Good evening', home_label: 'Dashboard', home_title: 'Your activity',
   home_intro: 'Your reservations, earnings and listings — at a glance.',
   action_title: 'Reservations to confirm', action_sub: 'Waiting on your response',
   pa_title: 'Needs your attention', pa_all_clear: 'All caught up ✓',

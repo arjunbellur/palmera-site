@@ -607,7 +607,7 @@ export default function AdminCompanyDetailPage({ params }: { params: Promise<{ c
           {liveCount > 0 && <DangerButton onClick={() => { setDeleteError(''); setConfirmOffline(true) }}>Take all listings offline</DangerButton>}
 
           <SectionHeading>Danger zone</SectionHeading>
-          <div style={{ ...card, borderColor: 'rgba(196,124,124,0.4)' }}>
+          <div style={{ ...card, borderColor: 'color-mix(in srgb, var(--pf-alert) 40%, transparent)' }}>
             <p style={{ ...bodyText, fontSize: '13px', margin: '0 0 16px' }}>
               <strong style={{ color: 'var(--pf-text)' }}>Delete company</strong> removes this business and its listings; the provider keeps their account and any other companies.
               {' '}<strong style={{ color: 'var(--pf-text)' }}>Delete entire account</strong> erases everything this provider has — all companies, listings, payout details, and their signed-agreement countersignature. Their Firebase login itself can&apos;t be removed from here; if they sign in again they start from a blank account.

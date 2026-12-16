@@ -89,9 +89,9 @@ body {
   /* Google Sans Flex (SIL OFL, Google Fonts) — variable: wght 100–900, opsz. */
   --font-display: 'Google Sans Flex', 'Google Sans', Arial, sans-serif;
   --font-serif: 'LT Superior Serif', Arial, sans-serif;
-  /* Deliberate: the 'sans' role (labels, chrome, data) is set in Geist Mono —
-     the monospace texture IS the Palmera dashboard look. Self-hosted above;
-     no Google Fonts request. */
+  /* The 'sans' role is Geist Mono on the public site. Inside the dashboards
+     ([data-theme], below) it is Google Sans Flex, so the product is one family
+     (Arjun, 2026-12-16). */
   --font-sans: 'Geist Mono', 'Courier New', monospace;
   --font-mono: 'Geist Mono', 'Geist Mono Variable', 'Courier New', monospace;
 
@@ -207,15 +207,20 @@ body {
   --pf-gold: #be9a56;
   --pf-gold-deep: #9e763b;
   --pf-eyebrow: #be9a56;
-  --pf-green: #8fb07d;
-  --pf-green-soft: rgba(122,158,107,0.16);
-  --pf-success: #7a9e6b;
-  --pf-alert: #c47c7c;
+  /* Brand green is the deep #0f2723 (2026-12-16). On the dark ground it is a
+     FILL (--pf-green-solid, with --pf-on-green text); green TEXT uses the same
+     hue lifted so it stays readable. Alert is clay, not pink. */
+  --pf-green: #8fb9a6;
+  --pf-green-soft: rgba(110,170,145,0.16);
+  --pf-green-solid: #0f2723;
+  --pf-on-green: #e9dfc8;
+  --pf-success: #7fb09a;
+  --pf-alert: #c9744f;
   --pf-sheet: #0d111c;
   --pf-scrim: rgba(2,4,9,0.66);
   /* Soft fills + aliases (UI audit 2026-08-22) */
   --pf-gold-soft: rgba(190,154,86,0.14);
-  --pf-alert-soft: rgba(196,124,124,0.14);
+  --pf-alert-soft: rgba(201,116,79,0.16);
   --pf-red: var(--pf-alert);
   --db-gold: #be9a56;
   --db-gold-deep: #9e763b;
@@ -432,6 +437,23 @@ body {
 @keyframes pfShimmer { 0%, 100% { opacity: 0.45; } 50% { opacity: 1; } }
 .pf-skel { background: var(--pf-card); border: 1px solid var(--pf-border); border-radius: 14px; animation: pfShimmer 1.4s ease-in-out infinite; }
 
+/* Dashboards: interface text in the title face; digits line up in columns. */
+[data-theme] { --font-sans: var(--font-display); font-variant-numeric: tabular-nums; }
+
+/* The earnings headline sits on the brand green in both themes, so inside it
+   the text colours are always the dark-theme ones. Its period menu is a normal
+   sheet again. */
+.pf-hero-green { background: linear-gradient(150deg, #0f2723, #0b1b18); border: 1px solid rgba(190,154,86,0.35); }
+[data-theme="light"] .pf-hero-green {
+  --pf-head: #f0e2c4; --pf-text: #dfc9a6; --pf-muted: rgba(223,201,166,0.75); --pf-faint: rgba(223,201,166,0.62);
+  --pf-gold: #be9a56; --pf-eyebrow: #be9a56; --pf-green: #8fb9a6; --pf-success: #7fb09a;
+  --pf-border: rgba(255,255,255,0.09); --pf-border-strong: rgba(255,255,255,0.18); --pf-card: rgba(255,255,255,0.04);
+}
+[data-theme="light"] .pf-hero-green [role="listbox"] {
+  --pf-text: #2a2119; --pf-muted: rgba(42,33,25,0.72); --pf-faint: rgba(42,33,25,0.62); --pf-gold: #9e763b;
+  --pf-border: rgba(42,33,25,0.10); --pf-border-strong: rgba(42,33,25,0.20);
+}
+
 /* Dashboard theme tokens — light */
 [data-theme="light"] {
   --db-bg: #f5f0ea;
@@ -460,7 +482,7 @@ body {
   --pf-card: rgba(120,84,30,0.045);
   --pf-card-solid: #fffaf0;
   --pf-text: #2a2119;
-  --pf-head: #1f4436;
+  --pf-head: #0f2723;
   --pf-muted: rgba(42,33,25,0.72);
   --pf-faint: rgba(42,33,25,0.62);
   --pf-border: rgba(42,33,25,0.10);
@@ -468,15 +490,17 @@ body {
   --pf-neutral-soft: rgba(42,33,25,0.06);
   --pf-gold: #9e763b;
   --pf-gold-deep: #7d5b2b;
-  --pf-eyebrow: #9a5f34;
-  --pf-green: #2c5a45;
-  --pf-green-soft: rgba(31,68,54,0.1);
-  --pf-success: #5f7f52;
-  --pf-alert: #b25f5f;
+  --pf-eyebrow: #7d5b2b;
+  --pf-green: #0f2723;
+  --pf-green-soft: rgba(15,39,35,0.1);
+  --pf-green-solid: #0f2723;
+  --pf-on-green: #e9dfc8;
+  --pf-success: #1f4436;
+  --pf-alert: #8f4a2b;
   --pf-sheet: #fffdf8;
   --pf-scrim: rgba(42,33,25,0.4);
   --pf-gold-soft: rgba(158,118,59,0.14);
-  --pf-alert-soft: rgba(178,95,95,0.14);
+  --pf-alert-soft: rgba(143,74,43,0.14);
   --pf-red: var(--pf-alert);
   --db-gold: #9e763b;
   --db-gold-deep: #7d5b2b;

@@ -80,12 +80,16 @@ export default function PartnerHome() {
   const nextResWhen = nextRes ? toDate(nextRes.scheduledFor) : null
 
   const firstName = (provider?.fullName || '').trim().split(' ')[0]
+  // The greeting follows the clock on the partner's own device.
+  const hour = new Date().getHours()
+  const hello = L(hour < 12 ? 'greet_morning' : hour < 18 ? 'greet_afternoon' : 'greet_evening')
 
   return (
     <div className="pf-in">
       <ScreenHeader
         label={L('home_label')}
-        title={firstName ? `${L('greeting')}, ${firstName}` : L('home_title')}
+        eyebrow={firstName && company?.name ? company.name : undefined}
+        title={`${hello}, ${firstName || company?.name || ''}`.replace(/, $/, '')}
         intro={L('home_intro')}
         aside={<button type="button" onClick={startTour} className="pf-cap pf-cap-ghost" style={{ padding: '8px 14px', border: '1px solid var(--pf-border-strong)', background: 'transparent', color: 'var(--pf-gold)', fontFamily: 'var(--font-sans)', fontSize: '11.5px', letterSpacing: '0.03em', cursor: 'pointer' }}>? {L('tour_replay')}</button>}
       />
@@ -97,7 +101,7 @@ export default function PartnerHome() {
         const incompleteListings = experiences.filter(e => (e.needsReview?.length ?? 0) > 0 || e.status === 'draft').length
         const missingPhotos = !!company && (!company.heroPhoto || !company.logo)
         type Tone = 'alert' | 'gold' | 'neutral'
-        const TONE_BG: Record<Tone, string> = { alert: 'rgba(196,124,124,0.16)', gold: 'rgba(190,154,86,0.16)', neutral: 'var(--pf-card)' }
+        const TONE_BG: Record<Tone, string> = { alert: 'var(--pf-alert-soft)', gold: 'rgba(190,154,86,0.16)', neutral: 'var(--pf-card)' }
         const TONE_FG: Record<Tone, string> = { alert: 'var(--pf-alert)', gold: 'var(--pf-gold)', neutral: 'var(--pf-faint)' }
         const items: { href: string; label: string; icon: React.ReactNode; tone: Tone; act: string; when: string }[] = [
           // 1 — guests are literally waiting on a human. Red, top.

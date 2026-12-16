@@ -215,7 +215,7 @@ export default function ListingsScreen() {
                     background: e.status === 'published' ? 'var(--pf-success)' : 'rgba(10,14,24,0.72)',
                     color: e.status === 'published' ? '#0a0e18' : 'var(--pf-muted)',
                     border: e.status === 'published' ? 'none' : '1px solid var(--pf-border-strong)',
-                    boxShadow: e.status === 'published' ? '0 0 14px rgba(122,158,107,0.5)' : 'none', fontWeight: e.status === 'published' ? 600 : 400 }}>
+                    boxShadow: e.status === 'published' ? '0 0 14px color-mix(in srgb, var(--pf-success) 50%, transparent)' : 'none', fontWeight: e.status === 'published' ? 600 : 400 }}>
                     {e.status === 'published' ? (e.comingSoon ? (fr ? '◷ Bientôt' : '◷ Coming soon') : `● ${L(s.key)}`) : L(s.key)}
                   </span>
                 </div>
@@ -244,7 +244,7 @@ export default function ListingsScreen() {
                       </p>
                       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '6px' }}>
                         <button autoFocus onClick={() => setConfirmOffId('')} style={cardBtn}>{fr ? 'La garder en ligne' : 'Keep it live'}</button>
-                        <button onClick={() => changeStatus(e, 'unpublished')} disabled={statusBusyId === e.id} style={{ ...cardBtn, border: '1px solid rgba(196,124,124,0.5)', color: 'var(--pf-alert)' }}>{statusBusyId === e.id ? '…' : (fr ? 'Retirer' : 'Unpublish')}</button>
+                        <button onClick={() => changeStatus(e, 'unpublished')} disabled={statusBusyId === e.id} style={{ ...cardBtn, border: '1px solid color-mix(in srgb, var(--pf-alert) 50%, transparent)', color: 'var(--pf-alert)' }}>{statusBusyId === e.id ? '…' : (fr ? 'Retirer' : 'Unpublish')}</button>
                       </div>
                     </>
                   ) : (
@@ -269,7 +269,7 @@ export default function ListingsScreen() {
                         <button onClick={() => openEdit(e)} style={cardBtn}>{fr ? 'Modifier' : 'Edit'}</button>
                         <button onClick={() => setPreview(e)} style={cardBtn}><Eye size={12} strokeWidth={1.75} /> {fr ? 'Aperçu' : 'Preview'}</button>
                         <button onClick={() => duplicate(e)} disabled={dupBusyId === e.id} style={{ ...cardBtn, opacity: dupBusyId === e.id ? 0.5 : 1 }}><Copy size={12} strokeWidth={1.75} /> {dupBusyId === e.id ? '…' : L('dup')}</button>
-                        <button onClick={() => setToDelete(e)} style={{ ...cardBtn, border: '1px solid rgba(196,124,124,0.4)', color: 'var(--pf-alert)' }}>{L('del')}</button>
+                        <button onClick={() => setToDelete(e)} style={{ ...cardBtn, border: '1px solid color-mix(in srgb, var(--pf-alert) 40%, transparent)', color: 'var(--pf-alert)' }}>{L('del')}</button>
                       </div>
                     </>
                   )}

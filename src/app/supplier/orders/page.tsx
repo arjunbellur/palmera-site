@@ -557,7 +557,7 @@ export default function SupplierOrders() {
       )}
 
       {toast && (
-        <div role="status" className="pf-in" style={{ position: 'fixed', left: '50%', bottom: '22px', transform: 'translateX(-50%)', zIndex: 90, maxWidth: 'min(28rem, calc(100% - 32px))', padding: '10px 16px', borderRadius: '12px', background: 'var(--pf-sheet)', border: `1px solid ${toast.tone === 'ok' ? 'var(--pf-border-strong)' : 'rgba(196,124,124,0.5)'}`, color: toast.tone === 'ok' ? 'var(--pf-text)' : 'var(--pf-alert)', fontFamily: 'var(--font-sans)', fontSize: '13px', boxShadow: '0 12px 30px rgba(0,0,0,0.3)', display: 'flex', alignItems: 'center', gap: '8px' }}>
+        <div role="status" className="pf-in" style={{ position: 'fixed', left: '50%', bottom: '22px', transform: 'translateX(-50%)', zIndex: 90, maxWidth: 'min(28rem, calc(100% - 32px))', padding: '10px 16px', borderRadius: '12px', background: 'var(--pf-sheet)', border: `1px solid ${toast.tone === 'ok' ? 'var(--pf-border-strong)' : 'color-mix(in srgb, var(--pf-alert) 50%, transparent)'}`, color: toast.tone === 'ok' ? 'var(--pf-text)' : 'var(--pf-alert)', fontFamily: 'var(--font-sans)', fontSize: '13px', boxShadow: '0 12px 30px rgba(0,0,0,0.3)', display: 'flex', alignItems: 'center', gap: '8px' }}>
           {toast.tone === 'ok' ? <CheckCircle2 size={15} strokeWidth={1.75} style={{ color: 'var(--pf-success)', flexShrink: 0 }} /> : <AlertTriangle size={15} strokeWidth={1.75} style={{ flexShrink: 0 }} />}
           <span>{toast.text}</span>
         </div>
