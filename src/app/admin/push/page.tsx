@@ -14,7 +14,7 @@ export default function AdminPush() {
   return (
     <div className="pf-in">
       <ScreenHeader title="Push messages" />
-      <PushPanel api="/api/admin/push" cities={cities} events={events} />
+      <PushPanel api="/api/admin/push" cities={cities} events={events} canSwitch />
     </div>
   )
 }

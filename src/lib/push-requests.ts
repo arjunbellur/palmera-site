@@ -31,6 +31,14 @@ export const PUSH_WEEKLY_LIMIT = 2
 
 const COL = 'push_requests'
 const LATER = 'push_scheduled'
+/** Admin: turn scheduled and per-event messages on or off. Turning them off
+ *  stops new ones; messages already scheduled still go out. */
+export async function setScheduledLive(on: boolean, by: string): Promise<boolean> {
+  const db = adminDb()
+  await db.collection('admin_settings').doc('push').set({ scheduledLive: on, updatedAt: FieldValue.serverTimestamp(), updatedBy: by }, { merge: true })
+  await db.collection('admin_actions').add({ kind: 'push_scheduling_set', by, on, at: new Date() })
+  return on
+}
 /** Has the app's server said it sends `push_scheduled`? */
 export async function scheduledLive(): Promise<boolean> {
   return (await adminDb().collection('admin_settings').doc('push').get()).data()?.scheduledLive === true

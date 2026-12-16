@@ -4,7 +4,7 @@
 // (Server side: src/lib/push-requests.ts.)
 import { useEffect, useState } from 'react'
 import { adminApi } from '@/lib/admin-client'
-import { PrimaryButton, GhostButton, Chip, fieldStyle } from '@/components/partner/ui'
+import { PrimaryButton, GhostButton, Chip, Switch, fieldStyle } from '@/components/partner/ui'
 import type { PushView, PushStatus, FollowerView } from '@/lib/push-requests'
 
 const STR = {
@@ -17,7 +17,7 @@ const TONE: Record<PushStatus, 'neutral' | 'gold' | 'green' | 'alert'> = { queue
 const f: React.CSSProperties = { ...fieldStyle, minHeight: '40px', padding: '9px 12px', fontSize: '13.5px' }
 const faint: React.CSSProperties = { fontFamily: 'var(--font-sans)', fontSize: '12px', color: 'var(--pf-faint)' }
 
-export default function PushPanel({ api, companyId = '', cities = [], events = [], locale = 'en' }: { api: string; companyId?: string; cities?: { id: string; name: string }[]; events?: { id: string; title: string }[]; locale?: 'fr' | 'en' }) {
+export default function PushPanel({ api, companyId = '', cities = [], events = [], locale = 'en', canSwitch = false }: { api: string; companyId?: string; cities?: { id: string; name: string }[]; events?: { id: string; title: string }[]; locale?: 'fr' | 'en'; canSwitch?: boolean }) {
   const S = STR[locale]
   const [pushes, setPushes] = useState<PushView[] | null>(null)
   const [guests, setGuests] = useState<number | null>(null)
@@ -52,8 +52,18 @@ export default function PushPanel({ api, companyId = '', cities = [], events = [
   }
   const audienceLabel = (a: string) => a === 'event' ? S.event : a === 'guests' ? S.guests(null) : a === 'followers' ? S.followers : a === 'all' ? S.all : cities.find((c) => `city:${c.id}` === a)?.name || a
 
+  const toggleScheduling = async (on: boolean) => {
+    setScheduling(on); setError('')
+    try { const r = await adminApi<{ scheduling: boolean }>('POST', api, { action: 'scheduling', on }); setScheduling(r.scheduling); if (!r.scheduling && audience === 'event') setAudience(companyId ? 'guests' : 'all'); if (!r.scheduling) setSendAt('') }
+    catch (e) { setScheduling(!on); setError((e as Error).message) }
+  }
   return (
     <div style={{ maxWidth: '720px' }}>
+      {canSwitch && pushes && (
+        <label style={{ display: 'flex', alignItems: 'center', gap: '10px', margin: '0 0 14px', fontFamily: 'var(--font-sans)', fontSize: '13px', color: 'var(--pf-muted)' }}>
+          <Switch label="Scheduled and event messages" on={scheduling} onChange={toggleScheduling} />Scheduled and event messages
+        </label>
+      )}
       <div className="pf-glass" style={{ padding: '20px', borderRadius: '16px', marginBottom: '18px' }}>
         {/* The message as the phone shows it: the title, then one or two lines. */}
         <input aria-label={S.title} placeholder={S.title} maxLength={50} value={title} onChange={(e) => setTitle(e.target.value)} style={{ ...f, fontFamily: 'var(--font-display)', fontWeight: 600, fontSize: '15px' }} />
