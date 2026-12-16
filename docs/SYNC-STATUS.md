@@ -180,6 +180,36 @@ gets a line here, newest first. Pure-UI dashboard changes are never listed.
     order. Options and extras keep the order they have in the listing
     (`optionGroups` array, options by `sortOrder`).
 
+- 2026-12-15 (b) **Apps (iOS 1.88, Android 3.26) and server d15: Jordan's Dec 14 and Dec 15 lists, Arjun's 0A to 0E (Claude).**
+  - **Server d15 is LIVE.** New functions: `payEventOrder`, `confirmEventOrder`,
+    `onListingTimeChanged`, `sendScheduledPushes`.
+  - **0E push_scheduled: the server now reads it.** `sendScheduledPushes`
+    runs every 5 minutes: `status: 'scheduled'` and `sendAt` due (or null)
+    → `sending` → `sent` (with `sentAt`, `sentCount`) or `failed`. Audience
+    `event` + `experienceId` = everyone with a pending, confirmed or
+    completed booking on that listing, co-payers and accepted invitees
+    included. Arjun can now set `admin_settings/push.scheduledLive = true`.
+  - **0C event_orders:** written exactly per the contract above by the
+    server once paid, plus `code` (last 4 characters of the id, capitals).
+    The order id is the payment id. Window: 6 h before `eventDate` until
+    3 h after `eventEnd` (or 12 h after the start with no end). Only the
+    booking owner, a co-payer or an accepted invitee of a confirmed or
+    completed booking can order. The apps' door scanner reads
+    `palmera://order?id=` and sets `status: 'served'`, `servedAt`, `servedBy`.
+  - **0D payerPhone:** written on `payment.payerPhone` /
+    `copayPayments[uid].payerPhone` (E.164) for Wave and Orange Money.
+  - **Logos:** the apps and `publicCompanies` read `companies.logo` only
+    (never the owner photo or the cover). Businesses with `active: false`
+    (Palmera Nights, Seven Seven, Revive Pilates) were returned as null,
+    which is why they showed a letter; fixed. Logos refresh every 60 s.
+  - **Booking time follows the listing:** `onListingTimeChanged` moves
+    pending and confirmed bookings on the old start to the new `eventDate`,
+    sets `timeChangedAt`, and notifies the guests. So the Launch Party can
+    go back to 8 PM.
+  - **0B rewards partners:** the apps read `config/rewards_partners` in
+    order; while it is empty, no partner shows on Rewards.
+  - **0A hideGoingCount:** honoured; only "N friends going" shows.
+
 - 2026-12-15 ⚠ **Jordan's Dec 14 list: people going, order at the event,
   Palmera's WhatsApp copy.** Two new optional listing fields, one new
   collection with its rules block (additive: nothing the apps do today
