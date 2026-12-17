@@ -240,6 +240,19 @@ gets a line here, newest first. Pure-UI dashboard changes are never listed.
   - **Pushes:** connector tools `list_pushes`, `send_push`, `cancel_push`.
     `admin_settings/push.scheduledLive` is still off; Arjun switches it on,
     then `push_scheduled` documents start to arrive.
+- 2026-12-17 (b) **Server d18 + apps iOS 1.90 / Android 3.28 (Claude).** New, all live on the server:
+  - `POST /newCustomers { companyId, days?, email?: "me"|"business" }`: first-time bookers
+    (name, phone, email, date, what they booked); `email` queues a CSV in `mail`. Allowed for
+    the owner, team admins and managers, and `users.role == "admin"` for any business.
+  - `POST /groupLink { action: create|get|join|leave|close }` → `group_links/{id}`
+    (hostUid, expId, title, when, coming[{uid,name}], status). Link: `/e/<listingId>?g=<id>`.
+  - `POST /waitlist { action: join|leave|status, expId }` → `waitlist/{expId_uid}`. Order:
+    `experiences.vipUids` (business VIP list, new optional field), then tier, points, join
+    time. A cancelled booking offers the spot for 30 minutes (`waitlistExpiry` every 5 min).
+  - `POST /friendsPlans { setSharing?: ghost|selected|all, uids? }` → `users.planSharing`
+    (default ghost) and friends' upcoming bookings.
+  - VIP table: guests 9 to 12 pay their own 10,000 through Add to my booking (`event_orders`).
+
 - 2026-12-17 **Apps (iOS 1.89 / App Store 1.0.19, Android 3.27) and server d17 (Claude).**
   - **Bills: yes, the apps show and pay group bills** (since iOS 1.0.14 / Android 3.2x):
     every line, claims, multi-line pick and one payment with Wave, Orange Money or
