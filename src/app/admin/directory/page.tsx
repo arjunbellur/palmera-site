@@ -4,6 +4,7 @@ import Link from 'next/link'
 // provider (person), their companies nested inside the row. Live-updating
 // (collection listeners), filters carried in the URL so views are shareable
 // and survive reloads.
+import { sendableWhatsApp } from '@/lib/contact'
 import { useEffect, useRef, useState, Suspense } from 'react'
 import { useRouter, usePathname, useSearchParams } from 'next/navigation'
 import {
@@ -99,6 +100,7 @@ function AdminDirectory() {
   const stage = (searchParams.get('stage') || 'all') as StageFilter
   const agreement = (searchParams.get('agreement') || 'all') as AgreementFilter
   const account = (searchParams.get('account') || 'all') as AccountFilter
+  const wa = (searchParams.get('wa') || 'all') as 'all' | 'missing'
   const urlQ = searchParams.get('q') || ''
   const [search, setSearch] = useState(urlQ)
 
@@ -146,6 +148,8 @@ function AdminDirectory() {
     if (account === 'suspended' && accountStatus[p.uid] !== 'suspended') return false
     if (account === 'active' && accountStatus[p.uid] === 'suspended') return false
     if (account === 'commission' && !cos.some((c) => c.activatedAt)) return false
+    // No number the app's Message button or a booking alert can reach.
+    if (wa === 'missing' && !cos.some((c) => !sendableWhatsApp(c.whatsapp) && !sendableWhatsApp(p.whatsapp))) return false
     if (q) {
       const hay = `${p.fullName} ${p.email} ${cos.map((c) => c.name).join(' ')}`.toLowerCase()
       if (!hay.includes(q)) return false
@@ -188,6 +192,7 @@ function AdminDirectory() {
           {filterGroup<StageFilter>('Stage', 'stage', stage, [['graduated', 'Graduated'], ['onboarding', 'In onboarding']])}
           {filterGroup<AgreementFilter>('Agreement', 'agreement', agreement, [['signed', 'Signed'], ['unsigned', 'Not signed'], ['countersigned', 'Countersigned']])}
           {filterGroup<AccountFilter>('Account', 'account', account, [['active', 'Active'], ['suspended', 'Suspended'], ['commission', 'Commission on']])}
+          {filterGroup<'all' | 'missing'>('WhatsApp', 'wa', wa, [['missing', `No number (${companies.filter((c) => !sendableWhatsApp(c.whatsapp) && !sendableWhatsApp(providers.find((x) => x.uid === c.providerId)?.whatsapp)).length})`]])}
         </div>
       </div>
 

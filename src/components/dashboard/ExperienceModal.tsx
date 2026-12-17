@@ -98,7 +98,7 @@ const M = {
     previewLine: (n: number, total: string, each: string) => <>Un groupe de {n} amis paie <strong style={{ color: 'var(--db-text)' }}>{total} XOF</strong> — soit environ <strong style={{ color: 'var(--db-text)' }}>{each} XOF chacun</strong> une fois partagé dans l’app.</>,
     when: 'Quand peut-on réserver ?', anytime: 'Horaires réguliers', setDays: 'Jours & horaires fixes', oneOff: 'Événement unique',
     daysRun: 'Jours d’ouverture', startTimes: 'Heures de début', slotsPh: 'ex. « 9h, 14h, 17h »',
-    hoursTitle: 'Horaires réservables', hoursFrom: 'De', hoursTo: 'À', hoursSame: 'Mêmes horaires tous les jours', hoursByDay: 'Horaires différents selon le jour', closed: 'Fermé',
+    hoursTitle: 'Horaires réservables', hoursFrom: 'Première réservation', hoursTo: 'Dernière réservation', lastHint: '« Dernière réservation » est la dernière heure qu’un client peut choisir, pas l’heure de fermeture.', midnightConfirm: 'Ces horaires commencent à 00:00 : les clients pourront réserver en pleine nuit. Est-ce bien voulu ?', hoursSame: 'Mêmes horaires tous les jours', hoursByDay: 'Horaires différents selon le jour', closed: 'Fermé',
     hoursHint: 'Le client choisit une heure de début dans ces horaires. La durée de ce qu’il réserve (2 h, 4 h, 60 min…) se définit comme un choix obligatoire à l’étape 6 — jamais ici.',
     stayTitle: 'Arrivée & départ', checkIn: 'Heure d’arrivée', checkOut: 'Heure de départ', minNights: 'Nuits minimum',
     stayHint: 'Le client choisit ses dates. Les types de chambre ou formules se définissent comme un choix obligatoire à l’étape 6.',
@@ -250,7 +250,7 @@ const M = {
     previewLine: (n: number, total: string, each: string) => <>A group of {n} friends pays <strong style={{ color: 'var(--db-text)' }}>{total} XOF</strong> — about <strong style={{ color: 'var(--db-text)' }}>{each} XOF each</strong> when they split it in the app.</>,
     when: 'When can guests book this?', anytime: 'Regular hours', setDays: 'Set days & times', oneOff: 'One-off event',
     daysRun: 'Days it runs', startTimes: 'Start times', slotsPh: 'e.g. "9am, 2pm, 5pm"',
-    hoursTitle: 'Bookable hours', hoursFrom: 'From', hoursTo: 'To', hoursSame: 'Same hours every day', hoursByDay: 'Different hours per day', closed: 'Closed',
+    hoursTitle: 'Bookable hours', hoursFrom: 'First booking', hoursTo: 'Last booking', lastHint: '“Last booking” is the last time a guest can pick, not the time you close.', midnightConfirm: 'These hours start at 00:00, so guests could book in the middle of the night. Is that what you want?', hoursSame: 'Same hours every day', hoursByDay: 'Different hours per day', closed: 'Closed',
     hoursHint: 'Guests pick a start time within these hours. How long what they book lasts (2h, 4h, 60 min…) is a required choice in step 6 — never here.',
     stayTitle: 'Check-in & check-out', checkIn: 'Check-in time', checkOut: 'Check-out time', minNights: 'Minimum nights',
     stayHint: 'Guests pick their dates. Room types or packages are a required choice in step 6.',
@@ -758,6 +758,13 @@ export default function ExperienceModal({ providerId, storageUid, companyId, com
     const { timeSlots: _legacySlots, ...scheduleRest } = form.schedule || {}
     void _legacySlots
     const schedule = isOneTime ? null : { ...scheduleRest, hours: isStay ? null : (form.schedule?.hours || { same: { open: '09:00', close: '18:00' } }) }
+    // Jordan 12-16 #7: a listing saved as opening at 00:00 was bookable at
+    // 1 AM. Opening at midnight is possible but never by accident.
+    if (mode !== 'unpublish' && schedule?.hours) {
+      const h = schedule.hours
+      const opens = [h.same?.open, ...Object.values(h.byDay || {}).map((r) => r?.open)]
+      if (opens.includes('00:00') && typeof window !== 'undefined' && !window.confirm(T.midnightConfirm)) { setSaving(false); return }
+    }
     // Group size can never be inverted — clamp max up to min on save.
     const minGuests = Math.max(1, form.minGuests || 1)
     // 0 = no limit (Jordan) — preserve it; otherwise clamp to >= minGuests.
@@ -1139,6 +1146,7 @@ export default function ExperienceModal({ providerId, storageUid, companyId, com
           ) : (
             <>
               <label style={labelStyle}>{T.hoursTitle}</label>
+              <p style={{ ...hintStyle, margin: '0 0 0.5rem' }}>{T.lastHint}</p>
               {!hoursByDay ? (
                 <div style={{ display: 'flex', gap: '1rem', alignItems: 'flex-end', flexWrap: 'wrap' }}>
                   <div><label style={miniLabel}>{T.hoursFrom}</label>{timeInput(hours.same.open, (v) => setHours({ same: { ...hours.same, open: v } }))}</div>
