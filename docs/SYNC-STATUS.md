@@ -151,6 +151,34 @@ time-based mails (12h partner reminder, member day-before reminder).
 Every dashboard change that touches documents/rules/indexes the app consumes
 gets a line here, newest first. Pure-UI dashboard changes are never listed.
 
+- 2026-12-17 ⚠ **Jordan's Dec 16 dashboard list: new fields the apps do
+  not read yet.** All additive and optional; no rules change; nothing
+  existing changed shape. Until the apps read them, nothing changes for guests.
+  - **`experiences.dayUse`** (NEW, stays) = `{ from: "09:00", until: "18:00",
+    prices: [{ guests, price }] }` or null. The room for the day, no night.
+    Same pick rule as `occupancyPrices`. Needs a day booking in the app and
+    a price on the server.
+  - **`options.pricesByPlan`** (NEW, only in an `extra_guests` set) =
+    `[{ optionId, plan, price }]` or null. What that extra guest (a child)
+    costs when the booking holds that meal-plan option. Match on `optionId`,
+    else on the option's name (`plan`). No row = the option's `price`.
+    Honours `perNight`.
+  - **`experiences.invitedUids`** (NEW) = app user uids invited to a private
+    event, picked from the business's past guests. Same meaning as
+    `invitedPhones`; a member is invited if in either.
+  - **`companies/{id}/private/vips`** (NEW) = `{ uids: string[] }`. The
+    business's VIP guests. Server-read only (Admin SDK). First on a waiting
+    list and for early access; with none, the order is yours (points, tier).
+  - **`push_requests.byAdmin` / `push_scheduled.byAdmin`** (NEW, boolean) =
+    Palmera wrote it for the business. Not counted in the business's 2 a
+    week on our side. A cap of one Palmera push per member per day would
+    have to be yours: the dashboard does not know who receives what.
+  - **Hours:** the editor now asks before saving a listing that opens at
+    00:00. Several windows a day (lunch and dinner) are NOT built: it
+    changes `schedule.hours` and `availability`, to agree first.
+  - **Bills:** `config/features.billsLive` now has a switch in admin. Still
+    off; waiting for your word that 1.88 / 3.26 show and collect a bill.
+
 - 2026-12-13 ⚠ **Handpicked in our order, several per category; the order
   of every list (Jordan, Dec 13 items 3 to 5).** No rules change; both docs
   are public read like the rest of `config`.
