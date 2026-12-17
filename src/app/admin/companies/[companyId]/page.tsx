@@ -486,7 +486,7 @@ export default function AdminCompanyDetailPage({ params }: { params: Promise<{ c
         </div>
       )}
 
-      {tab === 'bills' && <BillsPanel companyId={companyId} />}
+      {tab === 'bills' && <BillsPanel companyId={companyId} canSwitch />}
       {tab === 'form' && <PartnerFormPanel companyId={companyId} />}
 
       {tab === 'signoff' && (

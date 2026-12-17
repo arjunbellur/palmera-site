@@ -5,7 +5,7 @@
 import { useEffect, useState } from 'react'
 import { adminApi } from '@/lib/admin-client'
 import { auth } from '@/lib/firebase'
-import { PrimaryButton, GhostButton, Chip, fieldStyle } from '@/components/partner/ui'
+import { PrimaryButton, GhostButton, Chip, Switch, fieldStyle } from '@/components/partner/ui'
 import type { BillView, BillStatus } from '@/lib/bills'
 
 type Payer = { id: string; name: string; phone: string }
@@ -40,7 +40,7 @@ const faint: React.CSSProperties = { fontFamily: 'var(--font-sans)', fontSize: '
 const x: React.CSSProperties = { width: '30px', height: '38px', flexShrink: 0, background: 'transparent', border: 'none', color: 'var(--pf-faint)', fontSize: '17px', cursor: 'pointer' }
 const add: React.CSSProperties = { background: 'transparent', border: 'none', padding: '6px 0', color: 'var(--pf-gold)', fontFamily: 'var(--font-sans)', fontSize: '12.5px', cursor: 'pointer' }
 
-export default function BillsPanel({ companyId, api = '/api/admin/bills', locale = 'en' }: { companyId: string; api?: string; locale?: 'fr' | 'en' }) {
+export default function BillsPanel({ companyId, api = '/api/admin/bills', locale = 'en', canSwitch = false }: { companyId: string; api?: string; locale?: 'fr' | 'en'; canSwitch?: boolean }) {
   const S = STR[locale]
   const [bills, setBills] = useState<BillView[] | null>(null)
   const [canSend, setCanSend] = useState(false)
@@ -158,8 +158,17 @@ export default function BillsPanel({ companyId, api = '/api/admin/bills', locale
   }
 
   // ── List ──────────────────────────────────────────────────────────────────
+  const toggleSending = async (on: boolean) => {
+    if (on && !window.confirm('Turn on sending for every business? Only do this once the app shows and collects bills.')) return
+    try { const r = await adminApi<{ canSend: boolean }>('POST', api, { action: 'sending', on }); setCanSend(r.canSend) } catch (e) { setError((e as Error).message) }
+  }
   return (
     <div style={{ maxWidth: '860px' }}>
+      {canSwitch && (
+        <label style={{ display: 'flex', alignItems: 'center', gap: '10px', margin: '0 0 14px', fontFamily: 'var(--font-sans)', fontSize: '13px', color: 'var(--pf-muted)' }}>
+          <Switch label="Businesses can send bills" on={canSend} onChange={toggleSending} />Businesses can send bills (all businesses)
+        </label>
+      )}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px' }}>
         <span style={faint}>{bills.length ? S.count(bills.length) : S.none}</span>
         <PrimaryButton onClick={() => { setError(''); setDraft(blank()) }}>{S.newBill}</PrimaryButton>

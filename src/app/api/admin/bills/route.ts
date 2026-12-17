@@ -11,7 +11,7 @@ async function admin(req: NextRequest): Promise<BillsCaller | null> {
   adminDb()
   const decoded = token ? await getAuth().verifyIdToken(token).catch(() => null) : null
   const email = decoded?.email && decoded.email_verified && ADMIN_EMAILS.includes(decoded.email) ? decoded.email : null
-  return email ? { by: email, allowed: async () => true } : null
+  return email ? { by: email, admin: true, allowed: async () => true } : null
 }
 export const GET = (req: NextRequest) => billsGet(req, admin)
 export const POST = (req: NextRequest) => billsPost(req, admin)

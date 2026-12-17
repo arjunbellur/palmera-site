@@ -112,6 +112,13 @@ export async function billsLive(): Promise<boolean> {
   return snap.data()?.billsLive === true
 }
 
+/** Palmera turns sending on once the apps can show and collect a bill. */
+export async function setBillsLive(on: boolean, by: string): Promise<boolean> {
+  await adminDb().collection('config').doc('features').set({ billsLive: on }, { merge: true })
+  audit('bills_sending_set', by, { on })
+  return on
+}
+
 export async function createBill(args: { companyId: string; by: string; input: BillInput }): Promise<BillView> {
   const db = adminDb()
   const co = await db.collection('companies').doc(args.companyId).get()
