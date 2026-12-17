@@ -24,8 +24,8 @@ export const cardShape: CSSProperties = { padding: '18px', borderRadius: '16px' 
 
 export const eyebrow: CSSProperties = {
   fontFamily: 'var(--font-sans)',
-  fontSize: '10px',
-  letterSpacing: '0.14em',
+  fontSize: '11px',
+  letterSpacing: '0.09em',
   textTransform: 'uppercase',
   color: 'var(--pf-faint)',
 }
@@ -58,7 +58,7 @@ export function ScreenHeader({ title, intro, aside, eyebrow: over }: { label?: s
     <header style={{ marginBottom: '20px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '16px', flexWrap: 'wrap' }}>
       <div style={{ minWidth: 0 }}>
         {over && <div style={{ ...eyebrow, marginBottom: '8px' }}>{over}</div>}
-        <h1 style={{ fontFamily: 'var(--font-display)', color: 'var(--pf-head)', fontSize: 'clamp(1.5rem, 2.6vw, 1.875rem)', fontWeight: 600, letterSpacing: '-0.01em', lineHeight: 1.15, margin: 0 }}>{title}</h1>
+        <h1 style={{ fontFamily: 'var(--font-display)', color: 'var(--pf-head)', fontSize: 'clamp(1.5rem, 2.6vw, 1.875rem)', fontWeight: 600, letterSpacing: '-0.02em', lineHeight: 1.15, margin: 0 }}>{title}</h1>
         {intro && <p style={{ fontFamily: 'var(--font-sans)', fontSize: '12px', lineHeight: 1.5, color: 'var(--pf-faint)', margin: '6px 0 0', maxWidth: '44rem' }}>{intro}</p>}
       </div>
       {aside && <div style={{ flexShrink: 0 }}>{aside}</div>}
