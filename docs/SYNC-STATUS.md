@@ -240,6 +240,29 @@ gets a line here, newest first. Pure-UI dashboard changes are never listed.
   - **Pushes:** connector tools `list_pushes`, `send_push`, `cancel_push`.
     `admin_settings/push.scheduledLive` is still off; Arjun switches it on,
     then `push_scheduled` documents start to arrive.
+- 2026-12-17 **Apps (iOS 1.89 / App Store 1.0.19, Android 3.27) and server d17 (Claude).**
+  - **Bills: yes, the apps show and pay group bills** (since iOS 1.0.14 / Android 3.2x):
+    every line, claims, multi-line pick and one payment with Wave, Orange Money or
+    card. Arjun can turn sending on.
+  - **Option drip release (Dec 17 #24), new optional fields on `experiences/{id}/options/{opt}`:**
+    `releaseBatch` (number on sale at a time, e.g. 1 for one VIP table at a time; 0 or
+    absent shows all) and `salesPaused` (true = shows sold out). Both enforced by
+    `optionAvailability` and at checkout. Dashboard needs the two controls.
+  - **Sale alerts:** `onBookingSaleAlert` notifies the listing owner (providerId) and
+    every `users.role == "admin"` when a counted option (`stockPerNight`) sells:
+    "VIP Table for 8 sold. 3 left."
+  - **Host cancel:** `onBookingCancelledForAll` closes every invite (`status: cancelled`,
+    `cancelledReason: host_cancelled`), removes the `grp_<bookingId>` chat members and
+    notifies each guest "[Host] cancelled the booking for [event]".
+  - **Add to my booking:** `payEventOrder` no longer needs `orderAtEvent`; any confirmed
+    booking can add paid options until 3 h after the event ends (written to
+    `event_orders`, same contract).
+  - **Checkout QR links:** `https://palmera.web.app/e/<listingDocId>?o=<optionDocId>&q=1`
+    opens checkout with the option picked (or Add to my booking when already booked).
+    Launch Party Unlimited drinks: `https://palmera.web.app/e/jyAcloxEWK9aX7Qv0G1h?o=hfTKHcOLBph1bLcjLwdO&q=1`.
+  - **VIP table bottles:** picked in the app, saved as selection lines
+    `groupId: "vip-bottles"`, name "Bottle 1: Tequila" (price 0) on the booking.
+
 - 2026-12-15 (b) **Apps (iOS 1.88, Android 3.26) and server d15: Jordan's Dec 14 and Dec 15 lists, Arjun's 0A to 0E (Claude).**
   - **Server d15 is LIVE.** New functions: `payEventOrder`, `confirmEventOrder`,
     `onListingTimeChanged`, `sendScheduledPushes`.
