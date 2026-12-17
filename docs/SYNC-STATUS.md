@@ -240,6 +240,14 @@ gets a line here, newest first. Pure-UI dashboard changes are never listed.
   - **Pushes:** connector tools `list_pushes`, `send_push`, `cancel_push`.
     `admin_settings/push.scheduledLive` is still off; Arjun switches it on,
     then `push_scheduled` documents start to arrive.
+- 2026-12-17 (c) **Server d19 + apps iOS 1.91 / Android 3.29 (Claude).**
+  - `POST /adminBusinesses` → every company (id, name, logo) for `users.role == "admin"`;
+    the app's My Business shows them so an admin opens any business's New customers.
+  - `POST /smartSuggestions` → friends sharing `users.activity_prefs` or places booked in
+    common, plus the member's usual weekday and hour. The app shows "Go with a friend" on
+    Discover with Start a conversation.
+  - Friends' plans are pins on the map (from `/friendsPlans`).
+
 - 2026-12-17 (b) **Server d18 + apps iOS 1.90 / Android 3.28 (Claude).** New, all live on the server:
   - `POST /newCustomers { companyId, days?, email?: "me"|"business" }`: first-time bookers
     (name, phone, email, date, what they booked); `email` queues a CSV in `mail`. Allowed for
