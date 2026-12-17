@@ -1,4 +1,5 @@
 'use client'
+import { sendableWhatsApp } from '@/lib/contact'
 import Link from 'next/link'
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
@@ -137,6 +138,7 @@ export default function SettingsScreen() {
 
   const saveCompany = async () => {
     if (!company?.id || !coForm.name.trim()) return
+    if (!sendableWhatsApp(coForm.whatsapp)) { window.alert(L('wa_required')); return }
     setCoSaving(true)
     const renamed = coForm.name.trim() !== (company.name || '')
     await updateCompany(company.id, {
@@ -185,6 +187,7 @@ export default function SettingsScreen() {
 
   const saveContact = async () => {
     if (!company?.id) return
+    if (!sendableWhatsApp(contact.whatsapp)) { window.alert(L('wa_required')); return }
     // The apps read the booking WhatsApp from each listing, not the company.
     if (contact.whatsapp.trim() !== (company.whatsapp || '')) {
       await syncListingWhatsapp(company.id, await getExperiencesByCompany(uid, company.id), contact.whatsapp)
