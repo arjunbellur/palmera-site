@@ -17,7 +17,29 @@ const TONE: Record<PushStatus, 'neutral' | 'gold' | 'green' | 'alert'> = { queue
 const f: React.CSSProperties = { ...fieldStyle, minHeight: '40px', padding: '9px 12px', fontSize: '13.5px' }
 const faint: React.CSSProperties = { fontFamily: 'var(--font-sans)', fontSize: '12px', color: 'var(--pf-faint)' }
 
-export default function PushPanel({ api, companyId = '', cities = [], events = [], locale = 'en', canSwitch = false }: { api: string; companyId?: string; cities?: { id: string; name: string }[]; events?: { id: string; title: string }[]; locale?: 'fr' | 'en'; canSwitch?: boolean }) {
+interface Template { id: string; emoji: string; label: string; hour: number; fr: { title: string; body: string }; en: { title: string; body: string } }
+const TEMPLATES: Template[] = [
+  { id: 'nightlife', emoji: '🌙', label: 'Nightlife', hour: 18,
+    fr: { title: '🌙 On sort ce soir ?', body: '{place} vous attend ce soir. Réservez votre place sur Palmera avant que ce soit complet. 🍸' },
+    en: { title: '🌙 Going out tonight?', body: '{place} is on tonight. Book your spot on Palmera before it fills up. 🍸' } },
+  { id: 'dining', emoji: '🍽️', label: 'Dining', hour: 17,
+    fr: { title: '🍽️ Une table ce soir ?', body: 'Réservez chez {place} en quelques secondes sur Palmera. 🥂' },
+    en: { title: '🍽️ Table for tonight?', body: 'Book {place} in a few seconds on Palmera. 🥂' } },
+  { id: 'brunch', emoji: '🥂', label: 'Brunch', hour: 9,
+    fr: { title: '🥂 Brunch ce week-end ?', body: 'Les tables de {place} partent vite. Réservez la vôtre sur Palmera. ☀️' },
+    en: { title: '🥂 Brunch this weekend?', body: 'Tables at {place} go fast. Book yours on Palmera. ☀️' } },
+  { id: 'wellness', emoji: '🧘', label: 'Wellness', hour: 11,
+    fr: { title: '🧘 Un moment pour vous', body: 'Prenez du temps pour vous chez {place}. Réservez votre séance sur Palmera. 🌿' },
+    en: { title: '🧘 Time for yourself', body: 'Take a moment at {place}. Book your session on Palmera. 🌿' } },
+  { id: 'beach', emoji: '🏖️', label: 'Beach', hour: 10,
+    fr: { title: '🏖️ Direction la plage', body: 'Soleil, transat et bonne ambiance chez {place}. Réservez sur Palmera. 🌊' },
+    en: { title: '🏖️ Beach day', body: 'Sun, a lounger and a good crowd at {place}. Book on Palmera. 🌊' } },
+  { id: 'boat', emoji: '⛵', label: 'Boat', hour: 10,
+    fr: { title: '⛵ Une sortie en mer ?', body: 'Prenez le large avec {place}. Réservez votre sortie sur Palmera. 🌅' },
+    en: { title: '⛵ Out on the water?', body: 'Head out with {place}. Book your trip on Palmera. 🌅' } },
+]
+
+export default function PushPanel({ api, companyId = '', cities = [], events = [], locale = 'en', canSwitch = false, templates = false, companyName = '' }: { templates?: boolean; companyName?: string; api: string; companyId?: string; cities?: { id: string; name: string }[]; events?: { id: string; title: string }[]; locale?: 'fr' | 'en'; canSwitch?: boolean }) {
   const S = STR[locale]
   const [pushes, setPushes] = useState<PushView[] | null>(null)
   const [guests, setGuests] = useState<number | null>(null)
@@ -52,6 +74,20 @@ export default function PushPanel({ api, companyId = '', cities = [], events = [
   }
   const audienceLabel = (a: string) => a === 'event' ? S.event : a === 'guests' ? S.guests(null) : a === 'followers' ? S.followers : a === 'all' ? S.all : cities.find((c) => `city:${c.id}` === a)?.name || a
 
+  // Palmera's campaign starters by type of place. The text stays editable;
+  // the time is only suggested (evening for nightlife, morning for brunch).
+  const [tplLang, setTplLang] = useState<'fr' | 'en'>('fr')
+  const applyTemplate = (t: Template) => {
+    const place = companyName || "Palmera"
+    setTitle(t[tplLang].title.replace('{place}', place).slice(0, 50)); setBody(t[tplLang].body.replace('{place}', place).slice(0, 150))
+    if (scheduling) {
+      const d = new Date(); d.setHours(t.hour, 0, 0, 0)
+      if (d.getTime() < Date.now() + 5 * 60_000) d.setDate(d.getDate() + 1)
+      const pad = (n: number) => String(n).padStart(2, '0')
+      setSendAt(`${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:00`)
+    }
+  }
+
   const toggleScheduling = async (on: boolean) => {
     setScheduling(on); setError('')
     try { const r = await adminApi<{ scheduling: boolean }>('POST', api, { action: 'scheduling', on }); setScheduling(r.scheduling); if (!r.scheduling && audience === 'event') setAudience(companyId ? 'guests' : 'all'); if (!r.scheduling) setSendAt('') }
@@ -65,6 +101,16 @@ export default function PushPanel({ api, companyId = '', cities = [], events = [
         </label>
       )}
       <div className="pf-glass" style={{ padding: '20px', borderRadius: '16px', marginBottom: '18px' }}>
+        {templates && (
+          <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center', marginBottom: '12px' }}>
+            {TEMPLATES.map((t) => (
+              <button key={t.id} type="button" onClick={() => applyTemplate(t)}
+                style={{ ...faint, padding: '5px 10px', borderRadius: '999px', border: '1px solid var(--pf-border)', background: 'transparent', cursor: 'pointer', color: 'var(--pf-text)' }}>{t.emoji} {t.label}</button>
+            ))}
+            <button type="button" onClick={() => setTplLang(tplLang === 'fr' ? 'en' : 'fr')} aria-label="Template language"
+              style={{ ...faint, marginLeft: 'auto', padding: '5px 10px', borderRadius: '999px', border: '1px solid var(--pf-border)', background: 'transparent', cursor: 'pointer' }}>{tplLang.toUpperCase()}</button>
+          </div>
+        )}
         {/* The message as the phone shows it: the title, then one or two lines. */}
         <input aria-label={S.title} placeholder={S.title} maxLength={50} value={title} onChange={(e) => setTitle(e.target.value)} style={{ ...f, fontFamily: 'var(--font-display)', fontWeight: 600, fontSize: '15px' }} />
         <textarea aria-label={S.body} placeholder={S.body} maxLength={150} value={body} onChange={(e) => setBody(e.target.value)} style={{ ...f, marginTop: '8px', height: '72px', resize: 'none' }} />

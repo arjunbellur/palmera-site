@@ -422,7 +422,7 @@ export default function AdminCompanyDetailPage({ params }: { params: Promise<{ c
         <CompanyTeam companyId={companyId} providerId={company.providerId} ownerName={provider?.fullName} ownerEmail={provider?.email} />
       )}
 
-      {tab === 'push' && <PushPanel key={companyId} api="/api/admin/push" companyId={companyId} events={experiences.filter((e) => e.status === 'published').map((e) => ({ id: e.id!, title: e.title }))} />}
+      {tab === 'push' && <PushPanel key={companyId} api="/api/admin/push" companyId={companyId} events={experiences.filter((e) => e.status === 'published').map((e) => ({ id: e.id!, title: e.title }))} templates companyName={company?.name || ''} />}
 
       {tab === 'experiences' && (
         <div>

@@ -35,6 +35,6 @@ export async function pushPost(req: NextRequest, who: (r: NextRequest) => Promis
       return NextResponse.json({ ok: true, scheduling: await setScheduledLive(b.on === true, caller.by) })
     }
     if (b.action === 'cancel') return NextResponse.json({ ok: true, push: await cancelPush({ pushId: String(b.pushId ?? ''), by: caller.by, companyId }) })
-    return NextResponse.json({ ok: true, push: await requestPush({ by: caller.by, companyId, audience: b.audience, title: b.title, body: b.body, experienceId: b.experienceId, sendAt: b.sendAt }) })
+    return NextResponse.json({ ok: true, push: await requestPush({ by: caller.by, companyId, audience: b.audience, title: b.title, body: b.body, experienceId: b.experienceId, sendAt: b.sendAt, admin: caller.admin }) })
   } catch (e) { return caught(e) }
 }
