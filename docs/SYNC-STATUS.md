@@ -240,6 +240,14 @@ gets a line here, newest first. Pure-UI dashboard changes are never listed.
   - **Pushes:** connector tools `list_pushes`, `send_push`, `cancel_push`.
     `admin_settings/push.scheduledLive` is still off; Arjun switches it on,
     then `push_scheduled` documents start to arrive.
+- 2026-12-17 (d) **Server d20 + apps iOS 1.92 / Android 3.30 (Claude).**
+  - New-listing pushes now also reach members who favourited a listing of that company,
+    respect `users.notifFreq.news` (instant|daily|weekly|never, `POST /notifSettings`) and
+    are timed by kind of place (`notif_queue`, `notifQueueRun` every 15 min).
+    `interestDigest` (10:00 Dakar) sends one new listing matching `activity_prefs`.
+  - `POST /chatPlan` → `chat_plans/{threadId}`: propose, vote, close, "I'm in", book.
+  - `POST /guestInvite` → `booking_guest_requests/{bookingId_friendUid}` + a notification to the host.
+
 - 2026-12-17 (c) **Server d19 + apps iOS 1.91 / Android 3.29 (Claude).**
   - `POST /adminBusinesses` → every company (id, name, logo) for `users.role == "admin"`;
     the app's My Business shows them so an admin opens any business's New customers.
