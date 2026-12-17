@@ -442,7 +442,7 @@ body {
 .pf-skel { background: var(--pf-card); border: 1px solid var(--pf-border); border-radius: 14px; animation: pfShimmer 1.4s ease-in-out infinite; }
 
 /* Dashboards: interface text in the title face; digits line up in columns. */
-[data-theme] { --font-sans: var(--font-display); font-variant-numeric: tabular-nums; font-variation-settings: 'ROND' 100; }
+[data-theme] { --font-sans: var(--font-display); --font-serif: var(--font-display); font-variant-numeric: tabular-nums; font-variation-settings: 'ROND' 100; }
 [data-theme] h1, [data-theme] h2 { letter-spacing: -0.02em; }
 
 /* The earnings headline sits on the brand green in both themes, so inside it
