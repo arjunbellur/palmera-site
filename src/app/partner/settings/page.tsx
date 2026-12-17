@@ -308,7 +308,6 @@ export default function SettingsScreen() {
         )}
         <div style={{ marginTop: '14px', paddingTop: '14px', borderTop: '1px solid var(--pf-border)' }}>
           <div style={{ ...eyebrow, marginBottom: '4px' }}>{L('your_logo')}</div>
-          <p style={{ ...bodyText, fontSize: '0.75rem', margin: '0 0 10px' }}>{L('logo_hint')}</p>
           <div style={{ maxWidth: '18rem' }}>
             <PhotoUpload uid={uid} label={L('your_logo')} fieldName="provider_logo" existingUrl={logo}
               hint={locale === 'fr' ? 'Carré, PNG transparent de préférence' : 'Square, transparent PNG preferred'}
@@ -388,12 +387,10 @@ export default function SettingsScreen() {
             <div>
               <div style={{ ...eyebrow, marginBottom: '5px' }}>{L('co_name')} *</div>
               <input style={inputStyle} value={coForm.name} onChange={e => setCoForm(f => ({ ...f, name: e.target.value }))} />
-              <p style={{ fontFamily: 'var(--font-sans)', fontSize: '10.5px', color: 'var(--pf-faint)', margin: '5px 0 0', lineHeight: 1.45 }}>{L('co_name_hint')}</p>
             </div>
             <div>
               <div style={{ ...eyebrow, marginBottom: '5px' }}>{L('co_legal')}</div>
               <input style={inputStyle} value={coForm.legalName} onChange={e => setCoForm(f => ({ ...f, legalName: e.target.value }))} />
-              <p style={{ fontFamily: 'var(--font-sans)', fontSize: '10.5px', color: 'var(--pf-faint)', margin: '5px 0 0', lineHeight: 1.45 }}>{L('co_legal_hint')}</p>
             </div>
             <div>
               <div style={{ ...eyebrow, marginBottom: '5px' }}>{L('co_category')}</div>
@@ -419,7 +416,6 @@ export default function SettingsScreen() {
                   )
                 })}
               </div>
-              <p style={{ fontFamily: 'var(--font-sans)', fontSize: '10.5px', color: 'var(--pf-faint)', margin: '5px 0 0', lineHeight: 1.45 }}>{L('co_app_cats_hint')}</p>
             </div>
             <div>
               <div style={{ ...eyebrow, marginBottom: '5px' }}>{L('co_city')}</div>
@@ -481,7 +477,6 @@ export default function SettingsScreen() {
       {/* Company photos — hero, logo, gallery; auto-persist on upload. */}
       <SectionTitle>{L('co_photos')}</SectionTitle>
       <div className="pf-glass" style={cardShape}>
-        <p style={{ ...bodyText, fontSize: '0.75rem', margin: '0 0 12px' }}>{L('co_photos_hint')}</p>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 14rem), 1fr))', gap: '12px', marginBottom: '14px' }}>
           <div>
             <div style={{ ...eyebrow, marginBottom: '6px' }}>{L('co_hero')}</div>

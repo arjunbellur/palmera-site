@@ -36,7 +36,6 @@ export default function VipPanel({ companyId, locale = 'en' }: { companyId: stri
       <div style={{ display: 'flex', alignItems: 'baseline', gap: '10px', flexWrap: 'wrap' }}>
         <span style={{ fontFamily: 'var(--font-display)', fontSize: '26px', fontWeight: 600, color: 'var(--pf-text)' }}>{vips}</span>
         <span style={{ fontFamily: 'var(--font-sans)', fontSize: '13px', color: 'var(--pf-muted)' }}>{S.title}</span>
-        <span style={{ ...faint, marginLeft: 'auto' }}>{S.hint}</span>
       </div>
       {guests.length === 0 ? <p style={{ ...faint, margin: '6px 0 0' }}>{S.none}</p> : (
         <>

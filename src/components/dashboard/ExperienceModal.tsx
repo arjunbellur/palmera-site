@@ -1159,7 +1159,6 @@ export default function ExperienceModal({ providerId, storageUid, companyId, com
               ) : (
                 <div style={{ marginTop: '0.75rem', padding: '0.625rem', borderRadius: '0.375rem', background: 'var(--db-bg-banner)' }}>
                   <span style={miniLabel}>{T.dayUseTitle}</span>
-                  <p style={{ ...hintStyle, margin: '0 0 0.5rem' }}>{T.dayUseHint}</p>
                   <div style={{ display: 'flex', gap: '1rem', flexWrap: 'wrap', alignItems: 'flex-end' }}>
                     <div><label style={miniLabel}>{T.dayUseFrom}</label>{timeInput(form.dayUse.from, (v) => set('dayUse', { ...form.dayUse!, from: v }))}</div>
                     <div><label style={miniLabel}>{T.dayUseUntil}</label>{timeInput(form.dayUse.until, (v) => set('dayUse', { ...form.dayUse!, until: v }))}</div>
@@ -1175,7 +1174,6 @@ export default function ExperienceModal({ providerId, storageUid, companyId, com
           ) : (
             <>
               <label style={labelStyle}>{T.hoursTitle}</label>
-              <p style={{ ...hintStyle, margin: '0 0 0.5rem' }}>{T.lastHint}</p>
               {!hoursByDay ? (
                 <div style={{ display: 'flex', gap: '1rem', alignItems: 'flex-end', flexWrap: 'wrap' }}>
                   <div><label style={miniLabel}>{T.hoursFrom}</label>{timeInput(hours.same.open, (v) => setHours({ same: { ...hours.same, open: v } }))}</div>
@@ -1565,7 +1563,6 @@ export default function ExperienceModal({ providerId, storageUid, companyId, com
                       return (
                         <div style={{ marginTop: '0.625rem', padding: '0.625rem', borderRadius: '0.375rem', background: 'var(--db-bg-banner)' }}>
                           <span style={miniLabel}>{T.byPlanTitle}</span>
-                          <p style={{ ...hintStyle, margin: '0 0 0.5rem' }}>{T.byPlanHint}</p>
                           {rows.map((r, ri) => (
                             <div key={ri} style={{ display: 'grid', gridTemplateColumns: 'minmax(120px,1fr) minmax(110px,1fr)', gap: '0.5rem', alignItems: 'center', marginBottom: '0.5rem' }}>
                               <span style={{ fontFamily: 'var(--font-sans)', fontSize: '0.8125rem', color: 'var(--db-text)' }}>{r.plan}</span>

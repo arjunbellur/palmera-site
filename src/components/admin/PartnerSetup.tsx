@@ -91,11 +91,6 @@ export function AddPartnerDialog({ owner, onClose, onCreated }: {
         <h2 id={titleId} style={{ fontFamily: 'var(--font-display)', color: 'var(--pf-head)', fontSize: '1.125rem', fontWeight: 400, letterSpacing: '0.03em', margin: '0 0 6px' }}>
           {owner ? `Add a company for ${owner.name}` : 'Add a partner'}
         </h2>
-        <p style={small}>
-          {owner
-            ? 'It starts empty and inactive. You fill in the rest on the next screen.'
-            : 'Creates their account and first company. Nothing is live until you publish a listing, and the partner still signs the agreement themselves.'}
-        </p>
 
         {!owner && (
           <>
@@ -216,7 +211,7 @@ export function PersonEditor({ provider, onSaved }: { provider: Provider; onSave
           <>
             <p style={{ ...small, marginBottom: '12px' }}>
               {neverIn
-                ? 'Email them a link to choose their password. It works for about an hour; after that they can get a new one from “Forgot password” on the sign-in page.'
+                ? 'Email a link to set their password'
                 : 'If they are locked out, email them a link to choose a new password.'}
             </p>
             <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
@@ -272,14 +267,14 @@ export function PayoutEditor({ companyId, profile, onSaved }: { companyId: strin
           {profile.method === 'bank_transfer' ? `${profile.bankName} · ${profile.accountRef}` : profile.phone}
         </p>
       ) : (
-        <p style={{ ...small, fontSize: '13px', color: 'var(--pf-faint)', fontStyle: 'italic' }}>Not provided yet. No payouts can be sent until this exists.</p>
+        <p style={{ ...small, fontSize: '13px', color: 'var(--pf-faint)', fontStyle: 'italic' }}>Missing: no payout can be sent</p>
       )}
       <GhostButton onClick={() => setEditing(true)}>{profile ? 'Edit' : 'Add payout details'}</GhostButton>
     </div>
   )
   return (
     <div>
-      <p style={small}>Check these with the partner before saving. Payouts are sent to exactly what is written here.</p>
+      <p style={small}>Payouts go to exactly these details.</p>
       <div style={grid}>
         <Select label="Method" value={form.method} onChange={(v) => setForm((f) => ({ ...f, method: (v || 'wave') as CompanyPayoutProfile['method'] }))} options={METHODS} empty={null} />
         <Input label="Account holder name" value={form.accountName} onChange={(v) => setForm((f) => ({ ...f, accountName: v }))} />

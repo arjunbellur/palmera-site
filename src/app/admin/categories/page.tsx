@@ -229,7 +229,7 @@ export default function AdminCategories() {
         <ConfirmDialog locale="en" title={`File ${unfiled.length} listings as the app suggests?`}
           confirmLabel="File them" busyLabel={`Filing… ${bulkDone}/${unfiled.length}`} busy={bulkBusy}
           onConfirm={runBulk} onCancel={() => !bulkBusy && setBulkOpen(false)}
-          note="Writes mainCategory + subcategory only. Legacy categories and everything else stay as they are.">
+          note="">
           Each listing gets exactly the pair the app already derives for it today, so nothing moves for members — the pair just becomes editable here and in the partner's editor.
         </ConfirmDialog>
       )}

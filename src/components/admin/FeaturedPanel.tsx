@@ -64,7 +64,7 @@ export default function FeaturedPanel({ experiences }: { experiences: Experience
     <section className="pf-glass-gold" style={{ borderRadius: '18px', padding: '20px 22px 18px', marginBottom: '26px' }}>
       <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '14px', flexWrap: 'wrap', marginBottom: '14px' }}>
         <div>
-          <p style={{ ...eyebrow, margin: '0 0 6px' }}>Curation · changes the app for every member</p>
+          <p style={{ ...eyebrow, margin: '0 0 6px' }}>Shown to every member</p>
           <h2 style={{ fontFamily: 'var(--font-display)', color: 'var(--pf-head)', fontSize: '1.375rem', fontWeight: 400, letterSpacing: '0.03em', margin: 0, display: 'flex', alignItems: 'center', gap: '10px' }}>
             <Sparkles size={18} strokeWidth={1.75} style={{ color: 'var(--pf-gold)' }} /> Featured tonight
           </h2>

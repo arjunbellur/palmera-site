@@ -50,7 +50,7 @@ export const mono: CSSProperties = { fontFamily: 'var(--font-sans)', color: 'var
 /** Page header — eyebrow with a gold rule, display title with a sheen, serif
  *  intro; an optional `aside` slot (actions, a chip) sits on the right. The
  *  page ground behind it carries the ambient light (.pf-ambient on <main>). */
-export function ScreenHeader({ title, intro, aside, eyebrow: over }: { label?: string; title: string; intro?: string; aside?: ReactNode; /** One quiet line above the title (Home: the business name). */ eyebrow?: string }) {
+export function ScreenHeader({ title, aside, eyebrow: over }: { label?: string; title: string; intro?: string; aside?: ReactNode; /** One quiet line above the title (Home: the business name). */ eyebrow?: string }) {
   // An app title, not a letterhead: the name of the screen, one quiet line
   // under it at most, the screen's own controls on the right. (`label` is
   // still accepted so callers need no change; it is no longer drawn.)
@@ -59,7 +59,7 @@ export function ScreenHeader({ title, intro, aside, eyebrow: over }: { label?: s
       <div style={{ minWidth: 0 }}>
         {over && <div style={{ ...eyebrow, marginBottom: '8px' }}>{over}</div>}
         <h1 style={{ fontFamily: 'var(--font-display)', color: 'var(--pf-head)', fontSize: 'clamp(1.5rem, 2.6vw, 1.875rem)', fontWeight: 600, letterSpacing: '-0.02em', lineHeight: 1.15, margin: 0 }}>{title}</h1>
-        {intro && <p style={{ fontFamily: 'var(--font-sans)', fontSize: '12px', lineHeight: 1.5, color: 'var(--pf-faint)', margin: '6px 0 0', maxWidth: '44rem' }}>{intro}</p>}
+        {/* No line under the title: the screen should read without one (Arjun, 2026-12-17). `intro` is still accepted. */}
       </div>
       {aside && <div style={{ flexShrink: 0 }}>{aside}</div>}
     </header>
@@ -107,12 +107,11 @@ export function Chip({ children, tone = 'neutral' }: { children: ReactNode; tone
 /** Empty state — a first-class screen here, since a new partner sees these first.
     Mockup idiom: the icon sits in a thin gold circle, and an optional mono chip
     carries the one reassuring fact ("paid every two weeks"). */
-export function EmptyState({ icon, title, body, chip, action }: { icon: ReactNode; title: string; body: string; chip?: string; action?: ReactNode }) {
+export function EmptyState({ icon, title, chip, action }: { icon: ReactNode; title: string; /** Accepted, no longer drawn: the title says it. */ body?: string; chip?: string; action?: ReactNode }) {
   return (
     <div className="pf-glass" style={{ ...cardShape, padding: '38px 22px', textAlign: 'center', borderRadius: '18px', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '12px' }}>
       <div style={{ width: '54px', height: '54px', borderRadius: '50%', border: '1px solid var(--pf-border-strong)', display: 'grid', placeItems: 'center', color: 'var(--pf-gold)', fontSize: '22px' }}>{icon}</div>
       <p style={{ fontFamily: 'var(--font-display)', color: 'var(--pf-head)', fontSize: '1.25rem', fontWeight: 400, letterSpacing: '0.03em', margin: 0 }}>{title}</p>
-      <p style={{ ...bodyText, fontSize: '0.875rem', margin: 0, maxWidth: '40ch' }}>{body}</p>
       {chip && (
         <span style={{ marginTop: '4px', fontFamily: 'var(--font-sans)', fontSize: '10.5px', letterSpacing: '0.08em', color: 'var(--pf-gold)', border: '1px solid var(--pf-border-strong)', borderRadius: '20px', padding: '7px 14px' }}>{chip}</span>
       )}

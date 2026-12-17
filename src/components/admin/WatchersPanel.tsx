@@ -26,7 +26,6 @@ export default function WatchersPanel() {
   return (
     <section className="pf-glass" style={{ borderRadius: '16px', padding: '18px 20px', marginBottom: '16px' }}>
       <h2 style={{ fontFamily: 'var(--font-display)', fontSize: '16px', fontWeight: 600, color: 'var(--pf-text)', margin: '0 0 4px' }}>Every reservation, on WhatsApp</h2>
-      <p style={{ ...faint, margin: '0 0 12px' }}>These numbers get a message for each new reservation at any business.</p>
       {list.map((w, i) => (
         <div key={i} style={{ display: 'flex', gap: '12px', alignItems: 'center', padding: '8px 0', borderTop: '1px solid var(--pf-border)' }}>
           <span style={{ flex: 1, fontFamily: 'var(--font-sans)', fontSize: '13.5px', color: 'var(--pf-text)' }}>{w.name || 'No name'} <span style={faint}>· {w.phone} · {w.lang.toUpperCase()}</span></span>

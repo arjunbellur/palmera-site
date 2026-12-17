@@ -390,9 +390,6 @@ export default function AdminCompanyDetailPage({ params }: { params: Promise<{ c
       {tab === 'overview' && (
         <div>
           <SectionHeading>Company</SectionHeading>
-          <p style={noteStyle}>
-            Editable by admin — use this to fill in or correct a company&apos;s profile, e.g. when a partner never finished their own Business Profile.
-          </p>
           <CompanyForm initial={company} submitLabel="Save company profile" saving={savingProfile} onSubmit={handleSaveProfile} />
           {savedProfile && <p style={{ fontSize: '13px', color: 'var(--pf-gold)', fontFamily: 'var(--font-sans)', marginTop: '12px' }}>✓ Saved</p>}
           <SectionHeading>Locations</SectionHeading>
@@ -400,12 +397,11 @@ export default function AdminCompanyDetailPage({ params }: { params: Promise<{ c
           <SectionHeading>Contact person and login</SectionHeading>
           {provider ? (
             <>
-              <p style={noteStyle}>The person who owns this account. One login covers every company they have.</p>
               <PersonEditor provider={provider} onSaved={(patch) => setProvider((p) => (p ? { ...p, ...patch } : p))} />
               <div style={{ marginTop: '18px' }}><Grid><Field label="Onboarding stage" value={provider.onboardingStage} /></Grid></div>
             </>
           ) : (
-            <p style={noteStyle}>This company has no owner account on record.</p>
+            <p style={noteStyle}>No owner account.</p>
           )}
         </div>
       )}
@@ -567,11 +563,7 @@ export default function AdminCompanyDetailPage({ params }: { params: Promise<{ c
       {tab === 'admin' && (
         <div>
           <SectionHeading>Provider account</SectionHeading>
-          <p style={noteStyle}>
-            {accountStatus === 'suspended'
-              ? 'This provider is suspended — they cannot access the dashboard. Suspending affects every company they own.'
-              : 'This provider can access the dashboard normally, whether or not they’ve finished onboarding.'}
-          </p>
+          <p style={noteStyle}>{accountStatus === 'suspended' ? 'Suspended, across all their companies' : 'Active'}</p>
           {accountStatus === 'suspended' ? (
             <PrimaryButton onClick={handleToggleAccountStatus}>{savingStatus ? 'Saving…' : 'Reactivate account'}</PrimaryButton>
           ) : (
@@ -580,7 +572,7 @@ export default function AdminCompanyDetailPage({ params }: { params: Promise<{ c
 
           <SectionHeading>Commission activation</SectionHeading>
           <p style={noteStyle}>
-            {company.activatedAt ? `Activated ${formatDate(company.activatedAt)}. Commission window runs 12 months from that date.` : 'Not yet activated — this is a separate step from the account itself; it starts the 12-month commission window when the business is ready to go live.'}
+            {company.activatedAt ? `Activated ${formatDate(company.activatedAt)} · 12 months` : 'Not activated'}
           </p>
           <div style={{ display: 'flex', alignItems: 'flex-end', gap: '12px', flexWrap: 'wrap' }}>
             <div>
@@ -595,14 +587,13 @@ export default function AdminCompanyDetailPage({ params }: { params: Promise<{ c
             )}
           </div>
           <SectionHeading>Partner payout details</SectionHeading>
-          <p style={noteStyle}>The partner can also enter these themselves in their dashboard Settings.</p>
           <PayoutEditor companyId={companyId} profile={payoutProfile} onSaved={setPayoutProfile} />
 
           <SectionHeading>Take offline</SectionHeading>
           <p style={noteStyle}>
             {liveCount > 0
-              ? `${liveCount} listing(s) from this company are live in the app. Taking them offline hides them from members without deleting anything.`
-              : 'This company has no live listings in the app.'}
+              ? `${liveCount} live in the app`
+              : 'Nothing live'}
           </p>
           {liveCount > 0 && <DangerButton onClick={() => { setDeleteError(''); setConfirmOffline(true) }}>Take all listings offline</DangerButton>}
 

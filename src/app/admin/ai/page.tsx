@@ -141,7 +141,7 @@ export default function AdminAiPage() {
               </Disclosure>
             </>
           )}
-          <p style={{ ...small, margin: '10px 0 0' }}>{guide ? 'This link' : 'This command'} is yours: keep it to yourself, like a password. If it ever gets shared, disconnect it below and connect again.</p>
+          <p style={{ ...small, margin: '10px 0 0' }}>Private, like a password.</p>
           <button type="button" onClick={() => setFresh(null)} className="pf-cap pf-cap-primary" style={{ ...btn(true), marginTop: '12px' }}>Done</button>
         </div>
       ) : (
@@ -152,7 +152,7 @@ export default function AdminAiPage() {
               return (
                 <div key={c} className="pf-glass" style={{ ...glass, display: 'flex', flexDirection: 'column', gap: '10px' }}>
                   <span style={{ fontFamily: 'var(--font-display)', fontSize: '1.125rem', fontWeight: 600, color: 'var(--pf-head)', letterSpacing: '0.02em' }}>{name}</span>
-                  <span style={{ ...small, flex: 1 }}>{c === 'other' ? 'In the terminal. One command to paste; also gives the endpoint for other tools.' : CLIENTS[c].blurb}</span>
+                  <span style={{ ...small, flex: 1 }}>{c === 'other' ? 'Terminal' : CLIENTS[c].blurb}</span>
                   <span><button type="button" disabled={busy !== null} onClick={() => connect(c)} className="pf-cap pf-cap-primary" style={btn(true)}>{busy === c ? 'Setting up…' : `Connect ${name}`}</button></span>
                 </div>
               )
@@ -163,8 +163,7 @@ export default function AdminAiPage() {
             <label style={{ display: 'flex', gap: '9px', alignItems: 'flex-start', flex: '1 1 18rem', cursor: 'pointer' }}>
               <input type="checkbox" checked={live} onChange={(e) => setLive(e.target.checked)} style={{ marginTop: '2px', accentColor: 'var(--pf-gold)' }} />
               <span>
-                <span style={{ ...serif, fontSize: '13px', display: 'block' }}>Also let it publish and change what is live</span>
-                <span style={{ ...small, display: 'block' }}>Off: it drafts, you publish from the dashboard. On: it can publish, edit live listings and set Featured tonight, each time after you say yes in the chat. You can switch this later for any connection below.</span>
+                <span style={{ ...serif, fontSize: '13px', display: 'block' }}>Can publish and edit live listings</span>
               </span>
             </label>
           </div>
@@ -174,7 +173,7 @@ export default function AdminAiPage() {
 
       <div style={eyebrow}>Connected · {active.length}</div>
       {keys.length === 0 ? (
-        <p style={{ ...small, fontStyle: 'italic', margin: '8px 0 16px' }}>Nothing connected yet. Until someone connects, the AI endpoint answers nobody.</p>
+        <p style={{ ...small, fontStyle: 'italic', margin: '8px 0 16px' }}>Nothing connected</p>
       ) : (
         <div className="pf-glass" style={{ ...glass, padding: '6px 16px', margin: '10px 0 14px' }}>
           {keys.map((k, i) => (
@@ -200,7 +199,7 @@ export default function AdminAiPage() {
       )}
 
       <Disclosure id="ai.activity" title="Activity" defaultOpen={audit.length > 0} summary={audit.length ? `${audit.length} recent change(s) · last ${audit[0].at ? timeAgo(new Date(audit[0].at)) : ''}` : 'nothing yet'}>
-        {audit.length === 0 ? <p style={{ ...small, fontStyle: 'italic', margin: 0 }}>Every change a connected assistant makes is listed here.</p> : audit.map((a, i) => (
+        {audit.length === 0 ? <p style={{ ...small, fontStyle: 'italic', margin: 0 }}>No changes yet</p> : audit.map((a, i) => (
           <div key={a.id} style={{ display: 'flex', gap: '10px', alignItems: 'baseline', padding: '8px 0', borderTop: i ? '1px solid var(--pf-border)' : 'none', flexWrap: 'wrap' }}>
             <Chip tone={a.ok ? 'green' : 'alert'}>{a.tool}</Chip>
             <span style={{ ...serif, fontSize: '13px', flex: '1 1 16rem', minWidth: 0 }}>{a.summary}</span>

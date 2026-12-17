@@ -10,10 +10,10 @@ import { Chip, PrimaryButton, GhostButton, Segmented, fieldStyle } from '@/compo
 const ROLES: StaffRole[] = ['admin', 'manager', 'door']
 const LABEL: Record<string, string> = { owner: 'Owner', admin: 'Admin', manager: 'Manager', door: 'Door' }
 const CAN: Record<string, string> = {
-  owner: 'Everything: reservations, listings, earnings, payouts, payout details and the team.',
-  admin: 'Reservations, listings, earnings, the business profile and the team. No payouts, payout details or Market orders. Signs in at palmeraexp.com/dashboard.',
-  manager: 'Accepts and declines reservations, edits listings, sees guests. No money. Signs in at palmeraexp.com/dashboard.',
-  door: 'Today’s reservations, the guest list, ticket scan and check-in. Nothing else. Signs in at palmeraexp.com/door.',
+  owner: 'Everything',
+  admin: 'Everything except payouts',
+  manager: 'Reservations and listings',
+  door: 'Check-in only · palmeraexp.com/door',
 }
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 

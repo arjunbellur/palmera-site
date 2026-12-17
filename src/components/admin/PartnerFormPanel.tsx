@@ -69,7 +69,7 @@ export default function PartnerFormPanel({ companyId }: { companyId: string }) {
         </div>
         {link && (
           <div style={{ marginTop: '14px' }}>
-            <p style={{ ...small, color: 'var(--pf-text)', margin: '0 0 8px' }}>Send this link to the business. It is shown only now; if you lose it, make a new one. It works for 60 days.</p>
+            <p style={{ ...small, color: 'var(--pf-text)', margin: '0 0 8px' }}>Shown once · valid 60 days</p>
             <div style={{ display: 'flex', gap: '8px', alignItems: 'stretch', flexWrap: 'wrap' }}>
               <code style={{ flex: '1 1 16rem', minWidth: 0, padding: '10px 12px', borderRadius: '10px', border: '1px solid var(--pf-border)', background: 'var(--pf-card)', color: 'var(--pf-text)', fontFamily: 'var(--font-sans)', fontSize: '12px', overflowWrap: 'anywhere' }}>{link}</code>
               <GhostButton tone="gold" onClick={copy}>{copied ? '✓ Copied' : 'Copy link'}</GhostButton>
