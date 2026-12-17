@@ -3,6 +3,7 @@
 import { usePartner } from '../PartnerContext'
 import { ScreenHeader } from '@/components/partner/ui'
 import PushPanel from '@/components/admin/PushPanel'
+import VipPanel from '@/components/partner/VipPanel'
 
 export default function PartnerPush() {
   const { company, locale } = usePartner()
@@ -10,6 +11,7 @@ export default function PartnerPush() {
     <div className="pf-in">
       <ScreenHeader title={locale === 'fr' ? 'Abonnés et messages' : 'Followers and messages'} />
       {company?.id && <PushPanel key={company.id} api="/api/partner/push" companyId={company.id} locale={locale} />}
+      {company?.id && <VipPanel key={`vip-${company.id}`} companyId={company.id} locale={locale} />}
     </div>
   )
 }

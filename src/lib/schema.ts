@@ -279,6 +279,14 @@ export interface Experience {
    *  +country form) and to anyone opening its direct link. */
   private?: boolean | null
   invitedPhones?: string[] | null
+  /** Jordan, Dec 16 #11: members invited by picking them from the business's
+   *  past guests (app user uids). Same meaning as `invitedPhones`. */
+  invitedUids?: string[] | null
+  /** Jordan, Dec 16 #5 (stays): the room can be booked for the day, without
+   *  a night: arrive from `from`, leave by `until` ("18:00"). `prices` uses
+   *  the same pick rule as `occupancyPrices` (the row for that party, else
+   *  the next larger, else the largest). Null = no day use. */
+  dayUse?: { from: string; until: string; prices: { guests: number; price: number }[] } | null
   /** Jordan, Dec 14: hide the total number of people going; the apps then
    *  show only the member's own friends who are going. Set by Palmera
    *  (admin or connector). Absent / false = the total shows. */
@@ -429,6 +437,11 @@ export interface Option {
    *  holds the smallest party's price. Never on tickets / tables /
    *  extra_guests sets. Honours `perNight`. */
   occupancyPrices?: { guests: number; price: number }[] | null
+  /** Jordan, Dec 16 #4: on an "extra guests" option (a child), a price that
+   *  follows the meal plan the booking picked. `optionId` is the meal-plan
+   *  option; `plan` is its name, kept for display and as a fallback match.
+   *  No row for the chosen plan = `price`. Honours `perNight`. */
+  pricesByPlan?: { optionId: string | null; plan: string; price: number }[] | null
 }
 
 // ══════════════════════════════════════════════════════════════════════════

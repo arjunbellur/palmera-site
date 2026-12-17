@@ -54,7 +54,10 @@ export function planOptionWrites(existing: Option[], groups: EditorGroups): Opti
                      // smallest party listed: the "from" price, and what an
                      // app build that does not read the table charges.
                      price: byGuests.length ? byGuests[0].price : raw.price,
-                     occupancyPrices: byGuests.length ? byGuests : null }
+                     occupancyPrices: byGuests.length ? byGuests : null,
+                     // A child's price per meal plan (extra guests sets only).
+                     pricesByPlan: g.kind === 'extra_guests' && Array.isArray(raw.pricesByPlan) && raw.pricesByPlan.length
+                       ? raw.pricesByPlan.filter((r) => r && r.plan && r.price >= 0).map((r) => ({ optionId: r.optionId ?? null, plan: String(r.plan).slice(0, 120), price: Math.round(r.price) })) : null }
       // An id the store does not have (a duplicated listing's copies, or an
       // id used twice) becomes a new document rather than being trusted.
       const keep = !!id && existingIds.has(id) && !kept.has(id)

@@ -143,7 +143,7 @@ const M = {
     priceOnRequestDesc: 'Pas de prix affiché. Le client envoie une demande ; vous lui répondez avec un prix.',
     ageLimit: 'Âge minimum',
     ageNone: 'Aucun', ageOther: 'Autre âge', ageYears: 'ans',
-    optByGuests: '+ Prix selon le nombre de personnes', optByGuestsTitle: 'Prix selon le nombre de personnes',
+    optByGuests: '+ Prix selon le nombre de personnes', byPlanAdd: (set: string) => `+ Prix selon : ${set}`, byPlanTitle: 'Prix selon la formule choisie', byPlanHint: 'Ce que coûte cette personne en plus selon la formule réservée. Sans ligne pour une formule, le prix ci-dessus s’applique.', dayUseAdd: '+ Proposer la journée (day use)', dayUseTitle: 'Journée sans nuit (day use)', dayUseHint: 'Le client réserve la chambre pour la journée, sans nuit.', dayUseFrom: 'Arrivée dès', dayUseUntil: 'Départ avant', pastGuests: 'Inviter vos anciens clients', pastAll: 'Tous', pastNone: 'Aucun', pastCount: (n: number) => `${n} invité(s) parmi vos clients`, optByGuestsTitle: 'Prix selon le nombre de personnes',
     optByGuestsHint: 'Chaque groupe paie la ligne de sa taille ; un groupe plus grand que la dernière ligne paie la dernière ligne. L’application ne lit pas encore ce tableau : d’ici sa prochaine mise à jour, tout le monde paie la première ligne.',
     optOnePrice: 'Revenir à un seul prix', optFrom: (p: string) => `Dès ${p} XOF`, optPers: (_n: number) => 'pers.',
     ageHint: 'Badge « 18+ » sur l’expérience et confirmation de l’âge à la réservation.',
@@ -295,7 +295,7 @@ const M = {
     priceOnRequestDesc: 'No price shown. The guest sends a request and you reply with a price.',
     ageLimit: 'Minimum age',
     ageNone: 'None', ageOther: 'Other age', ageYears: 'years',
-    optByGuests: '+ Price by number of guests', optByGuestsTitle: 'Price by number of guests',
+    optByGuests: '+ Price by number of guests', byPlanAdd: (set: string) => `+ Price by: ${set}`, byPlanTitle: 'Price by the plan picked', byPlanHint: 'What this extra person costs with each plan. With no row for a plan, the price above applies.', dayUseAdd: '+ Offer day use', dayUseTitle: 'Day use (no night)', dayUseHint: 'Guests book the room for the day, without a night.', dayUseFrom: 'Arrive from', dayUseUntil: 'Leave by', pastGuests: 'Invite your past guests', pastAll: 'All', pastNone: 'None', pastCount: (n: number) => `${n} invited from your guests`, optByGuestsTitle: 'Price by number of guests',
     optByGuestsHint: 'Each party pays the row for its size; a party larger than the last row pays the last row. The app does not read this table yet: until its next update, everyone pays the first row.',
     optOnePrice: 'Back to one price', optFrom: (p: string) => `From ${p} XOF`, optPers: (n: number) => (n === 1 ? 'guest' : 'guests'),
     ageHint: 'An "18+" badge on the listing and an age confirmation at booking.',
@@ -553,6 +553,9 @@ export default function ExperienceModal({ providerId, storageUid, companyId, com
     setTrBusy(false)
   }
   const [invitedText, setInvitedText] = useState(() => (experience?.invitedPhones ?? []).join('\n'))
+  // Private event: people picked from the business's past guests (Jordan, Dec 16 #11).
+  const [invitedUids, setInvitedUids] = useState<string[]>(() => experience?.invitedUids ?? [])
+  const [pastGuests, setPastGuests] = useState<{ uid: string; name: string }[] | null>(null)
   const [menuRows, setMenuRows] = useState<{ key: string; label: string; url: string; type: 'pdf' | 'image' }[]>(() => {
     const saved = (experience?.menus ?? []).filter((m) => m?.url)
     const rows = saved.length ? saved : experience?.menuUrl ? [{ label: '', url: experience.menuUrl, type: experience.menuType || 'image' as const }] : []
@@ -581,6 +584,12 @@ export default function ExperienceModal({ providerId, storageUid, companyId, com
       return { mainCategory: c.main, subcategory: c.sub }
     })(),
   }))
+  const isPrivate = !!form.private
+  useEffect(() => {
+    if (!isPrivate || pastGuests || !companyId) return
+    adminApi<{ guests: { uid: string; name: string }[] }>('GET', `/api/partner/guests?companyId=${encodeURIComponent(companyId)}`)
+      .then((r) => setPastGuests(r.guests)).catch(() => setPastGuests([]))
+  }, [isPrivate, pastGuests, companyId])
   const [groups, setGroups] = useState<(OptionGroup & { options: (Option & { _isNew?: boolean })[] })[]>(() => {
     if (!experience?.optionGroups?.length) return []
     // Options open in their saved order (cheapest first), not document-id order.
@@ -779,7 +788,8 @@ export default function ExperienceModal({ providerId, storageUid, companyId, com
     const appHours = availabilityFromSchedule(scheduleType, schedule)
     const menus = menuRows.filter((m) => m.url).map((m) => ({ label: m.label.trim().slice(0, 40), url: m.url, type: m.type }))
     const invitedPhones = form.private ? [...new Set(invitedText.split(/[\n,;]+/).map((v) => v.replace(/[^\d+]/g, '')).filter((v) => /^\+?\d{7,15}$/.test(v)).map((v) => (v.startsWith('+') ? v : `+${v}`)))].slice(0, 500) : []
-    const extraFields = { private: !!form.private, invitedPhones, allowRecurring: !isOneTime && !!form.allowRecurring, womenOnly: !!form.womenOnly, totalSpots: form.totalSpots && form.totalSpots > 0 ? Math.round(form.totalSpots) : null, spotsAlertEvery: form.spotsAlertEvery && form.spotsAlertEvery >= 5 ? Math.round(form.spotsAlertEvery) : null, locationId: form.locationId ?? null, locationName: form.locationId ? (form.locationName ?? null) : null }
+    const dayUse = isStay && form.dayUse && form.dayUse.prices.some((r) => r.price > 0) ? { from: form.dayUse.from || '09:00', until: form.dayUse.until || '18:00', prices: form.dayUse.prices.filter((r) => r.guests > 0 && r.price > 0).sort((a, b) => a.guests - b.guests) } : null
+    const extraFields = { private: !!form.private, invitedPhones, invitedUids: form.private ? invitedUids.slice(0, 2000) : [], dayUse, allowRecurring: !isOneTime && !!form.allowRecurring, womenOnly: !!form.womenOnly, totalSpots: form.totalSpots && form.totalSpots > 0 ? Math.round(form.totalSpots) : null, spotsAlertEvery: form.spotsAlertEvery && form.spotsAlertEvery >= 5 ? Math.round(form.spotsAlertEvery) : null, locationId: form.locationId ?? null, locationName: form.locationId ? (form.locationName ?? null) : null }
     const menuFields = { menus, menuUrl: menus[0]?.url ?? null, menuType: menus[0]?.type ?? null }
     await onSave(
       { ...form, ...menuFields, ...extraFields, allowOthersJoining: form.allowOthersJoining !== false, scheduleType, minGuests, maxGuests, eventDate, eventEnd, schedule, optionGroups, providerId, companyId, status, active: status === 'published',
@@ -1142,6 +1152,25 @@ export default function ExperienceModal({ providerId, storageUid, companyId, com
                 <div><label style={miniLabel}>{T.minNights}</label><Stepper value={form.minNights || 1} onChange={(v) => set('minNights', v)} /></div>
               </div>
               <p style={{ ...hintStyle, margin: '0.5rem 0 0' }}>{T.stayHint}</p>
+              {/* Jordan, Dec 16 #5: the room for the day, without a night. */}
+              {!form.dayUse ? (
+                <button type="button" onClick={() => set('dayUse', { from: '09:00', until: '18:00', prices: [{ guests: 1, price: 0 }, { guests: 2, price: 0 }] })}
+                  style={{ marginTop: '0.75rem', background: 'none', border: '1px dashed var(--db-border-gold)', borderRadius: '0.5rem', color: 'var(--db-gold)', fontFamily: 'var(--font-sans)', fontSize: '0.75rem', padding: '0.45rem 0.8rem', cursor: 'pointer' }}>{T.dayUseAdd}</button>
+              ) : (
+                <div style={{ marginTop: '0.75rem', padding: '0.625rem', borderRadius: '0.375rem', background: 'var(--db-bg-banner)' }}>
+                  <span style={miniLabel}>{T.dayUseTitle}</span>
+                  <p style={{ ...hintStyle, margin: '0 0 0.5rem' }}>{T.dayUseHint}</p>
+                  <div style={{ display: 'flex', gap: '1rem', flexWrap: 'wrap', alignItems: 'flex-end' }}>
+                    <div><label style={miniLabel}>{T.dayUseFrom}</label>{timeInput(form.dayUse.from, (v) => set('dayUse', { ...form.dayUse!, from: v }))}</div>
+                    <div><label style={miniLabel}>{T.dayUseUntil}</label>{timeInput(form.dayUse.until, (v) => set('dayUse', { ...form.dayUse!, until: v }))}</div>
+                    {form.dayUse.prices.map((r, ri) => (
+                      <div key={ri}><label style={miniLabel}>{r.guests} {T.occGuests}</label>
+                        <PriceInput compact value={r.price || 0} onChange={(v) => set('dayUse', { ...form.dayUse!, prices: form.dayUse!.prices.map((x, j) => (j === ri ? { ...x, price: v || 0 } : x)) })} /></div>
+                    ))}
+                    <button type="button" onClick={() => set('dayUse', null)} style={{ background: 'none', border: '1px solid var(--db-border)', borderRadius: '0.5rem', color: 'var(--db-text-muted)', fontFamily: 'var(--font-sans)', fontSize: '0.75rem', padding: '0.45rem 0.8rem', cursor: 'pointer' }}>{T.seasonRemove}</button>
+                  </div>
+                </div>
+              )}
             </>
           ) : (
             <>
@@ -1360,6 +1389,24 @@ export default function ExperienceModal({ providerId, storageUid, companyId, com
           <input type="checkbox" checked={!!form.private} style={{ accentColor: 'var(--db-gold)' }} onChange={(e) => set('private', e.target.checked)} />
           {T.privateEvent} <span style={{ fontSize: '0.6875rem', color: 'var(--db-text-muted)' }}>{T.privateHint}</span>
         </label>
+        {form.private && pastGuests && pastGuests.length > 0 && (
+          <div style={{ padding: '0.625rem', borderRadius: '0.375rem', background: 'var(--db-bg-banner)' }}>
+            <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', flexWrap: 'wrap', marginBottom: '0.375rem' }}>
+              <span style={{ ...miniLabel, marginBottom: 0 }}>{T.pastGuests}</span>
+              <span style={{ ...hintStyle, margin: 0 }}>{T.pastCount(invitedUids.filter((u) => pastGuests.some((g) => g.uid === u)).length)}</span>
+              <button type="button" onClick={() => setInvitedUids(pastGuests.map((g) => g.uid))} style={{ marginLeft: 'auto', background: 'none', border: '1px solid var(--db-border)', borderRadius: '0.5rem', color: 'var(--db-text-muted)', fontFamily: 'var(--font-sans)', fontSize: '0.75rem', padding: '0.3rem 0.7rem', cursor: 'pointer' }}>{T.pastAll}</button>
+              <button type="button" onClick={() => setInvitedUids([])} style={{ background: 'none', border: '1px solid var(--db-border)', borderRadius: '0.5rem', color: 'var(--db-text-muted)', fontFamily: 'var(--font-sans)', fontSize: '0.75rem', padding: '0.3rem 0.7rem', cursor: 'pointer' }}>{T.pastNone}</button>
+            </div>
+            <div style={{ maxHeight: '9rem', overflowY: 'auto', display: 'grid', gap: '0.125rem' }}>
+              {pastGuests.map((g) => (
+                <label key={g.uid} style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', cursor: 'pointer', fontFamily: 'var(--font-sans)', fontSize: '0.8125rem', color: 'var(--db-text)' }}>
+                  <input type="checkbox" checked={invitedUids.includes(g.uid)} style={{ accentColor: 'var(--db-gold)' }}
+                    onChange={(e) => setInvitedUids(e.target.checked ? [...invitedUids, g.uid] : invitedUids.filter((u) => u !== g.uid))} />{g.name}
+                </label>
+              ))}
+            </div>
+          </div>
+        )}
         {form.private && (
           <textarea aria-label={T.invited} placeholder={`${T.invited}\n+221 77 000 00 00`} value={invitedText} onChange={(e) => setInvitedText(e.target.value)} style={{ ...inputStyle, height: '5.5rem', resize: 'vertical' }} />
         )}
@@ -1502,6 +1549,33 @@ export default function ExperienceModal({ providerId, storageUid, companyId, com
                     {/* Eric (Dec 6): a price per number of guests, like a
                         hotel rate card. `price` follows the smallest party so
                         the sort and the "from" price stay right. */}
+                    {/* Jordan, Dec 16 #4: a child's price that follows the meal plan. */}
+                    {g.kind === 'extra_guests' && (() => {
+                      const rows = o.pricesByPlan || []
+                      const planSets = groups.filter((x) => x.id !== g.id && guestPricesAllowed(x) && x.options.some((p) => p.name.trim()))
+                      const btn: React.CSSProperties = { background: 'none', border: '1px dashed var(--db-border-gold)', borderRadius: '0.5rem', color: 'var(--db-gold)', fontFamily: 'var(--font-sans)', fontSize: '0.75rem', padding: '0.45rem 0.8rem', cursor: 'pointer' }
+                      if (rows.length === 0) return planSets.length === 0 ? null : (
+                        <div style={{ marginTop: '0.5rem', display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+                          {planSets.map((ps) => (
+                            <button key={ps.id} type="button" style={btn}
+                              onClick={() => updateOptionAt(g.id, i, { pricesByPlan: ps.options.filter((p) => p.name.trim()).map((p) => ({ optionId: p.id ?? null, plan: p.name.trim(), price: o.price || 0 })) })}>{T.byPlanAdd(ps.name || '…')}</button>
+                          ))}
+                        </div>
+                      )
+                      return (
+                        <div style={{ marginTop: '0.625rem', padding: '0.625rem', borderRadius: '0.375rem', background: 'var(--db-bg-banner)' }}>
+                          <span style={miniLabel}>{T.byPlanTitle}</span>
+                          <p style={{ ...hintStyle, margin: '0 0 0.5rem' }}>{T.byPlanHint}</p>
+                          {rows.map((r, ri) => (
+                            <div key={ri} style={{ display: 'grid', gridTemplateColumns: 'minmax(120px,1fr) minmax(110px,1fr)', gap: '0.5rem', alignItems: 'center', marginBottom: '0.5rem' }}>
+                              <span style={{ fontFamily: 'var(--font-sans)', fontSize: '0.8125rem', color: 'var(--db-text)' }}>{r.plan}</span>
+                              <PriceInput compact value={r.price || 0} onChange={(v) => updateOptionAt(g.id, i, { pricesByPlan: rows.map((x, j) => (j === ri ? { ...x, price: v || 0 } : x)) })} />
+                            </div>
+                          ))}
+                          <button type="button" onClick={() => updateOptionAt(g.id, i, { pricesByPlan: null })} style={{ background: 'none', border: '1px solid var(--db-border)', borderRadius: '0.5rem', color: 'var(--db-text-muted)', fontFamily: 'var(--font-sans)', fontSize: '0.75rem', padding: '0.45rem 0.8rem', cursor: 'pointer' }}>{T.seasonRemove}</button>
+                        </div>
+                      )
+                    })()}
                     {guestPricesAllowed(g) && (() => {
                       const rows = o.occupancyPrices || []
                       const setRows = (next: { guests: number; price: number }[]) => {
