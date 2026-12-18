@@ -151,6 +151,45 @@ time-based mails (12h partner reminder, member day-before reminder).
 Every dashboard change that touches documents/rules/indexes the app consumes
 gets a line here, newest first. Pure-UI dashboard changes are never listed.
 
+- 2026-12-18 ⚠ **Apps and server, Jordan's Dec 17 Night list (#30 to #48): fields the
+  dashboard should write.** Everything is optional; with nothing set the apps
+  fall back as written below. Server d21.
+  - **`options.entryIncluded`** (boolean). Shows "Entry included" at checkout
+    (#30). Unset: a table, or a name with "+ entry" / "entrée incluse", counts.
+  - **`options.requiresTable`** (boolean). "Extra guest at VIP table": only shown
+    once a table is picked, 4 per table, in checkout and Add to my booking; the
+    server refuses it without a table (#31). Unset: the name decides.
+  - **`experiences.requireTicketWhenNoFree`** (boolean, #32). When no free
+    ticket is left (sold out, paused or past `availableUntil`), a checkout must
+    hold a ticket, a table or an option with entry. Unset = on for listings
+    with a tickets set; `false` switches it off.
+  - **`options.bottleMode`** `"guest_picks"` | `"set"`, **`options.bottles`**
+    (string[]), **`options.bottlesIncluded`** (number, default 3) on a VIP table
+    (#48). `set` = fixed bottles shown on the option, ticket and booking (lines
+    "Bottles: Absolut, Jack Daniel's, Moët", `groupId: "vip-bottles"`).
+    `guest_picks` = the guest picks each bottle from `bottles` (else Tequila,
+    Whiskey, Vodka, Champagne).
+  - **`experiences.palmeraCurated`** (boolean, #40). Palm logo top left on the
+    card and photo, and the "Palmera curated" filter. Unset: listings by
+    Palmera Nights count.
+  - **`config/weatherRules`** = `{ sunny: [], rainy: [], evening: [] }` words or
+    subcategory ids (#43, your item 31). Unset: the apps' own lists. Weather
+    from Open-Meteo by the member's city or position, every 30 minutes.
+  - **`bookings.lang`** `"en"` | `"fr"` on every booking (#44), written by the
+    app and filled by the server (`onBookingLang`) from the profile.
+  - **Bills (#46).** `bills.instalments` = `[{ percent, dueDate }]`, 2 to 4 rows
+    adding up to 100, set by the business (absent = pay in full). The server
+    charges the next instalment and keeps `bills.instProgress[uid] = { base,
+    paid: [amounts] }`; the lines are marked paid with the last one; a payer
+    who started can no longer change lines. Bank transfer: `payBill` with
+    `channel: "bank"` holds the share 14 days and writes `bills.transfers[payId]
+    = { uid, amountXof, reference, status: "awaiting_transfer" }` plus
+    `bill_payments/{payId}` (`provider: "bank"`); admins get an alert. When the
+    money arrives a Palmera admin calls **POST `/confirmBankTransfer { payId }`**
+    (needs a button in the admin bills page). Bank details shown to the payer:
+    **`config/bankDetails`** = `{ accountName, bankName, iban, rib, swift, note }`
+    (please fill; nothing is shown until it exists).
+
 - 2026-12-17 ⚠ **Jordan's Dec 16 dashboard list: new fields the apps do
   not read yet.** All additive and optional; no rules change; nothing
   existing changed shape. Until the apps read them, nothing changes for guests.
