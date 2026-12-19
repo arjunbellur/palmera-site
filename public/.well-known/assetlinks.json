@@ -1,0 +1,10 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.palmeraexp.app",
+      "sha256_cert_fingerprints": ["10:EC:5A:AB:83:68:AC:5F:96:5E:2C:E2:87:DD:7F:98:4C:EC:8E:DC:CF:F0:7C:C4:BA:D8:15:CB:99:F5:1C:A1"]
+    }
+  }
+]
