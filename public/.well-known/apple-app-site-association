@@ -1,0 +1,19 @@
+{
+  "applinks": {
+    "apps": [],
+    "details": [
+      {
+        "appID": "G2AKTQNVG2.com.palmeraexp.app",
+        "paths": [
+          "/l/*",
+          "NOT /.well-known/*"
+        ]
+      }
+    ]
+  },
+  "webcredentials": {
+    "apps": [
+      "G2AKTQNVG2.com.palmeraexp.app"
+    ]
+  }
+}

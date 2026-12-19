@@ -1,0 +1,100 @@
+'use client'
+
+// Jordan, Dec 19 #55: every listing has its own web link,
+// https://www.palmeraexp.com/l/<listing id>. With the app installed the link
+// opens the listing in the app (Universal Links / App Links, see
+// public/.well-known). Without it, this page shows the listing and sends the
+// visitor to their store.
+import { useEffect, useState } from 'react'
+import { useParams } from 'next/navigation'
+import { doc, getDoc } from 'firebase/firestore'
+import { db } from '@/lib/firebase'
+
+const APP_STORE = 'https://apps.apple.com/app/palmera/id6784757513'
+const PLAY = 'https://play.google.com/store/apps/details?id=com.palmeraexp.app'
+
+type Listing = { title: string; city?: string; image?: string; location?: string }
+
+function platform(): 'ios' | 'android' | 'other' {
+  if (typeof navigator === 'undefined') return 'other'
+  const ua = navigator.userAgent || ''
+  if (/iPhone|iPad|iPod/i.test(ua)) return 'ios'
+  if (/Android/i.test(ua)) return 'android'
+  return 'other'
+}
+
+export default function ListingLink() {
+  const params = useParams<{ id: string }>()
+  const id = String(params?.id || '')
+  const [listing, setListing] = useState<Listing | null>(null)
+  const [missing, setMissing] = useState(false)
+  const [fr, setFr] = useState(true)
+
+  useEffect(() => {
+    setFr(!/^en/i.test(navigator.language || ''))
+    if (!id) return
+    getDoc(doc(db, 'experiences', id)).then((s) => {
+      if (!s.exists()) { setMissing(true); return }
+      const d = s.data() as Record<string, unknown>
+      const pics = (d.gallery || d.images || d.photos) as string[] | undefined
+      setListing({
+        title: String(d.title || 'Palmera'),
+        city: d.city ? String(d.city) : undefined,
+        location: d.locationName ? String(d.locationName) : (d.location ? String(d.location) : undefined),
+        image: (Array.isArray(pics) && pics[0]) || (d.image as string) || (d.imageUrl as string) || undefined,
+      })
+    }).catch(() => setMissing(true))
+  }, [id])
+
+  // Try the app first; still here after a moment means it isn't installed.
+  useEffect(() => {
+    const p = platform()
+    if (!id || p === 'other') return
+    const store = p === 'ios' ? APP_STORE : PLAY
+    const t = setTimeout(() => { if (!document.hidden) window.location.href = store }, 1800)
+    if (p === 'android') {
+      window.location.href = `intent://l/${encodeURIComponent(id)}#Intent;scheme=palmera;package=com.palmeraexp.app;S.browser_fallback_url=${encodeURIComponent(PLAY)};end`
+    } else {
+      window.location.href = `palmera://l/${encodeURIComponent(id)}`
+    }
+    return () => clearTimeout(t)
+  }, [id])
+
+  const openApp = () => {
+    const p = platform()
+    if (p === 'android') {
+      window.location.href = `intent://l/${encodeURIComponent(id)}#Intent;scheme=palmera;package=com.palmeraexp.app;S.browser_fallback_url=${encodeURIComponent(PLAY)};end`
+    } else {
+      window.location.href = `palmera://l/${encodeURIComponent(id)}`
+      setTimeout(() => { if (!document.hidden) window.location.href = APP_STORE }, 1500)
+    }
+  }
+
+  const btn: React.CSSProperties = { display: 'block', textAlign: 'center', padding: '14px 18px', borderRadius: 999, fontWeight: 600, textDecoration: 'none', fontSize: 15 }
+  return (
+    <main style={{ minHeight: '100vh', background: '#0E1A2B', color: '#F5F1EA', display: 'flex', justifyContent: 'center', padding: 24 }}>
+      <div style={{ width: '100%', maxWidth: 420 }}>
+        <p style={{ fontFamily: 'var(--font-mono), monospace', letterSpacing: '0.18em', fontSize: 12, color: '#C9A24B', margin: '12px 0 18px' }}>PALMERA</p>
+        {listing?.image && (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={listing.image} alt="" style={{ width: '100%', aspectRatio: '4 / 3', objectFit: 'cover', borderRadius: 20 }} />
+        )}
+        <h1 style={{ fontSize: 28, lineHeight: 1.2, margin: '18px 0 6px', fontFamily: 'var(--font-serif), serif' }}>
+          {missing ? (fr ? 'Annonce introuvable' : 'Listing not found') : (listing?.title || '…')}
+        </h1>
+        {(listing?.location || listing?.city) && (
+          <p style={{ opacity: 0.7, margin: 0 }}>{listing?.location || listing?.city}</p>
+        )}
+        <div style={{ display: 'grid', gap: 10, marginTop: 26 }}>
+          {!missing && (
+            <button onClick={openApp} style={{ ...btn, border: 'none', background: '#C9A24B', color: '#0E1A2B', cursor: 'pointer' }}>
+              {fr ? "Ouvrir dans l'app Palmera" : 'Open in the Palmera app'}
+            </button>
+          )}
+          <a href={APP_STORE} style={{ ...btn, border: '1px solid rgba(201,162,75,0.6)', color: '#F5F1EA' }}>App Store</a>
+          <a href={PLAY} style={{ ...btn, border: '1px solid rgba(201,162,75,0.6)', color: '#F5F1EA' }}>Google Play</a>
+        </div>
+      </div>
+    </main>
+  )
+}

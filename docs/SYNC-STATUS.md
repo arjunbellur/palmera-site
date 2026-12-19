@@ -196,6 +196,12 @@ gets a line here, newest first. Pure-UI dashboard changes are never listed.
     `{ "payId": "<the transfer's payId from bills/{id}.transfers>" }`. 200 `{ok:true}`
     settles it like a card payment (instalments included); 401/403 if not admin,
     404 unknown payId, 409 already settled or cancelled.
+  - **#55 listing links (site code, small)**: new page `src/app/l/[id]/page.tsx`
+    (palmeraexp.com/l/<experience id>: tries the app, else the store) and
+    `public/.well-known/apple-app-site-association` (paths `/l/*` only) with a JSON
+    content type in `vercel.json`. iOS 1.94 lists `applinks:palmeraexp.com` and
+    `www.palmeraexp.com`, so those links open the listing in the app. The apps now
+    share listings as `https://www.palmeraexp.com/l/<id>`.
   - Launch Party option names, descriptions and group names now have French
     (`nameFr`, `descriptionFr`, `optionGroups[].nameFr`), filled by the server on
     every save. Leave `nameFr` empty to let the server fill it; anything you write
