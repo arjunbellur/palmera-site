@@ -33,7 +33,8 @@ service cloud.firestore {
     // ── Team roles (2026-12-13) ─────────────────────────────────────────────
     // A business has ONE owner (companies.providerId) and a team. A team
     // member's access is the doc staff_access/{companyId}_{uid}; its `role` is
-    // 'admin' | 'manager' | 'door'. Owner: everything. Admin: everything
+    // 'admin' | 'manager' | 'door' | 'bartender' | 'waiter' (Dec 19: the bar
+    // team scans drinks, isDoorStaff covers event_orders). Owner: everything. Admin: everything
     // except payout details and payouts. Manager: reservations and listings,
     // no money. Door: reads the reservations and checks guests in.
     function hasTeamRole(companyId, roles) {
@@ -96,7 +97,7 @@ service cloud.firestore {
     match /companies/{companyId} {
       allow read: if signedIn() && (resource.data.providerId == request.auth.uid || isAdmin());
       // Team members read the business they belong to.
-      allow get: if hasTeamRole(companyId, ['admin', 'manager', 'door']);
+      allow get: if hasTeamRole(companyId, ['admin', 'manager', 'door', 'bartender', 'waiter']);
       // A provider creates their own company, but can NOT self-activate it.
       allow create: if signedIn()
                     && request.resource.data.providerId == request.auth.uid
@@ -666,13 +667,13 @@ service cloud.firestore {
                     && request.resource.data.providerId ==
                        get(/databases/$(database)/documents/companies/$(request.resource.data.companyId)).data.providerId
                     && request.resource.data.uid == null
-                    && request.resource.data.role in ['admin', 'manager', 'door']
+                    && request.resource.data.role in ['admin', 'manager', 'door', 'bartender', 'waiter']
                     && request.resource.data.status == 'active';
       // Managers of the team change role and status; the business is fixed.
       allow update: if signedIn()
                     && (resource.data.providerId == request.auth.uid || canManageTeam(resource.data.companyId))
                     && keep('companyId') && keep('providerId')
-                    && request.resource.data.role in ['admin', 'manager', 'door'];
+                    && request.resource.data.role in ['admin', 'manager', 'door', 'bartender', 'waiter'];
       // The invited person ACCEPTS: sets uid to their own, nothing else…
       allow update: if signedIn()
                     && resource.data.uid == null
@@ -699,7 +700,7 @@ service cloud.firestore {
       allow create: if signedIn()
                     && id == request.resource.data.companyId + '_' + request.auth.uid
                     && request.resource.data.uid == request.auth.uid
-                    && request.resource.data.role in ['admin', 'manager', 'door']
+                    && request.resource.data.role in ['admin', 'manager', 'door', 'bartender', 'waiter']
                     && request.resource.data.role == get(/databases/$(database)/documents/staff/$(request.resource.data.staffDocId)).data.role
                     && get(/databases/$(database)/documents/staff/$(request.resource.data.staffDocId)).data.companyId == request.resource.data.companyId
                     && get(/databases/$(database)/documents/staff/$(request.resource.data.staffDocId)).data.status == 'active'
@@ -707,7 +708,7 @@ service cloud.firestore {
                         || (get(/databases/$(database)/documents/staff/$(request.resource.data.staffDocId)).data.uid == null
                             && inviteIsMine(get(/databases/$(database)/documents/staff/$(request.resource.data.staffDocId)).data)));
       allow update: if canManageTeam(resource.data.companyId)
-                    && request.resource.data.role in ['admin', 'manager', 'door']
+                    && request.resource.data.role in ['admin', 'manager', 'door', 'bartender', 'waiter']
                     && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['role', 'updatedAt']);
       allow delete: if signedIn() && (resource.data.uid == request.auth.uid
                     || canManageTeam(resource.data.companyId));

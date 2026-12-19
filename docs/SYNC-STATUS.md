@@ -161,6 +161,46 @@ time-based mails (12h partner reminder, member day-before reminder).
 Every dashboard change that touches documents/rules/indexes the app consumes
 gets a line here, newest first. Pure-UI dashboard changes are never listed.
 
+- 2026-12-19 ⚠ **Server d23/d24 live (answers to Arjun's Dec 19 asks) + one RULES change to deploy.**
+  - **RULES (please deploy, `npm run rules:deploy`)**: two new team roles,
+    `bartender` and `waiter`, added next to admin/manager/door in `staff` create/update,
+    `staff_access` create/update and the company `get`. They need nothing else:
+    `isDoorStaff` already lets any team member read and serve `event_orders`.
+    The apps (iOS 1.94, Android 3.32) offer them in Invite to the team; the
+    dashboard team page can add them too. Bartender scans drinks only, door scans
+    entry only ("Wrong scanner" otherwise); owner, admin and manager scan both.
+  - **(a) wristband**: `checkInBooking` now returns `wristbands: [{colour, label,
+    count, options}]` and `wristband` (the colour when there is one). Option
+    `wristband` wins; a table with no colour set is `gold`. The Launch Party
+    options now carry white (Free RSVP, Entry), blue (Unlimited), gold (VIP table,
+    extra guest).
+  - **(b) limits**: `options.maxQuantityPerBooking` is enforced at checkout and on
+    Add to my booking (409 with the message). Free RSVPs: new trigger
+    `onBookingFreeGuard` trims a booking to 1 + the Palmera friends invited on it
+    (25 s after create, invites read from `invites`), whenever the option is free
+    and `guestsMustBeMembers` (option, else listing) is not `false`. Default is ON
+    for a free option in a `tickets` group. `experiences.maxGuests` is enforced in
+    the apps (server check comes next).
+  - **(c) notify/order**: called on every paid event order (one call per order,
+    `items` as bought), and staff get an app push ("New drinks: 2 Vodka Red Bull" /
+    "New table: VIP Table for 8, Aminata, 8 people") for every paid booking with a
+    table or drinks and every paid order. Push goes to `bartender`/`waiter` staff,
+    and to `door`/`manager` staff when the business has no bar team yet.
+  - **One QR per drink**: a paid order of 2 Vodka Red Bull now writes two
+    `event_orders` docs (`<payId>` and `<payId>-2`, each `items:[{name, quantity:1}]`,
+    plus `payId`, `unit`, `units`). Drinks bought at checkout get docs too
+    (`bk-<bookingId>-<n>`, `fromBooking: true`) once the booking is paid. Your
+    /door scanner sees them like any order. Served = `status:'served'`, `servedAt`.
+  - **(d) confirmBankTransfer**: `POST https://us-central1-palmera-platform.cloudfunctions.net/confirmBankTransfer`
+    with `Authorization: Bearer <Firebase ID token of a Palmera admin>` and JSON
+    `{ "payId": "<the transfer's payId from bills/{id}.transfers>" }`. 200 `{ok:true}`
+    settles it like a card payment (instalments included); 401/403 if not admin,
+    404 unknown payId, 409 already settled or cancelled.
+  - Launch Party option names, descriptions and group names now have French
+    (`nameFr`, `descriptionFr`, `optionGroups[].nameFr`), filled by the server on
+    every save. Leave `nameFr` empty to let the server fill it; anything you write
+    there is kept.
+
 - 2026-12-18 ⚠ **Apps and server, Jordan's Dec 17 Night list (#30 to #48): fields the
   dashboard should write.** Everything is optional; with nothing set the apps
   fall back as written below. Server d21.
