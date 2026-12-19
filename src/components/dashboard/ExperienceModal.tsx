@@ -10,6 +10,7 @@
 //  2. Pricing is shown with a live example of what a party of friends pays and
 //     what each person's split is, so partners see their listing the way guests
 //     will experience it.
+import OptionExtras from './OptionExtras'
 import { useEffect, useState } from 'react'
 import PhotoUpload from './PhotoUpload'
 import MenuUpload from './MenuUpload'
@@ -526,6 +527,8 @@ function Stepper({ value, min = 1, onChange, noLimit, noLimitLabel, unlimitedLab
 
 export default function ExperienceModal({ providerId, storageUid, companyId, companyName, commissionRate, defaultCategory, companyCategories, defaultCity, experience, existingOptions, onSave, onClose }: ExperienceModalProps) {
   const uploadUid = storageUid || providerId
+  // An admin authoring for a partner uploads into their own folder.
+  const isAdmin = !!storageUid && storageUid !== providerId
   const locale = useLocale()
   useEscape(onClose)
   const T = M[locale]
@@ -789,7 +792,7 @@ export default function ExperienceModal({ providerId, storageUid, companyId, com
     const menus = menuRows.filter((m) => m.url).map((m) => ({ label: m.label.trim().slice(0, 40), url: m.url, type: m.type }))
     const invitedPhones = form.private ? [...new Set(invitedText.split(/[\n,;]+/).map((v) => v.replace(/[^\d+]/g, '')).filter((v) => /^\+?\d{7,15}$/.test(v)).map((v) => (v.startsWith('+') ? v : `+${v}`)))].slice(0, 500) : []
     const dayUse = isStay && form.dayUse && form.dayUse.prices.some((r) => r.price > 0) ? { from: form.dayUse.from || '09:00', until: form.dayUse.until || '18:00', prices: form.dayUse.prices.filter((r) => r.guests > 0 && r.price > 0).sort((a, b) => a.guests - b.guests) } : null
-    const extraFields = { private: !!form.private, invitedPhones, invitedUids: form.private ? invitedUids.slice(0, 2000) : [], dayUse, allowRecurring: !isOneTime && !!form.allowRecurring, womenOnly: !!form.womenOnly, totalSpots: form.totalSpots && form.totalSpots > 0 ? Math.round(form.totalSpots) : null, spotsAlertEvery: form.spotsAlertEvery && form.spotsAlertEvery >= 5 ? Math.round(form.spotsAlertEvery) : null, locationId: form.locationId ?? null, locationName: form.locationId ? (form.locationName ?? null) : null }
+    const extraFields = { private: !!form.private, invitedPhones, invitedUids: form.private ? invitedUids.slice(0, 2000) : [], dayUse, allowRecurring: !isOneTime && !!form.allowRecurring, womenOnly: !!form.womenOnly, guestsMustBeMembers: !!form.guestsMustBeMembers, requireTicketWhenNoFree: isOneTime ? form.requireTicketWhenNoFree !== false : null, ...(isAdmin ? { palmeraCurated: !!form.palmeraCurated } : {}), totalSpots: form.totalSpots && form.totalSpots > 0 ? Math.round(form.totalSpots) : null, spotsAlertEvery: form.spotsAlertEvery && form.spotsAlertEvery >= 5 ? Math.round(form.spotsAlertEvery) : null, locationId: form.locationId ?? null, locationName: form.locationId ? (form.locationName ?? null) : null }
     const menuFields = { menus, menuUrl: menus[0]?.url ?? null, menuType: menus[0]?.type ?? null }
     await onSave(
       { ...form, ...menuFields, ...extraFields, allowOthersJoining: form.allowOthersJoining !== false, scheduleType, minGuests, maxGuests, eventDate, eventEnd, schedule, optionGroups, providerId, companyId, status, active: status === 'published',
@@ -1069,6 +1072,22 @@ export default function ExperienceModal({ providerId, storageUid, companyId, com
         <input type="checkbox" checked={!!form.womenOnly} style={{ accentColor: 'var(--db-gold)' }}
           onChange={(e) => set('womenOnly', e.target.checked)} />{T.womenOnly}
       </label>
+      <label style={{ display: 'flex', gap: '0.625rem', alignItems: 'center', margin: '0 0 1rem', cursor: 'pointer', fontFamily: 'var(--font-sans)', fontSize: '0.8125rem', color: 'var(--db-text)' }}>
+        <input type="checkbox" checked={!!form.guestsMustBeMembers} style={{ accentColor: 'var(--db-gold)' }}
+          onChange={(e) => set('guestsMustBeMembers', e.target.checked)} />{locale === 'fr' ? 'Chaque invité doit être sur Palmera' : 'Every guest must be on Palmera'}
+      </label>
+      {isOneTime && (
+        <label style={{ display: 'flex', gap: '0.625rem', alignItems: 'center', margin: '0 0 1rem', cursor: 'pointer', fontFamily: 'var(--font-sans)', fontSize: '0.8125rem', color: 'var(--db-text)' }}>
+        <input type="checkbox" checked={form.requireTicketWhenNoFree !== false} style={{ accentColor: 'var(--db-gold)' }}
+          onChange={(e) => set('requireTicketWhenNoFree', e.target.checked)} />{locale === 'fr' ? 'Billet obligatoire quand il n’y a plus d’option gratuite' : 'Ticket required once no free option is left'}
+      </label>
+      )}
+      {isAdmin && (
+        <label style={{ display: 'flex', gap: '0.625rem', alignItems: 'center', margin: '0 0 1rem', cursor: 'pointer', fontFamily: 'var(--font-sans)', fontSize: '0.8125rem', color: 'var(--db-text)' }}>
+        <input type="checkbox" checked={!!form.palmeraCurated} style={{ accentColor: 'var(--db-gold)' }}
+          onChange={(e) => set('palmeraCurated', e.target.checked)} />{'Palmera Curated'}
+      </label>
+      )}
       {/* Dec 7 checklist: a live "Spots left" counter in the app, and a push to
           followers and people who saved it each time it drops by N. */}
       <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap', margin: '0 0 1rem' }}>
@@ -1711,6 +1730,7 @@ export default function ExperienceModal({ providerId, storageUid, companyId, com
                         )
                       })()}
                     </div>
+                    <OptionExtras o={o} kind={g.kind} locale={locale} experienceId={experience?.id} onChange={(patch) => updateOptionAt(g.id, i, patch)} />
                     {/* Photos are the exception, not the rule (room types yes, drink
                         packages no) — keep them folded until asked for. */}
                     {(o.img || (o.gallery?.length ?? 0) > 0 || photoOpen[optKey]) ? (

@@ -2,7 +2,7 @@
 // ticket type, the add-ons, whether it is paid, and how many of the party
 // are already in. Pure: the same reading on the Door screen, the partner's
 // scanner and in tests.
-import type { Booking, BookingSelection, EventOrder, OptionGroup } from './schema'
+import type { Booking, BookingSelection, EventOrder, Option, OptionGroup } from './schema'
 
 export type TicketKind = 'table' | 'ticket' | 'entry' | 'reservation'
 export type TicketTag = 'table' | 'entry' | 'drinks'
@@ -19,6 +19,8 @@ export interface TicketSummary {
   groupSize: number
   checkedIn: number
   tags: TicketTag[]
+  /** Wristbands to hand out (Dec 19 #48): one per option picked that has a colour. */
+  wristbands: { colour: string; quantity: number; name: string }[]
 }
 
 const DRINKS = /unlimited|illimit|open\s*bar|all you can drink|à volonté/i
@@ -30,7 +32,7 @@ export const lineText = (l: TicketLine) => (l.quantity > 1 ? `${l.name} ×${l.qu
  *  tickets). Without them, a pick whose name says "table" is a table and the
  *  rest are add-ons. `isEvent` picks the wording when nothing was chosen:
  *  "Entry only" for an event, a plain reservation otherwise. */
-export function ticketSummary(b: Booking, opts: { groups?: OptionGroup[] | null; isEvent?: boolean; orders?: EventOrder[] } = {}): TicketSummary {
+export function ticketSummary(b: Booking, opts: { groups?: OptionGroup[] | null; isEvent?: boolean; orders?: EventOrder[]; options?: Option[] | null } = {}): TicketSummary {
   const kindOf = new Map((opts.groups ?? []).map((g) => [g.id, g.kind ?? null]))
   const picks = (Array.isArray(b.selections) ? b.selections : []).filter((s) => s && String(s.name || '').trim())
   const tables: TicketLine[] = [], tickets: TicketLine[] = [], addOns: TicketLine[] = []
@@ -61,5 +63,11 @@ export function ticketSummary(b: Booking, opts: { groups?: OptionGroup[] | null;
   const checkedIn = Math.min(groupSize, b.status === 'completed' && seen === 0 ? groupSize : seen)
   const tags: TicketTag[] = [kind === 'table' ? 'table' : 'entry']
   if ([...addOns, ...ordered].some((l) => DRINKS.test(l.name))) tags.push('drinks')
-  return { kind, typeLabel, addOns, ordered, paid, paidShares: shares, groupSize, checkedIn, tags }
+  // The colour set on each option picked; matched by id, else by name.
+  const byId = new Map((opts.options ?? []).map((o) => [o.id, o])), byName = new Map((opts.options ?? []).map((o) => [o.name.trim().toLowerCase(), o]))
+  const wristbands = picks.flatMap((s) => {
+    const o = byId.get(s.optionId) ?? byName.get(String(s.name).trim().toLowerCase())
+    return o?.wristband ? [{ colour: o.wristband, quantity: Math.max(1, Number(s.quantity) || 1), name: o.name }] : []
+  })
+  return { kind, typeLabel, addOns, ordered, paid, paidShares: shares, groupSize, checkedIn, tags, wristbands }
 }

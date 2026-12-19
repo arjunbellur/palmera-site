@@ -32,6 +32,7 @@ import BillsPanel from '@/components/admin/BillsPanel'
 import CompanyLocations from '@/components/admin/CompanyLocations'
 import CompanyPhotos from '@/components/admin/CompanyPhotos'
 import CompanyTeam from '@/components/admin/CompanyTeam'
+import StaffContacts from '@/components/partner/StaffContacts'
 import CompanyReservations from '@/components/admin/CompanyReservations'
 import PushPanel from '@/components/admin/PushPanel'
 import { adminApi } from '@/lib/admin-client'
@@ -415,7 +416,7 @@ export default function AdminCompanyDetailPage({ params }: { params: Promise<{ c
       )}
 
       {tab === 'team' && company.providerId && (
-        <CompanyTeam companyId={companyId} providerId={company.providerId} ownerName={provider?.fullName} ownerEmail={provider?.email} />
+        <><CompanyTeam companyId={companyId} providerId={company.providerId} ownerName={provider?.fullName} ownerEmail={provider?.email} /><StaffContacts key={companyId} companyId={companyId} /></>
       )}
 
       {tab === 'push' && <PushPanel key={companyId} api="/api/admin/push" companyId={companyId} events={experiences.filter((e) => e.status === 'published').map((e) => ({ id: e.id!, title: e.title }))} templates companyName={company?.name || ''} />}

@@ -5,8 +5,8 @@
 // money payable). Native BarcodeDetector where available; jsQR fallback
 // (Safari). Accepts a raw booking id (bk-XXXXXXXX) or any URL containing one.
 import { useEffect, useRef, useState } from 'react'
-import type { Booking, EventOrder, Experience } from '@/lib/schema'
-import { getExperience } from '@/lib/firestore'
+import type { Booking, EventOrder, Experience, Option } from '@/lib/schema'
+import { getExperience, getOptions } from '@/lib/firestore'
 import { ticketSummary, lineText, type TicketTag } from '@/lib/ticket-summary'
 import { formatAmount, formatDate, toDate } from '@/lib/money'
 import { Chip, PrimaryButton, GhostButton, eyebrow } from './ui'
@@ -48,12 +48,14 @@ export default function TicketScanner({ bookings, locale, onCheckIn, onClose, or
   const [done, setDone] = useState(false)
   // The scanned booking's listing: says which picks are tables or tickets.
   const [listing, setListing] = useState<Experience | null>(null)
+  const [options, setOptions] = useState<Option[]>([])
   const hitExp = hit?.booking?.experienceId || ''
   useEffect(() => {
-    setListing(null)
+    setListing(null); setOptions([])
     if (!hitExp) return
     let live = true
     getExperience(hitExp).then((e) => { if (live) setListing(e) }).catch(() => {})
+    getOptions(hitExp).then((o) => { if (live) setOptions(o) }).catch(() => {})
     return () => { live = false }
   }, [hitExp])
 
@@ -135,7 +137,7 @@ export default function TicketScanner({ bookings, locale, onCheckIn, onClose, or
   const guestSeen = !!(b && hit?.guestId && (b.checkedInGuests || []).includes(hit.guestId))
   // Per-guest tickets: a completed booking is only "used" for a guest whose
   // ticket was already scanned (or for a no-guest code scanned twice).
-  const sum = b ? ticketSummary(b, { groups: listing?.optionGroups, isEvent: listing ? !!listing.eventDate : true, orders }) : null
+  const sum = b ? ticketSummary(b, { groups: listing?.optionGroups, isEvent: listing ? !!listing.eventDate : true, orders, options }) : null
   // One ticket cannot let in more people than the booking paid for.
   const full = !!(b && sum && hit?.guestId && !guestSeen && b.status === 'completed' && sum.checkedIn >= sum.groupSize)
   const verdict: 'ok' | 'used' | 'bad' | 'unknown' | 'order' | null = !hit ? null
@@ -202,6 +204,18 @@ export default function TicketScanner({ bookings, locale, onCheckIn, onClose, or
                   </div>
                   {verdict === 'bad' && <p style={{ fontFamily: 'var(--font-sans)', color: 'var(--pf-alert)', fontSize: '13px', margin: '6px 0 0' }}>{L(`st_${b.status}` as string) || b.status}: {L('scan_not_valid')}</p>}
                   {verdict === 'used' && !full && b.checkedInAt && <p style={{ fontFamily: 'var(--font-sans)', color: 'var(--pf-muted)', fontSize: '12.5px', margin: '6px 0 0' }}>{formatDate(b.checkedInAt, true)}</p>}
+                  {sum.wristbands.map((wb, n) => {
+                    const key = wb.colour.toLowerCase()
+                    const hex: Record<string, [string, string]> = { white: ['#ffffff', '#111111'], blue: ['#2f6fed', '#ffffff'], gold: ['#bb9332', '#111111'] }
+                    const [bg, fg] = hex[key] || ['var(--pf-head)', 'var(--pf-bg, #fff)']
+                    const word = fr ? ({ white: 'BLANC', blue: 'BLEU', gold: 'OR' } as Record<string, string>)[key] || wb.colour.toUpperCase() : wb.colour.toUpperCase()
+                    return (
+                      <div key={n} style={{ background: bg, color: fg, border: '2px solid rgba(0,0,0,0.25)', borderRadius: '12px', padding: '14px 16px', margin: '12px 0 0', fontFamily: 'var(--font-sans)' }}>
+                        <div style={{ fontWeight: 800, fontSize: '24px', letterSpacing: '0.04em', lineHeight: 1.1 }}>{fr ? `BRACELET ${word}` : `${word} WRISTBAND`}{wb.quantity > 1 ? ` ×${wb.quantity}` : ''}</div>
+                        <div style={{ fontSize: '12.5px', opacity: 0.8, marginTop: '3px' }}>{wb.name}</div>
+                      </div>
+                    )
+                  })}
                   <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', margin: '12px 0 10px' }}>
                     {sum.tags.map((tg) => <span key={tg} style={{ background: TAG[tg].bg, color: TAG[tg].fg, fontFamily: 'var(--font-sans)', fontWeight: 700, fontSize: '12px', padding: '5px 11px', borderRadius: '999px' }}>{TAG[tg].label}</span>)}
                   </div>

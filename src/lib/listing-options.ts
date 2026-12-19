@@ -25,6 +25,27 @@ export function tableFields(o: { peopleIncluded?: number | null; peopleMin?: num
   return { peopleIncluded: max ?? min, peopleMin: ranged ? min : null, peopleMax: ranged ? max : null, minimumSpend: o.minimumSpend === true }
 }
 
+const WRIST = ['white', 'blue', 'gold']
+/** Dec 17 to Dec 19 fields, tidied so nothing undefined is stored. */
+export function doorFields(o: Partial<Option>, kind: string | null | undefined) {
+  const counted = kind === 'tables' || kind === 'tickets'
+  const w = String(o.wristband || '').trim().slice(0, 24)
+  const batch = counted && typeof o.releaseBatch === 'number' && o.releaseBatch > 0 ? Math.min(1000, Math.floor(o.releaseBatch)) : null
+  const mode = kind === 'tables' && (o.bottleMode === 'guest_picks' || o.bottleMode === 'set') ? o.bottleMode : null
+  const bottles = mode ? [...new Set((o.bottles || []).map((b) => String(b).trim().slice(0, 60)).filter(Boolean))].slice(0, 30) : []
+  return {
+    wristband: w ? (WRIST.includes(w.toLowerCase()) ? w.toLowerCase() : w) : null,
+    entryIncluded: o.entryIncluded === true,
+    requiresTable: kind === 'extra_guests' && o.requiresTable === true,
+    guestsMustBeMembers: o.guestsMustBeMembers === true,
+    releaseBatch: batch,
+    salesPaused: o.salesPaused === true,
+    bottleMode: mode && bottles.length ? mode : null,
+    bottles: mode && bottles.length ? bottles : null,
+    bottlesIncluded: mode && bottles.length ? Math.min(20, Math.max(1, Math.floor(Number(o.bottlesIncluded) || (mode === 'set' ? bottles.length : 3)))) : null,
+  }
+}
+
 /** Stock for tickets and tables: whole numbers, nothing sold outside without a stock. */
 export function stockFields(o: { stockPerNight?: number | null; soldOutside?: number | null }, counted: boolean) {
   const n = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.min(100_000, Math.floor(v)) : null)
@@ -55,6 +76,7 @@ export function planOptionWrites(existing: Option[], groups: EditorGroups): Opti
                      // app build that does not read the table charges.
                      price: byGuests.length ? byGuests[0].price : raw.price,
                      occupancyPrices: byGuests.length ? byGuests : null,
+                     ...doorFields(raw, g.kind),
                      // A child's price per meal plan (extra guests sets only).
                      pricesByPlan: g.kind === 'extra_guests' && Array.isArray(raw.pricesByPlan) && raw.pricesByPlan.length
                        ? raw.pricesByPlan.filter((r) => r && r.plan && r.price >= 0).map((r) => ({ optionId: r.optionId ?? null, plan: String(r.plan).slice(0, 120), price: Math.round(r.price) })) : null }

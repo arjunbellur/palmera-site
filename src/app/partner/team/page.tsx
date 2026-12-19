@@ -2,6 +2,7 @@
 // Team: who works in this business and what each person may do. The owner and
 // team Admins manage it. Roles are enforced by the Firestore rules; this page
 // only edits the invites those rules read.
+import StaffContacts from '@/components/partner/StaffContacts'
 import { useState } from 'react'
 import { usePartner } from '../PartnerContext'
 import { t } from '../i18n'
@@ -109,6 +110,7 @@ export default function PartnerTeam() {
       </div>
 
       {/* What each role can do */}
+      {company?.id && role === 'owner' && <StaffContacts key={company.id} companyId={company.id} locale={locale} />}
       <div className="pf-glass" style={{ ...cardShape, marginTop: '14px' }}>
         <div style={eyebrow}>{L('team_roles_title')}</div>
         {(['owner', ...ROLES] as const).map((r, i) => (

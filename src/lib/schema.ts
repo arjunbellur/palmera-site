@@ -298,6 +298,15 @@ export interface Experience {
   allowRecurring?: boolean | null
   /** Dec 7 checklist: "Women only" badge and filter in the apps. */
   womenOnly?: boolean | null
+  /** Jordan, Dec 17 Night #28: once no free option is left, a booking must
+   *  hold a ticket or an option with entry. Unset = the app's default (on
+   *  for a listing with a tickets set); false = off. */
+  requireTicketWhenNoFree?: boolean | null
+  /** Dec 17 Night #30: Palmera runs it. The palm logo on the card. */
+  palmeraCurated?: boolean | null
+  /** URGENT Dec 18 #38: every guest on the booking must be a Palmera member
+   *  the booker added. Options can also set it one by one. */
+  guestsMustBeMembers?: boolean | null
   /** Dec 7 checklist: spots per date; the apps show "Spots left". */
   totalSpots?: number | null
   /** Push followers / savers each time spots left drops by this (default 20). */
@@ -442,6 +451,27 @@ export interface Option {
    *  option; `plan` is its name, kept for display and as a fallback match.
    *  No row for the chosen plan = `price`. Honours `perNight`. */
   pricesByPlan?: { optionId: string | null; plan: string; price: number }[] | null
+  // ── Jordan, Dec 17 to Dec 19. All optional and additive. ──
+  /** Wristband the door gives for this option: 'white' | 'blue' | 'gold', or
+   *  a colour the business typed. Shown big on every ticket scan. */
+  wristband?: string | null
+  /** The option covers entry: no separate entry ticket needed. */
+  entryIncluded?: boolean | null
+  /** An add-on that only exists with a table (extra guest at a VIP table). */
+  requiresTable?: boolean | null
+  /** Every person on this option must be a Palmera member added to the
+   *  booking: quantity can never exceed the member plus friends added. */
+  guestsMustBeMembers?: boolean | null
+  /** How many are on sale at a time; the next is released when one sells.
+   *  Null or 0 = all of the stock shows. */
+  releaseBatch?: number | null
+  /** Sales paused by hand: shows as sold out, nothing is lost. */
+  salesPaused?: boolean | null
+  /** A table's bottles: the guest picks from `bottles`, or `bottles` is the
+   *  fixed set. `bottlesIncluded` = how many the table includes. */
+  bottleMode?: 'guest_picks' | 'set' | null
+  bottles?: string[] | null
+  bottlesIncluded?: number | null
 }
 
 // ══════════════════════════════════════════════════════════════════════════

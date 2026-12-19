@@ -391,19 +391,20 @@ export function watchTitle(b: Doc, company: Doc | undefined): string {
   const business = String(company?.name || b.provider || '').trim()
   return value(`${b.title || 'Palmera'}${business ? ` · ${business}` : ''}${picks ? ` (${picks})` : ''}`, 160, 'Palmera')
 }
-export async function alertWatchersWhatsApp(db: Db, a: { bookingId: string; b: Doc; kind: 'request' | 'confirmed'; company: Doc | undefined; via?: string; dry?: boolean; now?: number }): Promise<WaResult[]> {
+export async function alertWatchersWhatsApp(db: Db, a: { bookingId: string; b: Doc; kind: 'request' | 'confirmed'; company: Doc | undefined; via?: string; dry?: boolean; now?: number; /** Send to these people instead of Palmera's watchers (a venue's staff). */ recipients?: Watcher[]; /** Names the slot, so one order is one message per person. */ tag?: string }): Promise<WaResult[]> {
   const out: WaResult[] = []
   try {
     if (!whatsappConfig().ready) return out
-    const watchers = await getWatchers(db)
+    const watchers = a.recipients ?? await getWatchers(db)
+    const tag = (a.tag || 'watch').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 60) || 'watch'
     if (watchers.length === 0) return out
     const { bookingId, b, kind } = a
     const now = a.now ?? Date.now()
     const list = await whatsappTemplates()
     for (const w of watchers) {
-      const slot = `${bookingId}_watch_${createHash('sha1').update(w.phone).digest('hex').slice(0, 10)}_wa`
+      const slot = `${bookingId}_${tag}_${createHash('sha1').update(w.phone).digest('hex').slice(0, 10)}_wa`
       const slotRef = db.collection('email_log').doc(slot)
-      const base = { channel: 'whatsapp', bookingId, title: b.title ?? null, party: partyKey(b), sentAt: new Date(now), watch: true, ...(a.via ? { via: a.via } : {}) }
+      const base = { channel: 'whatsapp', bookingId, title: b.title ?? null, party: partyKey(b), sentAt: new Date(now), watch: true, ...(a.recipients ? { staff: true } : {}), ...(a.via ? { via: a.via } : {}) }
       try {
         const picked = pickTemplate(list, kind, w.lang, bookingHasTotal(b), { buttons: false })
         if (!picked.template) { out.push({ kind, skipped: picked.reason }); continue }
@@ -633,4 +634,34 @@ export async function answerInboundWhatsApp(db: Db, params: Record<string, strin
     autoReplied: answer, sentAt: new Date(now),
   })
   return answer ? { reply: autoReplyText(partnerLang(provider)) } : {}
+}
+
+// ── A venue's staff (Jordan, Dec 19 #47) ────────────────────────────────────
+// Bartenders and waiters get a message for every table booked or drink
+// bought at their business: the same approved template as Palmera's own
+// copy, with what was bought in the listing's place. The numbers live in
+// companies/{id}/private/staff_contacts (src/lib/staff-contacts.ts).
+const ENTRY_ONLY = /\b(rsvp|entry|entr[ée]e|ticket|billet)\b/i
+/** The picks a bartender or waiter acts on: tables and paid drinks, not entry. */
+export function staffPicks(b: Doc): Doc[] {
+  return (Array.isArray(b.selections) ? b.selections : []).filter((x: Doc) => {
+    const n = String(x?.name || '').trim()
+    if (!n) return false
+    return /\btable\b/i.test(n) || /bottle|bouteille/i.test(n) || ((Number(x?.price) || 0) > 0 && !ENTRY_ONLY.test(n)) || /unlimited|illimit|cocktail/i.test(n)
+  })
+}
+export async function alertStaffWhatsApp(db: Db, a: { bookingId: string; b: Doc; company: Doc | undefined; companyId: string; items?: Doc[]; orderId?: string; dry?: boolean }): Promise<WaResult[]> {
+  try {
+    if (!whatsappConfig().ready || !a.companyId) return []
+    const picks = a.items ?? staffPicks(a.b)
+    if (picks.length === 0) return []
+    const d = (await db.collection('companies').doc(a.companyId).collection('private').doc('staff_contacts').get()).data()
+    const recipients: Watcher[] = (Array.isArray(d?.list) ? d.list : []).flatMap((s: Doc) => {
+      const phone = sendableWhatsApp(s?.phone)
+      return phone && (s?.role === 'bartender' || s?.role === 'waiter') ? [{ phone, name: String(s?.name || '').slice(0, 60), lang: 'fr' as const }] : []
+    })
+    if (recipients.length === 0) return []
+    const first = String(a.b.customerName || '').trim().split(/\s+/)[0] || ''
+    return await alertWatchersWhatsApp(db, { bookingId: a.bookingId, b: { ...a.b, customerName: first || a.b.customerName, selections: picks }, kind: 'confirmed', company: a.company, dry: a.dry, recipients, tag: a.orderId ? `staff_${a.orderId}` : 'staff' })
+  } catch (e) { console.error('whatsapp staff failed', a.bookingId, e); return [] }
 }
