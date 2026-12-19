@@ -792,7 +792,7 @@ export default function ExperienceModal({ providerId, storageUid, companyId, com
     const menus = menuRows.filter((m) => m.url).map((m) => ({ label: m.label.trim().slice(0, 40), url: m.url, type: m.type }))
     const invitedPhones = form.private ? [...new Set(invitedText.split(/[\n,;]+/).map((v) => v.replace(/[^\d+]/g, '')).filter((v) => /^\+?\d{7,15}$/.test(v)).map((v) => (v.startsWith('+') ? v : `+${v}`)))].slice(0, 500) : []
     const dayUse = isStay && form.dayUse && form.dayUse.prices.some((r) => r.price > 0) ? { from: form.dayUse.from || '09:00', until: form.dayUse.until || '18:00', prices: form.dayUse.prices.filter((r) => r.guests > 0 && r.price > 0).sort((a, b) => a.guests - b.guests) } : null
-    const extraFields = { private: !!form.private, invitedPhones, invitedUids: form.private ? invitedUids.slice(0, 2000) : [], dayUse, allowRecurring: !isOneTime && !!form.allowRecurring, womenOnly: !!form.womenOnly, guestsMustBeMembers: !!form.guestsMustBeMembers, requireTicketWhenNoFree: isOneTime ? form.requireTicketWhenNoFree !== false : null, ...(isAdmin ? { palmeraCurated: !!form.palmeraCurated } : {}), totalSpots: form.totalSpots && form.totalSpots > 0 ? Math.round(form.totalSpots) : null, spotsAlertEvery: form.spotsAlertEvery && form.spotsAlertEvery >= 5 ? Math.round(form.spotsAlertEvery) : null, locationId: form.locationId ?? null, locationName: form.locationId ? (form.locationName ?? null) : null }
+    const extraFields = { private: !!form.private, invitedPhones, invitedUids: form.private ? invitedUids.slice(0, 2000) : [], dayUse, allowRecurring: !isOneTime && !!form.allowRecurring, womenOnly: !!form.womenOnly, guestsMustBeMembers: !!form.guestsMustBeMembers, requireTicketWhenNoFree: isOneTime ? form.requireTicketWhenNoFree !== false : null, ...(isAdmin && typeof form.palmeraCurated === 'boolean' ? { palmeraCurated: form.palmeraCurated } : {}), totalSpots: form.totalSpots && form.totalSpots > 0 ? Math.round(form.totalSpots) : null, spotsAlertEvery: form.spotsAlertEvery && form.spotsAlertEvery >= 5 ? Math.round(form.spotsAlertEvery) : null, locationId: form.locationId ?? null, locationName: form.locationId ? (form.locationName ?? null) : null }
     const menuFields = { menus, menuUrl: menus[0]?.url ?? null, menuType: menus[0]?.type ?? null }
     await onSave(
       { ...form, ...menuFields, ...extraFields, allowOthersJoining: form.allowOthersJoining !== false, scheduleType, minGuests, maxGuests, eventDate, eventEnd, schedule, optionGroups, providerId, companyId, status, active: status === 'published',
@@ -1084,7 +1084,7 @@ export default function ExperienceModal({ providerId, storageUid, companyId, com
       )}
       {isAdmin && (
         <label style={{ display: 'flex', gap: '0.625rem', alignItems: 'center', margin: '0 0 1rem', cursor: 'pointer', fontFamily: 'var(--font-sans)', fontSize: '0.8125rem', color: 'var(--db-text)' }}>
-        <input type="checkbox" checked={!!form.palmeraCurated} style={{ accentColor: 'var(--db-gold)' }}
+        <input type="checkbox" checked={form.palmeraCurated ?? /palmera nights/i.test(companyName || '')} style={{ accentColor: 'var(--db-gold)' }}
           onChange={(e) => set('palmeraCurated', e.target.checked)} />{'Palmera Curated'}
       </label>
       )}

@@ -33,6 +33,7 @@ import CompanyLocations from '@/components/admin/CompanyLocations'
 import CompanyPhotos from '@/components/admin/CompanyPhotos'
 import CompanyTeam from '@/components/admin/CompanyTeam'
 import StaffContacts from '@/components/partner/StaffContacts'
+import NewCustomers from '@/components/partner/NewCustomers'
 import CompanyReservations from '@/components/admin/CompanyReservations'
 import PushPanel from '@/components/admin/PushPanel'
 import { adminApi } from '@/lib/admin-client'
@@ -238,6 +239,16 @@ export default function AdminCompanyDetailPage({ params }: { params: Promise<{ c
     try { await updateExperience(e.id!, { [field]: on }) }
     catch { setExperiences((prev) => prev.map((x) => (x.id === e.id ? { ...x, [field]: !on } : x))); setPublishError(`That did not save on “${e.title}”. Try again.`) }
   }
+  /** Women only for the whole business: the company and every listing it has. */
+  const handleWomenOnly = async (on: boolean) => {
+    setPublishError('')
+    try {
+      await updateCompany(companyId, { womenOnly: on })
+      await Promise.all(experiences.filter((e) => e.id).map((e) => updateExperience(e.id!, { womenOnly: on })))
+      setCompany((c) => (c ? { ...c, womenOnly: on } : c))
+      setExperiences((prev) => prev.map((e) => ({ ...e, womenOnly: on })))
+    } catch { setPublishError('Women only did not save. Try again.') }
+  }
   const handleTag = async (id: string, tag: string) => {
     await setExperienceTag(id, tag || null)
     setExperiences((prev) => prev.map((e) => (e.id === id ? { ...e, tag: tag || null } : e)))
@@ -407,7 +418,7 @@ export default function AdminCompanyDetailPage({ params }: { params: Promise<{ c
         </div>
       )}
 
-      {tab === 'reservations' && company.providerId && <CompanyReservations companyId={companyId} providerId={company.providerId} />}
+      {tab === 'reservations' && company.providerId && <><CompanyReservations companyId={companyId} providerId={company.providerId} /><NewCustomers key={companyId} companyId={companyId} /></>}
 
       {tab === 'photos' && (
         <div>
@@ -589,6 +600,12 @@ export default function AdminCompanyDetailPage({ params }: { params: Promise<{ c
           </div>
           <SectionHeading>Partner payout details</SectionHeading>
           <PayoutEditor companyId={companyId} profile={payoutProfile} onSaved={setPayoutProfile} />
+
+          <SectionHeading>Women only</SectionHeading>
+          <label style={{ display: 'flex', alignItems: 'center', gap: '10px', fontFamily: 'var(--font-sans)', fontSize: '13px', color: 'var(--pf-text)', margin: '0 0 16px' }}>
+            <Switch label="Women only business" on={!!company.womenOnly} onChange={handleWomenOnly} />The business and all {experiences.length} of its listings
+          </label>
+          {publishError && <p style={{ fontFamily: 'var(--font-sans)', fontSize: '13px', color: 'var(--pf-alert)', margin: '0 0 16px' }}>{publishError}</p>}
 
           <SectionHeading>Take offline</SectionHeading>
           <p style={noteStyle}>

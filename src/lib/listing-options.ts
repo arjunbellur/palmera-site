@@ -35,8 +35,11 @@ export function doorFields(o: Partial<Option>, kind: string | null | undefined) 
   const bottles = mode ? [...new Set((o.bottles || []).map((b) => String(b).trim().slice(0, 60)).filter(Boolean))].slice(0, 30) : []
   return {
     wristband: w ? (WRIST.includes(w.toLowerCase()) ? w.toLowerCase() : w) : null,
-    entryIncluded: o.entryIncluded === true,
-    requiresTable: kind === 'extra_guests' && o.requiresTable === true,
+    // Null = never set: the apps then use their own default (a table
+    // includes entry; an "extra guest" name needs a table). An explicit
+    // false would switch that default off, so it is only written on purpose.
+    entryIncluded: typeof o.entryIncluded === 'boolean' ? o.entryIncluded : null,
+    requiresTable: kind === 'extra_guests' && typeof o.requiresTable === 'boolean' ? o.requiresTable : null,
     guestsMustBeMembers: o.guestsMustBeMembers === true,
     releaseBatch: batch,
     salesPaused: o.salesPaused === true,

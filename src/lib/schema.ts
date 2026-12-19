@@ -125,6 +125,8 @@ export interface Company {
   /** Jordan/ChatGPT #28 (2026-08-22, additive): fuller public profile. */
   email?: string | null           // business contact email (not the login)
   instagram?: string | null       // handle or URL
+  /** Dec 19 #44: the whole business is women only; copied onto every listing as `womenOnly`. */
+  womenOnly?: boolean | null
   tiktok?: string | null          // handle or URL
   description?: string | null     // short public blurb, shown on the app's company card
   logo: string | null             // v3.2 (from old photos.providerLogo)
@@ -456,7 +458,7 @@ export interface Option {
    *  a colour the business typed. Shown big on every ticket scan. */
   wristband?: string | null
   /** The option covers entry: no separate entry ticket needed. */
-  entryIncluded?: boolean | null
+  entryIncluded?: boolean | null   // null = the apps' default (tables include entry)
   /** An add-on that only exists with a table (extra guest at a VIP table). */
   requiresTable?: boolean | null
   /** Every person on this option must be a Palmera member added to the

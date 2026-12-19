@@ -17,13 +17,20 @@ export class BillError extends Error {
 export type BillStatus = 'draft' | 'sent' | 'part_paid' | 'paid' | 'cancelled'
 export interface BillPayer { id: string; name: string; phone: string }
 export interface BillLine { id: string; description: string; unitPrice: number; qty: number; /** Set = this person owes the line. Empty = anyone on the bill can take it. */ payerId: string | null }
-export interface BillInput { title?: unknown; startDate?: unknown; endDate?: unknown; dueDate?: unknown; experienceId?: unknown; note?: unknown; payers?: unknown; lines?: unknown }
+export interface BillInstalment { percent: number; dueDate: string | null }
+export interface BillTransfer { payId: string; amountXof: number; reference: string; status: string }
+export interface BankDetails { accountName: string; bankName: string; iban: string; rib: string; swift: string; note: string }
+export interface BillInput { instalments?: unknown; title?: unknown; startDate?: unknown; endDate?: unknown; dueDate?: unknown; experienceId?: unknown; note?: unknown; payers?: unknown; lines?: unknown }
 export interface BillView {
   id: string; companyId: string; companyName: string; number: string; title: string; status: BillStatus
   startDate: string | null; endDate: string | null; dueDate: string | null; experienceId: string | null; note: string
   /** The business's own facture, as a PDF, when one was attached. */
   pdfUrl: string | null
   currency: 'XOF'; payers: BillPayer[]; lines: BillLine[]
+  /** Set by the business: 2 to 4 payments adding up to 100%. Null = pay in full. */
+  instalments: BillInstalment[] | null
+  /** Bank transfers the app's server is holding or has confirmed. */
+  transfers: BillTransfer[]
   total: number; paidTotal: number
   /** What each person owes from the lines given to them, and what is still open to anyone. */
   owed: { payerId: string; name: string; amount: number }[]; unassigned: number
@@ -77,8 +84,13 @@ export function cleanBill(input: BillInput) {
     lineIds.add(id)
     return { id, description, unitPrice: Number.isFinite(unitPrice) ? unitPrice : 0, qty: Number.isFinite(qty) ? qty : 1, payerId: who ? who.id : null }
   })
+  // Payment split (Dec 17 Night #33): the business sets it, 2 to 4 payments, 100% in all.
+  const rawInst = Array.isArray(input.instalments) ? input.instalments : []
+  const instalments = rawInst.map((r: Record<string, unknown>, i: number) => ({ percent: Math.round(Number(r?.percent)), dueDate: day(r?.dueDate, `instalment ${i + 1} date`, problems) }))
+  if (instalments.length === 1 || instalments.length > 4) problems.push('a bill is paid in full or in 2, 3 or 4 payments')
+  if (instalments.length && (instalments.some((r) => !(r.percent >= 1 && r.percent <= 99)) || instalments.reduce((s, r) => s + r.percent, 0) !== 100)) problems.push('the payments must add up to 100%')
   if (problems.length) throw new BillError(problems.join('; '))
-  return { title, startDate, endDate, dueDate, experienceId: text(input.experienceId, 40).replace(/[^A-Za-z0-9_-]/g, '') || null, note: text(input.note, 500), payers, lines }
+  return { instalments: instalments.length ? instalments : null, title, startDate, endDate, dueDate, experienceId: text(input.experienceId, 40).replace(/[^A-Za-z0-9_-]/g, '') || null, note: text(input.note, 500), payers, lines }
 }
 
 export const billTotal = (lines: BillLine[]) => lines.reduce((s, l) => s + l.unitPrice * l.qty, 0)
@@ -91,6 +103,8 @@ function view(id: string, d: FirebaseFirestore.DocumentData): BillView {
     startDate: d.startDate ?? null, endDate: d.endDate ?? null, dueDate: d.dueDate ?? null, experienceId: d.experienceId ?? null, note: String(d.note || ''),
     pdfUrl: typeof d.pdfUrl === 'string' && d.pdfUrl ? d.pdfUrl : null,
     currency: 'XOF', payers, lines, total: billTotal(lines), paidTotal: Number(d.paidTotal) || 0,
+    instalments: Array.isArray(d.instalments) && d.instalments.length ? d.instalments.map((r: { percent?: unknown; dueDate?: unknown }) => ({ percent: Number(r?.percent) || 0, dueDate: typeof r?.dueDate === 'string' ? r.dueDate : null })) : null,
+    transfers: d.transfers && typeof d.transfers === 'object' ? Object.entries(d.transfers as Record<string, { amountXof?: unknown; reference?: unknown; status?: unknown }>).map(([payId, t]) => ({ payId, amountXof: Number(t?.amountXof) || 0, reference: String(t?.reference || ''), status: String(t?.status || '') })) : [],
     owed: payers.map((p) => ({ payerId: p.id, name: p.name, amount: billTotal(lines.filter((l) => l.payerId === p.id)) })),
     unassigned: billTotal(lines.filter((l) => !l.payerId)),
     createdAt: iso(d.createdAt), sentAt: iso(d.sentAt),
@@ -110,6 +124,20 @@ const audit = (kind: string, by: string, extra: Record<string, unknown>) => admi
 export async function billsLive(): Promise<boolean> {
   const snap = await adminDb().collection('config').doc('features').get()
   return snap.data()?.billsLive === true
+}
+
+/** The bank account a payer transfers to (config/bankDetails, read by the app's server). */
+export async function getBankDetails(): Promise<BankDetails> {
+  const d = (await adminDb().collection('config').doc('bankDetails').get()).data() || {}
+  const t = (v: unknown, n: number) => String(v ?? '').trim().slice(0, n)
+  return { accountName: t(d.accountName, 120), bankName: t(d.bankName, 120), iban: t(d.iban, 60), rib: t(d.rib, 60), swift: t(d.swift, 20), note: t(d.note, 300) }
+}
+export async function setBankDetails(input: Record<string, unknown>, by: string): Promise<BankDetails> {
+  const t = (v: unknown, n: number) => String(v ?? '').trim().slice(0, n)
+  const next: BankDetails = { accountName: t(input.accountName, 120), bankName: t(input.bankName, 120), iban: t(input.iban, 60), rib: t(input.rib, 60), swift: t(input.swift, 20), note: t(input.note, 300) }
+  await adminDb().collection('config').doc('bankDetails').set({ ...next, updatedAt: FieldValue.serverTimestamp(), updatedBy: by })
+  audit('bank_details_set', by, {})
+  return next
 }
 
 /** Palmera turns sending on once the apps can show and collect a bill. */
@@ -141,7 +169,7 @@ export async function updateBill(args: { billId: string; by: string; input: Bill
   const { ref, d } = await load(args.billId)
   if (d.status === 'cancelled') throw new BillError('a cancelled bill cannot be changed')
   if ((Number(d.paidTotal) || 0) > 0 || d.status === 'part_paid' || d.status === 'paid') throw new BillError('someone has already paid on this bill, so it can no longer be changed')
-  const clean = cleanBill({ title: d.title, startDate: d.startDate, endDate: d.endDate, dueDate: d.dueDate, experienceId: d.experienceId, note: d.note, payers: d.payers, lines: d.lines, ...Object.fromEntries(Object.entries(args.input).filter(([, v]) => v !== undefined)) })
+  const clean = cleanBill({ instalments: d.instalments, title: d.title, startDate: d.startDate, endDate: d.endDate, dueDate: d.dueDate, experienceId: d.experienceId, note: d.note, payers: d.payers, lines: d.lines, ...Object.fromEntries(Object.entries(args.input).filter(([, v]) => v !== undefined)) })
   const patch = { ...clean, total: billTotal(clean.lines), updatedAt: FieldValue.serverTimestamp() }
   await ref.update(patch)
   audit('bill_updated', args.by, { billId: args.billId })

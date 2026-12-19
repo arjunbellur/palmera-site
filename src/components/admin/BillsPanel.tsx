@@ -10,7 +10,7 @@ import type { BillView, BillStatus } from '@/lib/bills'
 
 type Payer = { id: string; name: string; phone: string }
 type Line = { id: string; description: string; unitPrice: string; qty: string; payerId: string }
-type Draft = { billId: string | null; title: string; startDate: string; endDate: string; dueDate: string; payers: Payer[]; lines: Line[] }
+type Draft = { inst: { percent: string; dueDate: string }[]; billId: string | null; title: string; startDate: string; endDate: string; dueDate: string; payers: Payer[]; lines: Line[] }
 
 const fmt = (n: number) => new Intl.NumberFormat('fr-FR').format(n)
 const rid = () => Math.random().toString(36).slice(2, 10)
@@ -27,8 +27,8 @@ const STR = {
     later: 'L’envoi ouvrira avec la prochaine mise à jour de l’app.', none: 'Aucune facture', count: (n: number) => `${n} facture${n > 1 ? 's' : ''}`, newBill: 'Nouvelle facture', paying: 'payeurs', paid: 'payé', edit: 'Modifier', sendShort: 'Envoyer',
     cancelBill: 'Annuler la facture', cancelling: 'Annulation…', attach: 'Joindre le PDF', attaching: 'Ajout…', pdf: 'PDF', removePdf: 'Retirer le PDF', remove: 'Retirer' },
 }
-const blank = (): Draft => ({ billId: null, title: '', startDate: '', endDate: '', dueDate: '', payers: [{ id: rid(), name: '', phone: '' }], lines: [{ id: rid(), description: '', unitPrice: '', qty: '1', payerId: '' }] })
-const fromBill = (b: BillView): Draft => ({ billId: b.id, title: b.title, startDate: b.startDate || '', endDate: b.endDate || '', dueDate: b.dueDate || '',
+const blank = (): Draft => ({ inst: [], billId: null, title: '', startDate: '', endDate: '', dueDate: '', payers: [{ id: rid(), name: '', phone: '' }], lines: [{ id: rid(), description: '', unitPrice: '', qty: '1', payerId: '' }] })
+const fromBill = (b: BillView): Draft => ({ inst: (b.instalments || []).map((r) => ({ percent: String(r.percent), dueDate: r.dueDate || '' })), billId: b.id, title: b.title, startDate: b.startDate || '', endDate: b.endDate || '', dueDate: b.dueDate || '',
   payers: b.payers.length ? b.payers : blank().payers,
   lines: b.lines.length ? b.lines.map((l) => ({ id: l.id, description: l.description, unitPrice: String(l.unitPrice), qty: String(l.qty), payerId: l.payerId || '' })) : blank().lines })
 const digits = (v: string) => v.replace(/[^0-9]/g, '')
@@ -55,7 +55,7 @@ export default function BillsPanel({ companyId, api = '/api/admin/bills', locale
   useEffect(() => { load() }, [companyId])
 
   const put = (b: BillView) => setBills((prev) => [b, ...(prev || []).filter((o) => o.id !== b.id)])
-  const payload = (d: Draft) => ({ title: d.title, startDate: d.startDate, endDate: d.endDate, dueDate: d.dueDate,
+  const payload = (d: Draft) => ({ instalments: d.inst.map((r) => ({ percent: parseInt(r.percent, 10) || 0, dueDate: r.dueDate })), title: d.title, startDate: d.startDate, endDate: d.endDate, dueDate: d.dueDate,
     payers: d.payers.filter((p) => p.name.trim() || p.phone.trim()),
     lines: d.lines.filter((l) => l.description.trim() || l.unitPrice).map((l) => ({ id: l.id, description: l.description, unitPrice: parseInt(l.unitPrice, 10) || 0, qty: parseInt(l.qty, 10) || 1, payerId: l.payerId || null })) })
 
@@ -114,6 +114,26 @@ export default function BillsPanel({ companyId, api = '/api/admin/bills', locale
             </label>
           ))}
         </div>
+        {/* Payment split: in full, or 2 to 4 payments set by the business. */}
+        <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap', marginTop: '12px' }}>
+          <span style={faint}>{locale === 'fr' ? 'Paiement' : 'Payment'}</span>
+          {[1, 2, 3, 4].map((n) => {
+            const on = (draft.inst.length || 1) === n
+            return <button key={n} type="button" aria-pressed={on} onClick={() => set({ inst: n === 1 ? [] : Array.from({ length: n }, (_, i) => draft.inst[i] || { percent: String(i === n - 1 ? 100 - Math.floor(100 / n) * (n - 1) : Math.floor(100 / n)), dueDate: '' }).map((r, i, all) => (draft.inst.length === n ? r : { ...r, percent: String(i === all.length - 1 ? 100 - Math.floor(100 / n) * (n - 1) : Math.floor(100 / n)) })) })}
+              style={{ ...f, width: 'auto', minHeight: '34px', padding: '0 12px', cursor: 'pointer', borderColor: on ? 'var(--pf-gold)' : 'var(--pf-border)', color: on ? 'var(--pf-gold)' : 'var(--pf-muted)' }}>{n === 1 ? (locale === 'fr' ? 'En une fois' : 'In full') : `${n}×`}</button>
+          })}
+          {draft.inst.length > 0 && <span style={{ ...faint, color: draft.inst.reduce((t, r) => t + (parseInt(r.percent, 10) || 0), 0) === 100 ? 'var(--pf-success)' : 'var(--pf-alert)' }}>{draft.inst.reduce((t, r) => t + (parseInt(r.percent, 10) || 0), 0)}%</span>}
+        </div>
+        {draft.inst.length > 0 && (
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: '8px', marginTop: '8px' }}>
+            {draft.inst.map((r, i) => (
+              <div key={i} style={{ display: 'flex', gap: '6px' }}>
+                <input aria-label={`% ${i + 1}`} inputMode="numeric" value={r.percent} onChange={(e) => set({ inst: draft.inst.map((x, n) => (n === i ? { ...x, percent: e.target.value.replace(/[^0-9]/g, '').slice(0, 2) } : x)) })} style={{ ...f, width: '58px', textAlign: 'center' }} />
+                <input aria-label={`${S.payBy} ${i + 1}`} type="date" value={r.dueDate} onChange={(e) => set({ inst: draft.inst.map((x, n) => (n === i ? { ...x, dueDate: e.target.value } : x)) })} style={{ ...f, colorScheme: 'dark' }} />
+              </div>
+            ))}
+          </div>
+        )}
 
         <div style={cap}>{S.who}</div>
         {draft.payers.map((p, i) => (
@@ -169,6 +189,7 @@ export default function BillsPanel({ companyId, api = '/api/admin/bills', locale
           <Switch label="Businesses can send bills" on={canSend} onChange={toggleSending} />Businesses can send bills (all businesses)
         </label>
       )}
+      {canSwitch && <BankForm api={api} />}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px' }}>
         <span style={faint}>{bills.length ? S.count(bills.length) : S.none}</span>
         <PrimaryButton onClick={() => { setError(''); setDraft(blank()) }}>{S.newBill}</PrimaryButton>
@@ -201,6 +222,14 @@ export default function BillsPanel({ companyId, api = '/api/admin/bills', locale
                     <span style={{ minWidth: '84px', textAlign: 'right' }}>{fmt(l.unitPrice * l.qty)}</span>
                   </div>
                 ))}
+                {b.instalments && <div style={{ ...faint, padding: '9px 0', borderTop: '1px solid var(--pf-border)' }}>{b.instalments.map((r) => `${r.percent}%${r.dueDate ? ` ${new Date(`${r.dueDate}T12:00:00`).toLocaleDateString(locale === 'fr' ? 'fr-FR' : 'en-GB', { day: 'numeric', month: 'short' })}` : ''}`).join(' · ')}</div>}
+                {b.transfers.map((t) => (
+                  <div key={t.payId} style={{ display: 'flex', gap: '12px', padding: '9px 0', borderTop: '1px solid var(--pf-border)', fontFamily: 'var(--font-sans)', fontSize: '12.5px', color: 'var(--pf-text)' }}>
+                    <span style={{ flex: 1 }}>{locale === 'fr' ? 'Virement' : 'Bank transfer'} · {t.reference}</span>
+                    <span style={{ color: t.status === 'awaiting_transfer' ? 'var(--pf-gold)' : 'var(--pf-faint)' }}>{t.status === 'awaiting_transfer' ? (locale === 'fr' ? 'En attente' : 'Awaiting') : t.status}</span>
+                    <span style={{ minWidth: '84px', textAlign: 'right' }}>{fmt(t.amountXof)}</span>
+                  </div>
+                ))}
                 <div style={{ display: 'flex', gap: '8px', marginTop: '14px', flexWrap: 'wrap', alignItems: 'center' }}>
                   {b.status === 'draft' && <PrimaryButton onClick={() => { setError(''); setDraft(fromBill(b)) }}>{S.edit}</PrimaryButton>}
                   {b.status === 'draft' && canSend && <GhostButton onClick={() => act('send', b.id)} disabled={!!busy}>{busy === 'send' + b.id ? S.sending : S.sendShort}</GhostButton>}
@@ -217,6 +246,34 @@ export default function BillsPanel({ companyId, api = '/api/admin/bills', locale
           </div>
         )
       })}
+    </div>
+  )
+}
+
+/** Palmera's bank account for bills paid by transfer (admins only). */
+function BankForm({ api }: { api: string }) {
+  const [bank, setBank] = useState<Record<string, string> | null>(null)
+  const [open, setOpen] = useState(false)
+  const [state, setState] = useState('')
+  useEffect(() => { adminApi<{ bank: Record<string, string> }>('POST', api, { action: 'bank' }).then((r) => setBank(r.bank)).catch(() => setBank({})) }, [api])
+  if (!bank) return null
+  const faint: React.CSSProperties = { fontFamily: 'var(--font-sans)', fontSize: '12px', color: 'var(--pf-faint)' }
+  const f: React.CSSProperties = { width: '100%', boxSizing: 'border-box', padding: '9px 12px', borderRadius: '10px', border: '1px solid var(--pf-border)', background: 'transparent', color: 'var(--pf-text)', fontFamily: 'var(--font-sans)', fontSize: '13px' }
+  const save = async () => { setState('…'); try { setBank((await adminApi<{ bank: Record<string, string> }>('POST', api, { action: 'bank', bank })).bank); setState('Saved') } catch (e) { setState((e as Error).message) } }
+  const set = !!(bank.iban || bank.rib)
+  return (
+    <div className="pf-glass" style={{ borderRadius: '16px', padding: '12px 18px', margin: '0 0 14px' }}>
+      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} style={{ display: 'flex', width: '100%', justifyContent: 'space-between', background: 'transparent', border: 'none', cursor: 'pointer', padding: 0, fontFamily: 'var(--font-sans)', fontSize: '13px', color: 'var(--pf-muted)' }}>
+        <span>Bank account for transfers</span><span style={{ color: set ? 'var(--pf-success)' : 'var(--pf-alert)' }}>{set ? bank.bankName || 'Set' : 'Missing'}</span>
+      </button>
+      {open && (
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '8px', marginTop: '12px' }}>
+          {([['accountName', 'Account name'], ['bankName', 'Bank'], ['iban', 'IBAN'], ['rib', 'RIB'], ['swift', 'SWIFT'], ['note', 'Note to the payer']] as const).map(([k, label]) => (
+            <label key={k} style={{ ...faint, display: 'grid', gap: '4px' }}>{label}<input style={f} value={bank[k] || ''} onChange={(e) => setBank({ ...bank, [k]: e.target.value })} /></label>
+          ))}
+          <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}><PrimaryButton onClick={save}>Save</PrimaryButton><span style={faint}>{state}</span></div>
+        </div>
+      )}
     </div>
   )
 }

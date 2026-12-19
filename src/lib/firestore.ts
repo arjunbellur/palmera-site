@@ -718,6 +718,8 @@ export const saveExperienceWithOptions = async (args: {
     // The stored id is always the document's own (see addExperience).
     ...(existingId ? { id: existingId } : {}),
     ...(company ? { whatsapp: whatsappNumber(company.whatsapp) || null } : {}),
+    // A women-only business makes every one of its listings women only.
+    ...(company?.womenOnly ? { womenOnly: true } : {}),
     price: isPaid ? (data.price ?? null) : null,
     currency: isPaid || paidOption ? 'XOF' : null,
     guests: data.minGuests != null && data.maxGuests != null ? `${data.minGuests}–${data.maxGuests}` : '',

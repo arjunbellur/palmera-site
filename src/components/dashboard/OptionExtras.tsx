@@ -68,8 +68,8 @@ export default function OptionExtras({ o, kind, locale, experienceId, onChange }
           {customOpen && <input aria-label={`${T.wrist} ${T.custom}`} style={{ ...box, width: '6.5rem' }} maxLength={24} value={custom ? (o.wristband || '') : ''} onChange={(e) => onChange({ wristband: e.target.value })} />}
         </div>
       </div>
-      {check(T.entry, !!o.entryIncluded, (v) => onChange({ entryIncluded: v }))}
-      {kind === 'extra_guests' && check(T.table, !!o.requiresTable, (v) => onChange({ requiresTable: v }))}
+      {check(T.entry, o.entryIncluded ?? kind === 'tables', (v) => onChange({ entryIncluded: v }))}
+      {kind === 'extra_guests' && check(T.table, o.requiresTable ?? /extra guest|invit[ée] supp/i.test(o.name || ''), (v) => onChange({ requiresTable: v }))}
       {check(T.members, !!o.guestsMustBeMembers, (v) => onChange({ guestsMustBeMembers: v }))}
       {counted && o.stockPerNight != null && (
         <div>
