@@ -7,13 +7,15 @@ import { getStaffByCompany, inviteStaff, revokeStaff, setStaffRole } from '@/lib
 import type { StaffMember, StaffRole } from '@/lib/schema'
 import { Chip, PrimaryButton, GhostButton, Segmented, fieldStyle } from '@/components/partner/ui'
 
-const ROLES: StaffRole[] = ['admin', 'manager', 'door']
-const LABEL: Record<string, string> = { owner: 'Owner', admin: 'Admin', manager: 'Manager', door: 'Door' }
+const ROLES: StaffRole[] = ['admin', 'manager', 'door', 'bartender', 'waiter']
+const LABEL: Record<string, string> = { owner: 'Owner', admin: 'Admin', manager: 'Manager', door: 'Door', bartender: 'Bartender', waiter: 'Waiter' }
 const CAN: Record<string, string> = {
   owner: 'Everything',
   admin: 'Everything except payouts',
   manager: 'Reservations and listings',
   door: 'Check-in only · palmeraexp.com/door',
+  bartender: 'Drinks only · palmeraexp.com/door',
+  waiter: 'Drinks and tables · palmeraexp.com/door',
 }
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 

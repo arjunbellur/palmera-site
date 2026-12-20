@@ -16,6 +16,7 @@ const ExperienceModal = dynamic(() => import('@/components/dashboard/ExperienceM
 import { LayoutGrid, Eye, Copy, X } from 'lucide-react'
 import ListingPreview from '@/components/dashboard/ListingPreview'
 import { useEscape } from '@/lib/use-escape'
+import { listingLink, downloadQr } from '@/components/dashboard/OptionExtras'
 
 const STATUS: Record<ExperienceStatus, { key: string; tone: Tone }> = {
   published: { key: 'st_published', tone: 'green' },
@@ -82,6 +83,7 @@ export default function ListingsScreen() {
     !e.cancellationPolicy?.tier && (fr ? 'conditions d’annulation' : 'cancellation policy'),
   ].filter(Boolean) as string[]
   const [statusBusyId, setStatusBusyId] = useState('')
+  const [copiedId, setCopiedId] = useState('')
   const [confirmOffId, setConfirmOffId] = useState('')
   const changeStatus = async (e: Experience, status: 'published' | 'unpublished') => {
     if (!e.id || statusBusyId) return
@@ -254,6 +256,12 @@ export default function ListingsScreen() {
                       ) : (
                         <button onClick={() => changeComingSoon(e, false)} disabled={statusBusyId === e.id} style={{ ...cardBtn, border: 'none', background: 'var(--pf-gold-deep)', color: '#ebe8db' }}>{statusBusyId === e.id ? '…' : (fr ? 'Ouvrir les réservations' : 'Open bookings')}</button>
                       ))}
+                      {e.status === 'published' && (
+                        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '6px' }}>
+                          <button onClick={() => { void navigator.clipboard?.writeText(listingLink(e.id!)); setCopiedId(e.id!); setTimeout(() => setCopiedId(''), 1500) }} style={cardBtn}>{copiedId === e.id ? (fr ? 'Copié' : 'Copied') : (fr ? 'Copier le lien' : 'Copy link')}</button>
+                          <button onClick={() => void downloadQr(listingLink(e.id!), e.title)} style={cardBtn}>QR code</button>
+                        </div>
+                      )}
                       {e.status === 'published' ? (
                         <button onClick={() => setConfirmOffId(e.id!)} style={cardBtn}>{fr ? 'Retirer de l’app' : 'Unpublish'}</button>
                       ) : (e.status === 'draft' || e.status === 'unpublished') && (publishNeeds(e).length > 0 ? (

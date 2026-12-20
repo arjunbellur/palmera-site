@@ -11,7 +11,7 @@ import type { StaffMember, StaffRole } from '@/lib/schema'
 import { useSWRLite } from '@/lib/swr-lite'
 import { ScreenHeader, Chip, PrimaryButton, GhostButton, Segmented, cardShape, eyebrow, fieldStyle } from '@/components/partner/ui'
 
-const ROLES: StaffRole[] = ['admin', 'manager', 'door']
+const ROLES: StaffRole[] = ['admin', 'manager', 'door', 'bartender', 'waiter']
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 export default function PartnerTeam() {

@@ -89,7 +89,7 @@ function DashboardInner({ children }: { children: React.ReactNode }) {
       if (companies.length === 0) {
         const { getTeamMemberships } = await import('@/lib/firestore')
         const team = await getTeamMemberships(user)
-        if (team.some((m) => m.role !== 'door')) { router.replace('/partner'); return }
+        if (team.some((m) => !['door', 'bartender', 'waiter'].includes(m.role))) { router.replace('/partner'); return }
         if (team.length > 0) { router.replace('/door'); return }
       }
       const onCompanyPage = pathname.startsWith('/dashboard/companies/')

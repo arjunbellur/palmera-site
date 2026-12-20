@@ -1,4 +1,5 @@
 'use client'
+import { paymentMethodLabel } from '@/lib/payments'
 import { useState } from 'react'
 import type { Booking, BookingStatus } from '@/lib/schema'
 import { formatAmount, formatDate, toDate } from '@/lib/money'
@@ -90,6 +91,8 @@ export default function ReservationCard({
         <div style={{ display: 'flex', alignItems: 'center', gap: '7px', marginBottom: '8px' }}>
           <span style={{ width: '22px', height: '22px', borderRadius: '50%', background: 'var(--pf-green-soft)', color: 'var(--pf-gold)', display: 'grid', placeItems: 'center', fontFamily: 'var(--font-display)', fontSize: '11px', flexShrink: 0 }}>{b.customerName.trim().charAt(0).toUpperCase()}</span>
           <span style={eyebrow}>{b.customerName}</span>
+          {(b as { lang?: string }).lang && <span style={{ ...eyebrow, color: 'var(--pf-faint)' }}>{String((b as { lang?: string }).lang).toUpperCase()}</span>}
+          {b.payment?.status === 'completed' && <span style={{ ...eyebrow, color: 'var(--pf-faint)' }}>{paymentMethodLabel(b.payment, locale)}</span>}
         </div>
       )}
 

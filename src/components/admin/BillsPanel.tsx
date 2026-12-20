@@ -178,6 +178,18 @@ export default function BillsPanel({ companyId, api = '/api/admin/bills', locale
   }
 
   // ── List ──────────────────────────────────────────────────────────────────
+  // The money landed in the bank: Palmera settles the share on the app's server.
+  const received = async (payId: string, amount: number) => {
+    if (!window.confirm(`Mark ${fmt(amount)} XOF as received? This settles the payer's share and cannot be undone here.`)) return
+    setBusy('tr' + payId); setError('')
+    try {
+      const token = await auth.currentUser?.getIdToken()
+      const r = await fetch('https://us-central1-palmera-platform.cloudfunctions.net/confirmBankTransfer', { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${token ?? ''}` }, body: JSON.stringify({ payId }) })
+      if (!r.ok) throw new Error(r.status === 409 ? 'Already settled or cancelled.' : r.status === 404 ? 'That transfer was not found.' : r.status === 401 || r.status === 403 ? 'Only a Palmera admin can do this.' : 'That did not work. Try again.')
+      await load()
+    } catch (e) { setError((e as Error).message) }
+    setBusy('')
+  }
   const toggleSending = async (on: boolean) => {
     if (on && !window.confirm('Turn on sending for every business? Only do this once the app shows and collects bills.')) return
     try { const r = await adminApi<{ canSend: boolean }>('POST', api, { action: 'sending', on }); setCanSend(r.canSend) } catch (e) { setError((e as Error).message) }
@@ -227,6 +239,7 @@ export default function BillsPanel({ companyId, api = '/api/admin/bills', locale
                   <div key={t.payId} style={{ display: 'flex', gap: '12px', padding: '9px 0', borderTop: '1px solid var(--pf-border)', fontFamily: 'var(--font-sans)', fontSize: '12.5px', color: 'var(--pf-text)' }}>
                     <span style={{ flex: 1 }}>{locale === 'fr' ? 'Virement' : 'Bank transfer'} · {t.reference}</span>
                     <span style={{ color: t.status === 'awaiting_transfer' ? 'var(--pf-gold)' : 'var(--pf-faint)' }}>{t.status === 'awaiting_transfer' ? (locale === 'fr' ? 'En attente' : 'Awaiting') : t.status}</span>
+                    {canSwitch && t.status === 'awaiting_transfer' && <GhostButton disabled={!!busy} onClick={() => received(t.payId, t.amountXof)}>{busy === 'tr' + t.payId ? '…' : 'Transfer received'}</GhostButton>}
                     <span style={{ minWidth: '84px', textAlign: 'right' }}>{fmt(t.amountXof)}</span>
                   </div>
                 ))}

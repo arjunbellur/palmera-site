@@ -30,6 +30,13 @@ export default function EventOrders({ orders, uid, locale, showMoney = true }: {
   if (orders.length === 0) return null
   const waiting = orders.filter((o) => o.status !== 'served').reverse()   // oldest first: first come, first served
   const served = orders.filter((o) => o.status === 'served')
+  // Sold vs served, by drink (paid orders only).
+  const by = new Map<string, { sold: number; served: number }>()
+  for (const o of orders) if (o.paymentStatus === 'paid') for (const i of o.items || []) {
+    const t = by.get(i.name) || { sold: 0, served: 0 }; const q = Math.max(1, Number(i.quantity) || 1)
+    t.sold += q; if (o.status === 'served') t.served += q; by.set(i.name, t)
+  }
+  const tally = [...by.entries()].sort((a, b) => b[1].sold - a[1].sold)
   const serve = async (o: EventOrder) => {
     setBusy(o.id!); setError('')
     try { await serveEventOrder(o.id!, uid) } catch { setError(S.err) }
@@ -53,6 +60,9 @@ export default function EventOrders({ orders, uid, locale, showMoney = true }: {
         <h2 style={{ fontFamily: 'var(--font-display)', fontSize: '16px', fontWeight: 600, color: 'var(--pf-text)', margin: 0 }}>{S.title}</h2>
         <Chip tone={waiting.length ? 'gold' : 'neutral'}>{waiting.length} {S.toServe}</Chip>
         {served.length > 0 && <button type="button" onClick={() => setOpen((v) => !v)} style={{ marginLeft: 'auto', background: 'transparent', border: 'none', color: 'var(--pf-faint)', fontFamily: 'var(--font-sans)', fontSize: '12px', cursor: 'pointer', minHeight: '32px' }}>{S.showServed(served.length)}</button>}
+      </div>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px 16px', margin: '8px 0 2px', fontFamily: 'var(--font-sans)', fontSize: '12px', color: 'var(--pf-muted)' }}>
+        {tally.map(([n, t]) => <span key={n}>{n} <strong style={{ color: 'var(--pf-text)', fontWeight: 600 }}>{t.served}/{t.sold}</strong></span>)}
       </div>
       {error && <p role="alert" style={{ fontFamily: 'var(--font-sans)', fontSize: '12px', color: 'var(--pf-alert)', margin: '8px 0 0' }}>{error}</p>}
       {waiting.map(row)}

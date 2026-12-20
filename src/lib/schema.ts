@@ -975,7 +975,9 @@ export interface SupplierLedgerEntry {
 export interface CompanyLocation { id: string; name: string; address: string; mapsLink: string | null; lat: number | null; lng: number | null }
 
 /** Team roles. The OWNER is not a staff doc: it is companies.providerId. */
-export type StaffRole = 'admin' | 'manager' | 'door'
+export type StaffRole = 'admin' | 'manager' | 'door' | 'bartender' | 'waiter'
+/** Roles that only get the scanner (palmeraexp.com/door). */
+export const SCAN_ONLY_ROLES: readonly string[] = ['door', 'bartender', 'waiter']
 /** A person's role in one business, owner included. */
 export type TeamRole = 'owner' | StaffRole
 

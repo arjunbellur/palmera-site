@@ -69,7 +69,7 @@ export async function POST(req: NextRequest) {
         const access = await db.collection('staff_access').doc(`${companyId}_${who.uid}`).get()
         if (access.data()?.role !== 'admin') return NextResponse.json({ ok: false, error: 'forbidden' }, { status: 403 })
       }
-      const role = (['admin', 'manager', 'door'] as const).find((r) => r === str('role')) ?? 'door'
+      const role = (['admin', 'manager', 'door', 'bartender', 'waiter'] as const).find((r) => r === str('role')) ?? 'door'
       to = email
       mail = staffInvite({ companyName: co.data()?.name || 'votre établissement', name: str('name').slice(0, 80) || null, role })
       Object.assign(meta, { companyId, title: co.data()?.name ?? null })

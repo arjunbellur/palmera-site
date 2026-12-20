@@ -298,9 +298,9 @@ export function renderBookingEmail(kind: BookingEmailKind, ctx: BookingCtx, extr
 
 // ── Dashboard-originated ────────────────────────────────────────────────────
 
-export const staffInvite = (args: { companyName: string; name?: string | null; invitedBy?: string | null; role?: 'admin' | 'manager' | 'door' }): Rendered => {
+export const staffInvite = (args: { companyName: string; name?: string | null; invitedBy?: string | null; role?: 'admin' | 'manager' | 'door' | 'bartender' | 'waiter' }): Rendered => {
   const role = args.role ?? 'door'
-  const door = role === 'door'
+  const door = role === 'door' || role === 'bartender' || role === 'waiter'
   const what = door
     ? 'pour accueillir les clients et scanner leurs billets'
     : role === 'manager'

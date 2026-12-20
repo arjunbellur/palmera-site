@@ -1,4 +1,5 @@
 'use client'
+import { SCAN_ONLY_ROLES } from '@/lib/schema'
 import { rememberLocale } from '@/lib/use-locale'
 import Link from 'next/link'
 import { useEffect, useState } from 'react'
@@ -42,6 +43,8 @@ const ROLE_PAGES: Record<TeamRole, readonly string[]> = {
   admin: ['/partner', '/partner/reservations', '/partner/earnings', '/partner/listings', '/partner/team', '/partner/settings'],
   manager: ['/partner', '/partner/reservations', '/partner/listings'],
   door: [],
+  bartender: [],
+  waiter: [],
 }
 
 function Shell({ children }: { children: React.ReactNode }) {
@@ -112,7 +115,7 @@ function Shell({ children }: { children: React.ReactNode }) {
     const mine = graduated ? own : []
     const r: Record<string, TeamRole> = {}
     mine.forEach((c) => { r[c.id!] = 'owner' })
-    const managed = team.filter((m) => m.role !== 'door' && !r[m.companyId])
+    const managed = team.filter((m) => !SCAN_ONLY_ROLES.includes(m.role) && !r[m.companyId])
     const theirs = (await Promise.all(managed.map((m) => getCompany(m.companyId).catch(() => null))))
       .filter((c): c is Company => !!c)
     managed.forEach((m) => { if (theirs.some((c) => c.id === m.companyId)) r[m.companyId] = m.role })

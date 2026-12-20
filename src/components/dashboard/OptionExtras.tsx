@@ -21,6 +21,9 @@ export const WRIST_HEX: Record<string, string> = { white: '#ffffff', blue: '#2f6
 export const checkoutLink = (experienceId: string, optionId?: string | null, qty = 1) =>
   `https://palmera.web.app/e/${experienceId}${optionId ? `?o=${optionId}&q=${qty}` : ''}`
 
+/** The listing's own web link: opens the app, else the store. */
+export const listingLink = (experienceId: string) => `https://www.palmeraexp.com/l/${experienceId}`
+
 /** A print-quality QR code for a link, downloaded as a PNG. */
 export async function downloadQr(url: string, fileName: string) {
   const QR = (await import('qrcode')).default

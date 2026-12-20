@@ -69,6 +69,11 @@ day) is the backstop keyed on missing `notified.*` stamps, and sends the
 time-based mails (12h partner reminder, member day-before reminder).
 
 ## Rules sync log
+- 2026-12-20 **Dashboard follow-up to Samson's Dec 19 answers (Arjun).** No new shared field.
+  - Team screens (partner and admin) now offer `bartender` and `waiter`; both land on palmeraexp.com/door like `door`. They only save once the rules from 7ff491c are deployed.
+  - Admin Bills tab: "Transfer received" calls `confirmBankTransfer` with the admin's ID token and the transfer's `payId`.
+  - Reservations show `bookings.lang` and how each booking was paid (Wave, Orange Money, card). Orders card shows served / sold per drink from `event_orders`.
+  - Each live listing has Copy link and QR code for `https://www.palmeraexp.com/l/<id>`; the /l/ page shows the women only and age labels and now reads the main photo from `img`.
 - 2026-12-19 ⚠ **Dashboard, Jordan's URGENT and Dec 19 lists (Arjun): fields now written, and two things the server should call.** No rule or index change.
   - **`options.wristband`** (string or null): `"white"`, `"blue"`, `"gold"`, or a colour the business typed. Item 48 / Samson 63: return it on every ticket scan and show the block. The dashboard's own scanner (palmeraexp.com/door) shows it already.
   - **`options.guestsMustBeMembers`** and **`experiences.guestsMustBeMembers`** (boolean, item 38 / Samson 49): "Every guest must be on Palmera". When true on the listing or on the option, quantity must never exceed the member plus the friends added, in checkout and in Add to my booking. **The server must refuse it**; the dashboard only stores the switch. `options.maxQuantityPerBooking` and `experiences.maxGuests` must be enforced by the server too (3 Free RSVPs were booked with max 1).

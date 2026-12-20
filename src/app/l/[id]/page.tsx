@@ -13,7 +13,7 @@ import { db } from '@/lib/firebase'
 const APP_STORE = 'https://apps.apple.com/app/palmera/id6784757513'
 const PLAY = 'https://play.google.com/store/apps/details?id=com.palmeraexp.app'
 
-type Listing = { title: string; city?: string; image?: string; location?: string }
+type Listing = { womenOnly?: boolean; minAge?: number; title: string; city?: string; image?: string; location?: string }
 
 function platform(): 'ios' | 'android' | 'other' {
   if (typeof navigator === 'undefined') return 'other'
@@ -38,10 +38,11 @@ export default function ListingLink() {
       const d = s.data() as Record<string, unknown>
       const pics = (d.gallery || d.images || d.photos) as string[] | undefined
       setListing({
+        womenOnly: d.womenOnly === true, minAge: Number(d.minAge) > 0 ? Number(d.minAge) : undefined,
         title: String(d.title || 'Palmera'),
         city: d.city ? String(d.city) : undefined,
         location: d.locationName ? String(d.locationName) : (d.location ? String(d.location) : undefined),
-        image: (Array.isArray(pics) && pics[0]) || (d.image as string) || (d.imageUrl as string) || undefined,
+        image: (Array.isArray(pics) && pics[0]) || (d.img as string) || (d.image as string) || (d.imageUrl as string) || undefined,
       })
     }).catch(() => setMissing(true))
   }, [id])
@@ -82,6 +83,12 @@ export default function ListingLink() {
         <h1 style={{ fontSize: 28, lineHeight: 1.2, margin: '18px 0 6px', fontFamily: 'var(--font-serif), serif' }}>
           {missing ? (fr ? 'Annonce introuvable' : 'Listing not found') : (listing?.title || '…')}
         </h1>
+        {(listing?.womenOnly || listing?.minAge) && (
+          <p style={{ display: 'flex', gap: 8, margin: '0 0 10px' }}>
+            {listing?.womenOnly && <span style={{ background: '#520F0F', color: '#F5E8D2', fontFamily: 'var(--font-mono), monospace', fontSize: 11, letterSpacing: '0.1em', padding: '4px 9px', borderRadius: 6 }}>{fr ? 'RÉSERVÉ AUX FEMMES' : 'WOMEN ONLY'}</span>}
+            {listing?.minAge && <span style={{ border: '1px solid rgba(245,241,234,0.5)', fontFamily: 'var(--font-mono), monospace', fontSize: 11, letterSpacing: '0.1em', padding: '3px 8px', borderRadius: 6 }}>{listing.minAge}+</span>}
+          </p>
+        )}
         {(listing?.location || listing?.city) && (
           <p style={{ opacity: 0.7, margin: 0 }}>{listing?.location || listing?.city}</p>
         )}
