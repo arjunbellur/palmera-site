@@ -76,7 +76,7 @@ export default function Services() {
               <Image src={tile.src} alt="" fill quality={72} loading="eager" fetchPriority="low" sizes={tile.big ? '(max-width: 760px) 50vw, (max-width: 1280px) 46vw, 600px' : '(max-width: 760px) 25vw, (max-width: 1280px) 23vw, 300px'} className="cat-img" style={{ objectFit: 'cover' }} />
               <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(to top, rgba(42,33,25,0.8) 0%, rgba(42,33,25,0.1) 55%, rgba(42,33,25,0) 100%)' }} />
               <div style={{ position: 'absolute', left: 'clamp(0.625rem, 1.5vw, 1.25rem)', right: 'clamp(0.625rem, 1.5vw, 1.25rem)', bottom: 'clamp(0.5rem, 1.25vw, 1.125rem)', display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
-                <span style={{ fontFamily: 'var(--font-serif)', fontSize: tile.big ? 'clamp(1rem, 2.4vw, 1.875rem)' : 'clamp(0.8125rem, 1.6vw, 1.375rem)', letterSpacing: '-0.02em', lineHeight: 1.1, color: '#ebe8db' }}>{t(`${tile.key}`)}</span>
+                <span style={{ fontFamily: 'var(--font-serif)', fontSize: tile.big ? 'clamp(1rem, 2.4vw, 1.875rem)' : 'clamp(0.8125rem, 1.6vw, 1.375rem)', letterSpacing: '-0.02em', lineHeight: 1.1, color: '#F5E8D2' }}>{t(`${tile.key}`)}</span>
                 <span className="cat-sub" style={{ fontFamily: 'var(--font-mono)', fontSize: '0.625rem', letterSpacing: '0.14em', textTransform: 'uppercase', color: 'hsla(36.84,47.11%,76.27%,1)' }}>{t(`${tile.key}Sub`)}</span>
               </div>
             </a>

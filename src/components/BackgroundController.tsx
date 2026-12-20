@@ -5,8 +5,8 @@ import { onScrollFrame } from '@/lib/scroll-bus'
 // Replicates Webflow's "Color Change" / "Color Light" wrapper behavior:
 // the page background itself animates between light and dark as you scroll.
 // Sections are transparent; the body carries the color.
-const LIGHT = '#ebe8db' // BG/BG 1 from Webflow
-const DARK = '#2a2119'  // Color/Dark from Webflow
+const LIGHT = '#F5E8D2' // BG/BG 1 from Webflow
+const DARK = '#14244C'  // Color/Dark from Webflow
 
 // Each zone: section id -> background color when it occupies viewport center
 const ZONES: { id: string; color: string }[] = [

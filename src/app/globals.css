@@ -75,24 +75,26 @@ body {
    CSS Variables
    ============================================ */
 :root {
-  --bg-1: #ebe8db;
-  --bg-2: #f5f0ea;
-  --bg-3: #d3bba8;
-  --bg-body: #040404;
-  --color-dark: #2a2119;
+  --bg-1: #F5E8D2;
+  --bg-2: #F5E8D2;
+  --bg-3: #DACAB3;
+  --bg-body: #14244C;
+  --color-dark: #0A1328;
   --color-light: #ffffff;
-  --color-tan: #dfc9a6;
-  --accent-1: #0a1d39;
-  --accent-2: #0f2723;
-  --accent-3: #9e763b;
-  --accent-4: #be9a56;
-  /* Google Sans Flex (SIL OFL, Google Fonts) — variable: wght 100–900, opsz. */
-  --font-display: 'Google Sans Flex', 'Google Sans', Arial, sans-serif;
-  --font-serif: 'LT Superior Serif', Arial, sans-serif;
+  --color-tan: #DACAB3;
+  --accent-1: #14244C;
+  --accent-2: #14244C;
+  --accent-3: #BB9332;
+  --accent-4: #BB9332;
+  /* Charte Palmera (Jordan, Dec 17 Night #36): Anton for the big caps
+     headlines, Playfair Display for titles, Instrument Sans for text, Geist
+     Mono caps for labels. Navy, Nuit, Gold, Cream, Sand. */
+  --font-display: 'Anton', 'Arial Narrow', Arial, sans-serif;
+  --font-serif: 'Playfair Display', Georgia, serif;
   /* The 'sans' role is Geist Mono on the public site. Inside the dashboards
      ([data-theme], below) it is Google Sans Flex, so the product is one family
      (Arjun, 2026-12-16). */
-  --font-sans: 'Geist Mono', 'Courier New', monospace;
+  --font-sans: 'Instrument Sans', Arial, sans-serif;
   --font-mono: 'Geist Mono', 'Geist Mono Variable', 'Courier New', monospace;
 
   /* ── Layout tokens (marketing site) ──────────────────────────────────
@@ -123,7 +125,7 @@ body {
   font-family: var(--font-mono);
   font-size: 0.6875rem;
   line-height: 1.33;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.1em;
   text-transform: uppercase;
 }
 
@@ -442,7 +444,7 @@ body {
 .pf-skel { background: var(--pf-card); border: 1px solid var(--pf-border); border-radius: 14px; animation: pfShimmer 1.4s ease-in-out infinite; }
 
 /* Dashboards: interface text in the title face; digits line up in columns. */
-[data-theme] { --font-sans: var(--font-display); --font-serif: var(--font-display); font-variant-numeric: tabular-nums; font-variation-settings: 'ROND' 100; }
+[data-theme] { --font-sans: 'Instrument Sans', Arial, sans-serif; --font-serif: 'Playfair Display', Georgia, serif; --font-display: 'Playfair Display', Georgia, serif; font-variant-numeric: tabular-nums lining-nums; }
 [data-theme] h1, [data-theme] h2 { letter-spacing: -0.02em; }
 
 /* The earnings headline sits on the brand green in both themes, so inside it

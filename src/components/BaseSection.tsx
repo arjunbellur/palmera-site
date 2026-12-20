@@ -106,7 +106,7 @@ export default function BaseSection() {
           <div style={{ position: 'relative', height: '1.5rem', width: '100%', textAlign: 'center' }}>
             {PILLARS.map((p, i) => (
               <div key={p.label} ref={el => { labelRefs.current[i] = el }} style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                <span style={{ fontFamily: 'var(--font-mono)', fontSize: '0.6875rem', letterSpacing: '0.18em', textTransform: 'uppercase', color: '#9e763b' }}>{p.label}</span>
+                <span style={{ fontFamily: 'var(--font-mono)', fontSize: '0.6875rem', letterSpacing: '0.18em', textTransform: 'uppercase', color: '#BB9332' }}>{p.label}</span>
               </div>
             ))}
           </div>

@@ -44,8 +44,9 @@ export default function Preloader() {
         <p style={{
           fontFamily: 'var(--font-display)',
           fontSize: 'clamp(3rem, 8vw, 6rem)',
-          fontWeight: 500,
-          letterSpacing: '-0.02em',
+          fontWeight: 400,
+          letterSpacing: '0.01em',
+          textTransform: 'uppercase',
           color: 'hsla(36.84, 47.11%, 76.27%, 1)',
           margin: 0,
           lineHeight: 1,

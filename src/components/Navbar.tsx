@@ -67,10 +67,10 @@ export default function Navbar({ messages }: { messages: Record<string, string> 
   // Single consistent dark-frosted style — readable on any background.
   // Avoids the mid-section invisible state caused by flipping between
   // near-transparent dark and near-transparent light pills.
-  const PILL_BASE   = 'rgba(4,4,4,0.58)'
-  const PILL_ACTIVE = 'rgba(4,4,4,0.78)'
+  const PILL_BASE   = 'rgba(20,36,76,0.62)'
+  const PILL_ACTIVE = 'rgba(20,36,76,0.82)'
   const navBg       = (section: string) => isActive(section) ? PILL_ACTIVE : PILL_BASE
-  const textCol     = (section: string) => isActive(section) ? '#2a2119' : 'rgba(235,232,219,0.62)'
+  const textCol     = (section: string) => isActive(section) ? '#0A1328' : 'rgba(245,232,210,0.62)'
   const highlightBg = 'rgba(255,255,255,1)'
 
   const pill: React.CSSProperties = {
@@ -102,10 +102,10 @@ export default function Navbar({ messages }: { messages: Record<string, string> 
     transition: 'color 0.3s ease',
   }
 
-  const brandBg    = 'rgba(42,33,25,0.92)'
+  const brandBg    = 'rgba(20,36,76,0.94)'
   const ctaBg      = tan
-  const ctaText    = '#2a2119'
-  const partnersBg = 'rgba(44, 96, 58, 0.74)'
+  const ctaText    = '#0A1328'
+  const partnersBg = 'rgba(20,36,76,0.94)'
 
   if (isMobile) {
     return (
@@ -122,7 +122,7 @@ export default function Navbar({ messages }: { messages: Record<string, string> 
             {[0, 1, 2].map(i => (
               <span key={i} style={{
                 display: 'block', width: '18px', height: '1.5px',
-                background: isLight ? '#2a2119' : tan,
+                background: isLight ? '#0A1328' : tan,
                 margin: '3px 0', transition: 'all 0.25s ease',
                 transform: menuOpen && i === 0 ? 'rotate(45deg) translateY(7px)'
                   : menuOpen && i === 2 ? 'rotate(-45deg) translateY(-7px)' : 'none',

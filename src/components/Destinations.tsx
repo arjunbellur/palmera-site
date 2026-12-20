@@ -76,17 +76,17 @@ export default function Destinations({ counts }: { counts: Record<string, number
   }, [])
 
   return (
-    <section id="makes" ref={sectionRef} style={{ position: 'relative', height: '100svh', minHeight: '40rem', background: '#2a2119', overflow: 'hidden' }}>
+    <section id="makes" ref={sectionRef} style={{ position: 'relative', height: '100svh', minHeight: '40rem', background: '#14244C', overflow: 'hidden' }}>
       <div className="dc-grid" style={{ height: '100%', maxWidth: '84rem', margin: '0 auto', padding: 'clamp(4.5rem,7vh,6rem) clamp(1.25rem,4.5vw,2.5rem) clamp(1.25rem,3vh,2.5rem)', boxSizing: 'border-box' }}>
         {/* Copy + index */}
         <div className="dc-copy" style={{ display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: 'clamp(1.25rem,3vh,2.25rem)', minWidth: 0 }}>
           <div className="dc-head" style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
             <p style={{ fontFamily: 'var(--font-mono)', fontSize: '0.6875rem', letterSpacing: '0.18em', textTransform: 'uppercase', color: TAN, margin: 0 }}>{t('label')}</p>
-            <h2 style={{ fontFamily: 'var(--font-serif)', fontSize: 'clamp(1.625rem,3vw,2.875rem)', fontWeight: 400, letterSpacing: '-0.03em', lineHeight: 1.04, color: '#ebe8db', margin: 0, textWrap: 'balance' }}>{t('heading')}</h2>
+            <h2 style={{ fontFamily: 'var(--font-serif)', fontSize: 'clamp(1.625rem,3vw,2.875rem)', fontWeight: 400, letterSpacing: '-0.03em', lineHeight: 1.04, color: '#F5E8D2', margin: 0, textWrap: 'balance' }}>{t('heading')}</h2>
           </div>
           <ol className="dc-names" style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: 'clamp(0.125rem,0.8vh,0.5rem)' }}>
             {PLACES.map((p, i) => (
-              <li key={p.id} ref={(el) => { nameRefs.current[i] = el }} style={{ fontFamily: 'var(--font-serif)', fontSize: 'clamp(2.25rem,5.2vw,4.75rem)', fontWeight: 400, letterSpacing: '-0.04em', lineHeight: 1.02, color: '#ebe8db', willChange: 'opacity' }}>{p.name}</li>
+              <li key={p.id} ref={(el) => { nameRefs.current[i] = el }} style={{ fontFamily: 'var(--font-serif)', fontSize: 'clamp(2.25rem,5.2vw,4.75rem)', fontWeight: 400, letterSpacing: '-0.04em', lineHeight: 1.02, color: '#F5E8D2', willChange: 'opacity' }}>{p.name}</li>
             ))}
           </ol>
           {/* Lines stack in one cell; the timeline swaps them */}
@@ -101,7 +101,7 @@ export default function Destinations({ counts }: { counts: Record<string, number
             <div style={{ display: 'flex', gap: '0.375rem' }}>
               {PLACES.map((p, i) => <span key={p.id} ref={(el) => { tickRefs.current[i] = el }} style={{ display: 'block', width: '1.5rem', height: '2px', background: TAN, transformOrigin: 'left center' }} />)}
             </div>
-            <span className="dc-soon" style={{ fontFamily: 'var(--font-mono)', fontSize: '0.625rem', letterSpacing: '0.12em', textTransform: 'uppercase', color: 'rgba(235,232,219,0.45)' }}>{t('soon')}</span>
+            <span className="dc-soon" style={{ fontFamily: 'var(--font-mono)', fontSize: '0.625rem', letterSpacing: '0.12em', textTransform: 'uppercase', color: 'rgba(245,232,210,0.45)' }}>{t('soon')}</span>
           </div>
         </div>
 
@@ -127,7 +127,7 @@ export default function Destinations({ counts }: { counts: Record<string, number
           .dc-frame { height: 100% !important; max-height: 58svh; }
           .dc-copy { justify-content: flex-end; gap: 0.75rem; }
           .dc-head h2, .dc-names, .dc-soon { display: none !important; }
-          .dc-mname { display: block !important; font-family: var(--font-serif); font-size: 2.5rem; letter-spacing: -0.04em; line-height: 1.05; text-transform: none; color: #ebe8db; margin-bottom: 0.375rem; }
+          .dc-mname { display: block !important; font-family: var(--font-serif); font-size: 2.5rem; letter-spacing: -0.04em; line-height: 1.05; text-transform: none; color: #F5E8D2; margin-bottom: 0.375rem; }
           .dc-lines { min-height: 7rem; align-items: end; }
         }
       `}</style>

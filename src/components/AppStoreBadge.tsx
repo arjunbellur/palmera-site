@@ -14,16 +14,16 @@ type Variant = 'dark' | 'light' | 'glass'
 const styles = (variant: Variant): React.CSSProperties => ({
   display: 'inline-flex', alignItems: 'center', gap: '0.625rem', padding: '0.75rem 1.25rem', borderRadius: '0.625rem', textDecoration: 'none', whiteSpace: 'nowrap',
   transition: 'background 0.35s ease, border-color 0.35s ease',
-  ...(variant === 'dark' ? { background: 'var(--color-dark)', color: '#ebe8db', border: '1px solid transparent' }
-    : variant === 'light' ? { background: '#ebe8db', color: '#2a2119', border: '1px solid transparent' }
-    : { background: 'rgba(4,4,4,0.32)', color: '#ebe8db', border: '1px solid rgba(235,232,219,0.28)', backdropFilter: 'blur(14px)', WebkitBackdropFilter: 'blur(14px)' }),
+  ...(variant === 'dark' ? { background: 'var(--color-dark)', color: '#F5E8D2', border: '1px solid transparent' }
+    : variant === 'light' ? { background: '#F5E8D2', color: '#0A1328', border: '1px solid transparent' }
+    : { background: 'rgba(4,4,4,0.32)', color: '#F5E8D2', border: '1px solid rgba(245,232,210,0.28)', backdropFilter: 'blur(14px)', WebkitBackdropFilter: 'blur(14px)' }),
 })
 
 function Label({ top, name }: { top: string; name: string }) {
   return (
     <span style={{ display: 'grid', lineHeight: 1.15, textAlign: 'left' }}>
       <span style={{ fontFamily: 'var(--font-mono)', fontSize: '0.5625rem', letterSpacing: '0.1em', textTransform: 'uppercase', opacity: 0.72 }}>{top}</span>
-      <span style={{ fontFamily: 'var(--font-display)', fontSize: '1.0625rem', fontWeight: 600, letterSpacing: '-0.01em' }}>{name}</span>
+      <span style={{ fontFamily: 'var(--font-sans)', fontSize: '0.9375rem', fontWeight: 600, letterSpacing: '0.04em', textTransform: 'uppercase' }}>{name}</span>
     </span>
   )
 }
@@ -60,7 +60,7 @@ export function StoreBadges({ variant = 'dark', align = 'start' }: { variant?: V
       <AppStoreBadge variant={variant} />
       <PlayStoreBadge variant={variant} />
       <style>{`
-        .store-glass:hover { background: rgba(4,4,4,0.5) !important; border-color: rgba(235,232,219,0.6) !important; }
+        .store-glass:hover { background: rgba(4,4,4,0.5) !important; border-color: rgba(245,232,210,0.6) !important; }
         .store-badge:focus-visible { outline: 2px solid hsla(36.84,47.11%,76.27%,1); outline-offset: 3px; }
       `}</style>
     </div>
