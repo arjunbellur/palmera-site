@@ -7,6 +7,7 @@ import { useSWRLite } from '@/lib/swr-lite'
 import FeaturedPanel from '@/components/admin/FeaturedPanel'
 import HandpickedPanel from '@/components/admin/HandpickedPanel'
 import OrderPanel from '@/components/admin/OrderPanel'
+import AppSettingsPanel from '@/components/admin/AppSettingsPanel'
 import AdminCategories from '../categories/page'
 
 export default function AdminCatalogue() {
@@ -16,6 +17,7 @@ export default function AdminCatalogue() {
       {experiences && <FeaturedPanel experiences={experiences} />}
       {experiences && <HandpickedPanel experiences={experiences} />}
       {experiences && <OrderPanel experiences={experiences} />}
+      <AppSettingsPanel />
       <AdminCategories />
     </>
   )

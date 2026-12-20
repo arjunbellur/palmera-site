@@ -69,6 +69,7 @@ day) is the backstop keyed on missing `notified.*` stamps, and sends the
 time-based mails (12h partner reminder, member day-before reminder).
 
 ## Rules sync log
+- 2026-12-20 **Admin > Listings > App settings (Arjun).** Two docs admins now write: `config/weatherRules` `{ sunny, rainy, evening }` (lower-case words or subcategory ids, the shape the apps already read) and **new** `config/app.newDays` (number of days a listing shows "New", `null` = the app's own default). **Samson:** the apps need to read `config/app.newDays`; tell us what starts the count (published date?) so the label says it.
 - 2026-12-20 **Dashboard follow-up to Samson's Dec 19 answers (Arjun).** No new shared field.
   - Team screens (partner and admin) now offer `bartender` and `waiter`; both land on palmeraexp.com/door like `door`. They only save once the rules from 7ff491c are deployed.
   - Admin Bills tab: "Transfer received" calls `confirmBankTransfer` with the admin's ID token and the transfer's `payId`.
