@@ -13,6 +13,7 @@ import type { CancellationTier, Experience, Option } from '@/lib/schema'
 import { MAIN_CATEGORIES, MAIN_CATEGORY_IDS, subcategoriesFor, takesMenu, categoryLabel, isMainCategoryId } from '@/lib/categories'
 import { buildListing, inputFromExisting, publishBlockers, DAYS, LISTING_LANGUAGES, SET_TYPES, TIERS, type ListingInput, type ListingRefs } from './listing'
 import { logAudit, type AiKeyCtx, type AiScope } from './keys'
+import { BUSINESS_TOOLS } from './business'
 import { IntakeError, createIntakeLink, intakeForCompany } from '@/lib/partner-intake'
 import { MediaError, importMenu, importPhoto, isOwnMedia, photosOnPage } from '@/lib/media-import'
 import { findPlace, resolveMapsLink } from '@/lib/maps-resolve'
@@ -47,6 +48,8 @@ export interface ToolDef {
   title: string
   description: string
   scope: AiScope
+  /** Exists only for a business's own connection. */
+  businessOnly?: boolean
   inputSchema: Json
   annotations: { readOnlyHint?: boolean; destructiveHint?: boolean; idempotentHint?: boolean; openWorldHint?: boolean }
   run: (args: Json, key: AiKeyCtx) => Promise<unknown>
@@ -220,6 +223,20 @@ async function billTool<T>(fn: () => Promise<T>): Promise<T> {
 }
 
 export const TOOLS: ToolDef[] = [
+  {
+    name: 'business_overview', title: 'How the business is doing', scope: 'read', businessOnly: true,
+    description: 'This business at a glance: its listings by status and its reservations by status, with what is coming up in the next 7 days.',
+    inputSchema: { type: 'object', additionalProperties: false, properties: { companyId: { type: 'string' } } },
+    annotations: { readOnlyHint: true },
+    run: async (a) => {
+      const db = adminDb(), co = idArg(a.companyId, 'companyId')
+      const [c, exps, bks] = await Promise.all([db.collection('companies').doc(co).get(), db.collection('experiences').where('companyId', '==', co).get(), db.collection('bookings').where('companyId', '==', co).get()])
+      const count = (docs: FirebaseFirestore.QueryDocumentSnapshot[]) => docs.reduce<Record<string, number>>((m, d) => { const k = String(d.data().status || 'unknown'); m[k] = (m[k] || 0) + 1; return m }, {})
+      const now = Date.now(), week = now + 7 * 86400_000
+      const next = bks.docs.map((d) => d.data()).filter((b) => { const t = b.scheduledFor?.toMillis?.() ?? 0; return ['pending', 'confirmed'].includes(b.status) && t >= now && t <= week })
+      return { business: String(c.data()?.name || ''), listings: count(exps.docs), reservations: count(bks.docs), next7Days: { reservations: next.length, guests: next.reduce((t, b) => t + (Number(b.guestCount) || 1), 0) } }
+    },
+  },
   {
     name: 'overview', title: 'Palmera overview', scope: 'read',
     description: 'Headline numbers for Palmera right now: live listings by city, businesses, bookings by status, and delivered revenue this month (XOF).',
@@ -738,7 +755,7 @@ export const TOOLS: ToolDef[] = [
   {
     name: 'set_listing_status', title: 'Publish or unpublish a listing', scope: 'publish',
     description: 'Publish a listing (members see it in the app at once), unpublish it, or move it back to draft. Publishing is refused until the listing has a main photo, a Google Maps link, a cancellation policy and, when paid, a price. Confirm with the user before publishing.',
-    inputSchema: { type: 'object', additionalProperties: false, required: ['listingId', 'status'], properties: { listingId: { type: 'string' }, status: { type: 'string', enum: ['published', 'unpublished', 'draft'] } } },
+    inputSchema: { type: 'object', additionalProperties: false, required: ['listingId', 'status'], properties: { listingId: { type: 'string' }, status: { type: 'string', enum: ['published', 'unpublished', 'draft'] }, confirmLive: CONFIRM_LIVE } },
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true },
     run: async (a, key) => {
       const id = idArg(a.listingId, 'listingId')
@@ -750,6 +767,8 @@ export const TOOLS: ToolDef[] = [
         const missing = publishBlockers(e as Partial<Experience>)
         if (missing.length) throw new ToolError(`"${e.title}" cannot be published yet. Missing: ${missing.join(', ')}.`)
       }
+      // A business's own assistant publishes only after the person said yes (Dec 21 #56).
+      if (key.companyId && (status === 'published' || e.status === 'published')) needLiveConfirm(a, `"${e.title}"`, [`${e.status} → ${status}`])
       await ref.update({ status, active: status === 'published', updatedAt: FieldValue.serverTimestamp() })
       await logAudit(key, 'set_listing_status', a, { ok: true, summary: `"${e.title}": ${e.status} → ${status}`, targetId: id })
       return { saved: true, listingId: id, title: e.title, from: e.status, status }
@@ -1054,8 +1073,11 @@ export const TOOLS: ToolDef[] = [
       limit: { type: 'integer', minimum: 1, maximum: 100, default: 25 } } },
     annotations: { readOnlyHint: true },
     run: async (a) => {
-      const snap = await adminDb().collection('bookings').orderBy('createdAt', 'desc').limit(400).get()
       const st = str(a.status), co = str(a.companyId, 128)
+      // One business: all of its bookings, not its share of the latest 400.
+      const found = co ? await adminDb().collection('bookings').where('companyId', '==', co).get() : await adminDb().collection('bookings').orderBy('createdAt', 'desc').limit(400).get()
+      const ms = (d: Doc) => d.createdAt?.toMillis?.() ?? 0
+      const snap = { docs: co ? [...found.docs].sort((x, y) => ms(y.data()) - ms(x.data())) : found.docs }
       const lim = Math.min(100, Math.max(1, Number(a.limit) || 25))
       const rows = snap.docs.map((d) => ({ id: d.id, b: d.data() }))
         .filter(({ b }) => typeof b.providerId === 'string' && typeof b.bookingTotal === 'number' && (!st || b.status === st) && (!co || b.companyId === co))
@@ -1070,4 +1092,4 @@ export const TOOLS: ToolDef[] = [
   },
 ]
 
-export const toolsFor = (key: AiKeyCtx) => TOOLS.filter((t) => key.scopes.includes(t.scope))
+export const toolsFor = (key: AiKeyCtx) => TOOLS.filter((t) => key.scopes.includes(t.scope) && (key.companyId ? BUSINESS_TOOLS.has(t.name) : !t.businessOnly))

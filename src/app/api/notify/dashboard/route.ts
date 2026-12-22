@@ -67,7 +67,9 @@ export async function POST(req: NextRequest) {
       if (!co.exists) return NextResponse.json({ ok: false, error: 'forbidden' }, { status: 403 })
       if (co.data()?.providerId !== who.uid && !who.admin) {
         const access = await db.collection('staff_access').doc(`${companyId}_${who.uid}`).get()
-        if (access.data()?.role !== 'admin') return NextResponse.json({ ok: false, error: 'forbidden' }, { status: 403 })
+        // A Manager's invite too, for any role below Admin (Dec 21 #59).
+        const byManager = access.data()?.role === 'manager' && str('role') !== 'admin'
+        if (access.data()?.role !== 'admin' && !byManager) return NextResponse.json({ ok: false, error: 'forbidden' }, { status: 403 })
       }
       const role = (['admin', 'manager', 'door', 'bartender', 'waiter'] as const).find((r) => r === str('role')) ?? 'door'
       to = email

@@ -596,3 +596,8 @@ input:focus-visible, textarea:focus-visible, select:focus-visible {
 /* Display face defaults: Google Sans Flex is a true variable font; the
    display role (titles, numerals) sits at 500 unless a style says otherwise. */
 h1, h2, .pf-title-sheen { font-weight: 500; }
+
+/* Events on the website (src/components/Events.tsx) */
+.web-event { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: clamp(1.25rem, 4vw, 3.5rem); align-items: start; }
+.web-event > img { width: 100%; aspect-ratio: 4 / 5; object-fit: cover; border-radius: var(--radius-tile); }
+@media (max-width: 760px) { .web-event { grid-template-columns: minmax(0, 1fr); } .web-event > img { aspect-ratio: 4 / 3; } }

@@ -127,6 +127,8 @@ export interface Company {
   instagram?: string | null       // handle or URL
   /** Dec 19 #44: the whole business is women only; copied onto every listing as `womenOnly`. */
   womenOnly?: boolean | null
+  /** Dec 21 #59: the dashboard tabs a Manager sees (paths). Absent = reservations, listings, team. */
+  managerPages?: string[] | null
   tiktok?: string | null          // handle or URL
   description?: string | null     // short public blurb, shown on the app's company card
   logo: string | null             // v3.2 (from old photos.providerLogo)
@@ -306,6 +308,8 @@ export interface Experience {
   requireTicketWhenNoFree?: boolean | null
   /** Dec 17 Night #30: Palmera runs it. The palm logo on the card. */
   palmeraCurated?: boolean | null
+  /** Dec 21 #55: a one-off event shown on palmeraexp.com. Admin only. */
+  webCheckout?: boolean | null
   /** A demo listing (Jordan, Dec 21 #61): bookable and scannable from its
    *  link only; the apps must never show it or push about it. Admin only. */
   demo?: boolean | null
@@ -477,6 +481,11 @@ export interface Option {
   bottleMode?: 'guest_picks' | 'set' | null
   bottles?: string[] | null
   bottlesIncluded?: number | null
+  /** Dec 21 #58: sold only inside "Add to booking", to a guest who holds a
+   *  booking on one of these listings in these dates (YYYY-MM-DD, inclusive).
+   *  Such an option is always stored `active: false`, so an app or server
+   *  that does not know the field never sells it to everyone. */
+  addOnOnly?: { listingIds: string[]; from?: string | null; to?: string | null } | null
 }
 
 // ══════════════════════════════════════════════════════════════════════════

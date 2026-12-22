@@ -27,6 +27,15 @@ export function tableFields(o: { peopleIncluded?: number | null; peopleMin?: num
 
 const WRIST = ['white', 'blue', 'gold']
 /** Dec 17 to Dec 19 fields, tidied so nothing undefined is stored. */
+/** Which bookings unlock an add-on-only option; null when it is sold normally. */
+export function cleanAddOn(v: Option['addOnOnly']): NonNullable<Option['addOnOnly']> | null {
+  const ids = [...new Set((Array.isArray(v?.listingIds) ? v!.listingIds : []).map(String).filter((x) => /^[A-Za-z0-9_-]{4,40}$/.test(x)))].slice(0, 60)
+  if (!v || !ids.length) return null
+  const day = (d: unknown) => (/^\d{4}-\d{2}-\d{2}$/.test(String(d ?? '')) ? String(d) : null)
+  const from = day(v.from), to = day(v.to)
+  return { listingIds: ids, from: from && to && to < from ? to : from, to: from && to && to < from ? from : to }
+}
+
 export function doorFields(o: Partial<Option>, kind: string | null | undefined) {
   const counted = kind === 'tables' || kind === 'tickets'
   const w = String(o.wristband || '').trim().slice(0, 24)
@@ -34,6 +43,7 @@ export function doorFields(o: Partial<Option>, kind: string | null | undefined) 
   const mode = kind === 'tables' && (o.bottleMode === 'guest_picks' || o.bottleMode === 'set') ? o.bottleMode : null
   const bottles = mode ? [...new Set((o.bottles || []).map((b) => String(b).trim().slice(0, 60)).filter(Boolean))].slice(0, 30) : []
   return {
+    addOnOnly: cleanAddOn(o.addOnOnly),
     wristband: w ? (WRIST.includes(w.toLowerCase()) ? w.toLowerCase() : w) : null,
     // Null = never set: the apps then use their own default (a table
     // includes entry; an "extra guest" name needs a table). An explicit
@@ -73,7 +83,8 @@ export function planOptionWrites(existing: Option[], groups: EditorGroups): Opti
                      ...tableFields(raw, g.kind === 'tables'),
                      // Sold out is always off sale too (see Option.soldOut).
                      ...stockFields(raw, g.kind === 'tables' || g.kind === 'tickets'),
-                     soldOut: raw.soldOut === true, active: raw.soldOut === true ? false : raw.active !== false,
+                     soldOut: raw.soldOut === true, // Add-on only with no listing chosen yet: still not on sale to everyone.
+                     active: raw.soldOut === true || raw.addOnOnly ? false : raw.active !== false,
                      // With prices by guests, `price` is the price for the
                      // smallest party listed: the "from" price, and what an
                      // app build that does not read the table charges.

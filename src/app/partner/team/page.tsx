@@ -2,6 +2,9 @@
 // Team: who works in this business and what each person may do. The owner and
 // team Admins manage it. Roles are enforced by the Firestore rules; this page
 // only edits the invites those rules read.
+import { adminApi } from '@/lib/admin-client'
+import { notifyDashboard } from '@/lib/notify-client'
+import { updateCompany } from '@/lib/firestore'
 import StaffContacts from '@/components/partner/StaffContacts'
 import { useState } from 'react'
 import { usePartner } from '../PartnerContext'
@@ -9,17 +12,27 @@ import { t } from '../i18n'
 import { getStaffByCompany, inviteStaff, revokeStaff, setStaffRole } from '@/lib/firestore'
 import type { StaffMember, StaffRole } from '@/lib/schema'
 import { useSWRLite } from '@/lib/swr-lite'
-import { ScreenHeader, Chip, PrimaryButton, GhostButton, Segmented, cardShape, eyebrow, fieldStyle } from '@/components/partner/ui'
+import { ScreenHeader, Chip, PrimaryButton, GhostButton, Segmented, Switch, cardShape, eyebrow, fieldStyle } from '@/components/partner/ui'
 
 const ROLES: StaffRole[] = ['admin', 'manager', 'door', 'bartender', 'waiter']
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 export default function PartnerTeam() {
-  const { uid, me, role, company, provider, email, locale } = usePartner()
+  const { uid, me, role, company, provider, email, locale, refresh } = usePartner()
   const L = (k: string) => t(locale, k)
   const companyId = company?.id
   const { data: staff, reload } = useSWRLite(companyId && uid ? `team:${companyId}` : null,
-    () => getStaffByCompany(uid, companyId!).catch((e) => { console.error('team load failed:', e); return [] as StaffMember[] }), [uid, companyId])
+    () => (role === 'manager' ? adminApi<{ staff: StaffMember[] }>('GET', `/api/partner/team?companyId=${companyId}`).then((r) => r.staff) : getStaffByCompany(uid, companyId!)).catch((e) => { console.error('team load failed:', e); return [] as StaffMember[] }), [uid, companyId, role])
+  // A Manager invites anyone below Admin, and changes nobody (Dec 21 #59).
+  const isManager = role === 'manager'
+  const invitable = isManager ? ROLES.filter((r) => r !== 'admin') : ROLES
+  const [pages, setPages] = useState<string[] | null>(null)
+  const mgrPages = pages ?? company?.managerPages ?? ['/partner/reservations', '/partner/listings', '/partner/team']
+  const togglePage = async (href: string, on: boolean) => {
+    const next = on ? [...new Set([...mgrPages, href])] : mgrPages.filter((h) => h !== href)
+    setPages(next); setErr('')
+    try { await updateCompany(companyId!, { managerPages: next }); await refresh() } catch (e) { console.error('manager tabs failed:', e); setPages(null); setErr(L('team_err_save')) }
+  }
   const [inv, setInv] = useState<{ name: string; email: string; role: StaffRole }>({ name: '', email: '', role: 'manager' })
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
@@ -31,7 +44,10 @@ export default function PartnerTeam() {
     if ((staff ?? []).some((m) => m.email === mail && m.status === 'active')) { setErr(L('team_err_dupe')); return }
     setBusy(true); setErr('')
     try {
-      await inviteStaff({ companyId, providerId: uid, email: mail, name: inv.name.trim(), role: inv.role, invitedBy: me })
+      if (isManager) {
+        await adminApi('POST', '/api/partner/team', { companyId, email: mail, name: inv.name.trim(), role: inv.role })
+        void notifyDashboard({ kind: 'staff_invite', companyId, email: mail, name: inv.name.trim(), role: inv.role })
+      } else await inviteStaff({ companyId, providerId: uid, email: mail, name: inv.name.trim(), role: inv.role, invitedBy: me })
       setInv({ name: '', email: '', role: inv.role })
       await reload()
     } catch (e) { console.error('invite failed:', e); setErr(L('team_err_save')) }
@@ -79,7 +95,7 @@ export default function PartnerTeam() {
                     <div style={name}>{m.name || m.email || m.username || m.phone}</div>
                     <div style={sub}>{m.email || (m.username ? `@${m.username}` : m.phone) || ''}</div>
                   </div>
-                  {off || self
+                  {off || self || isManager
                     ? <Chip tone="neutral">{L(`role_${m.role}`)}</Chip>
                     : (
                       <select aria-label={L('team_role')} value={m.role} onChange={(e) => change(m, e.target.value as StaffRole)}
@@ -88,7 +104,7 @@ export default function PartnerTeam() {
                       </select>
                     )}
                   <Chip tone={off ? 'alert' : m.uid ? 'green' : 'neutral'}>{m.status === 'revoked' ? L('team_revoked') : m.status === 'declined' ? L('team_declined') : m.uid ? L('team_active') : L('team_invited')}</Chip>
-                  {!off && !self && <GhostButton tone="alert" onClick={() => remove(m)}>{L('team_revoke')}</GhostButton>}
+                  {!off && !self && !isManager && <GhostButton tone="alert" onClick={() => remove(m)}>{L('team_revoke')}</GhostButton>}
                 </div>
               )
             })}
@@ -101,7 +117,7 @@ export default function PartnerTeam() {
             <input style={fieldStyle} placeholder={L('team_name_ph')} value={inv.name} onChange={(e) => setInv((v) => ({ ...v, name: e.target.value }))} />
             <input style={fieldStyle} type="email" placeholder={L('team_email_ph')} value={inv.email} onChange={(e) => setInv((v) => ({ ...v, email: e.target.value }))} />
             <Segmented label={L('team_role')} value={inv.role} onChange={(r) => setInv((v) => ({ ...v, role: r }))}
-              options={ROLES.map((r) => ({ id: r, label: L(`role_${r}`) }))} />
+              options={invitable.map((r) => ({ id: r, label: L(`role_${r}`) }))} />
             <p style={{ ...sub, margin: 0, whiteSpace: 'normal', lineHeight: 1.5 }}>{L(`role_${inv.role}_can`)}</p>
             {err && <p style={{ fontFamily: 'var(--font-sans)', fontSize: '12px', color: 'var(--pf-alert)', margin: 0 }}>{err}</p>}
             <PrimaryButton disabled={busy || !inv.name.trim() || !inv.email.trim()} onClick={invite}>{busy ? '…' : L('team_invite')}</PrimaryButton>
@@ -109,6 +125,18 @@ export default function PartnerTeam() {
         </div>
       </div>
 
+      {role === 'owner' && company?.id && (
+        <div className="pf-glass" style={{ ...cardShape, marginTop: '14px' }}>
+          <div style={{ ...eyebrow, marginBottom: '6px' }}>{L('team_mgr_tabs')}</div>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px 24px' }}>
+            {([['/partner/reservations', 'nav_res'], ['/partner/earnings', 'nav_earn'], ['/partner/listings', 'nav_list'], ['/partner/team', 'nav_team']] as const).map(([href, key]) => (
+              <label key={href} style={{ display: 'flex', alignItems: 'center', gap: '10px', fontFamily: 'var(--font-sans)', fontSize: '13px', color: 'var(--pf-text)' }}>
+                <Switch label={L(key)} on={mgrPages.includes(href)} onChange={(on) => togglePage(href, on)} />{L(key)}
+              </label>
+            ))}
+          </div>
+        </div>
+      )}
       {/* What each role can do */}
       {company?.id && role === 'owner' && <StaffContacts key={company.id} companyId={company.id} locale={locale} />}
       <div className="pf-glass" style={{ ...cardShape, marginTop: '14px' }}>

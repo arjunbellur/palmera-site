@@ -37,7 +37,7 @@ function CircleStat({ icon, label, value, tone = 'var(--pf-gold)' }: { icon: Rea
 }
 
 export default function EarningsScreen() {
-  const { uid, role, company, locale, bookings } = usePartner()
+  const { uid, role, company, locale, bookings: allBookings } = usePartner()
   const L = (k: string) => t(locale, k)
   const [period, setPeriod] = useState<'all' | 'month' | 'last' | '30'>('all')
 
@@ -47,7 +47,7 @@ export default function EarningsScreen() {
   const { data, loaded } = useSWRLite(uid && companyId ? `earnings:${companyId}` : null, async () => {
     const [l, p, adm, exps] = await Promise.all([
       // A team Admin sees this business's earnings; payouts stay with the owner.
-      role === 'owner' ? getLedgerByProvider(uid) : getLedgerByCompany(companyId!),
+      role === 'owner' ? getLedgerByProvider(uid) : role === 'manager' ? Promise.resolve([] as LedgerEntry[]) : getLedgerByCompany(companyId!),
       role === 'owner' ? getPayoutsByProvider(uid) : Promise.resolve([]),
       getCompanyAdmin(companyId!).catch(() => null),
       getExperiencesByCompany(uid, companyId!).catch(() => []),
@@ -56,10 +56,13 @@ export default function EarningsScreen() {
       rate: typeof adm?.commissionRate === 'number' ? adm.commissionRate : null,
       // Which option groups are ADD-ONS (vs required choices) — extras revenue counts only those.
       extrasGroupIds: new Set(exps.flatMap(e => (e.optionGroups || []).filter(g => !g.required).map(g => g.id))),
+      demo: new Set(exps.filter(e => e.demo).map(e => e.id)),
       ledger: l.filter(e => e.companyId === companyId),
       payouts: p.filter(x => x.companyId === companyId),
     }
   }, [uid, companyId, role])
+  // Demo bookings are not money (Dec 21 #61).
+  const bookings = data?.demo?.size ? allBookings.filter(b => !data.demo.has(b.experienceId)) : allBookings
   const ledger: LedgerEntry[] = data?.ledger ?? []
   const payouts: Payout[] = data?.payouts ?? []
   const rate = data?.rate ?? null

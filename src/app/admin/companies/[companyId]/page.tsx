@@ -1,4 +1,6 @@
 'use client'
+import { confirmGoLive } from '@/lib/publish-warning'
+import BusinessAi from '@/components/partner/BusinessAi'
 import Link from 'next/link'
 // Company detail — the admin's working view of one company: profile,
 // experiences (publish/unpublish + curation), agreement sign-off, and the
@@ -221,6 +223,7 @@ export default function AdminCompanyDetailPage({ params }: { params: Promise<{ c
       const e = experiences.find((x) => x.id === id)
       const missing = e ? publishBlockers(e) : []
       if (missing.length) { setPublishError(`Can’t publish “${e?.title}” — the provider still needs to add: ${missing.join(', ')}.`); return }
+      if (!confirmGoLive(e, 'en')) return
     }
     await setExperienceStatus(id, status)
     setExperiences((prev) => prev.map((e) => (e.id === id ? { ...e, status, active: status === 'published' } : e)))
@@ -428,7 +431,9 @@ export default function AdminCompanyDetailPage({ params }: { params: Promise<{ c
       )}
 
       {tab === 'team' && company.providerId && (
-        <><CompanyTeam companyId={companyId} providerId={company.providerId} ownerName={provider?.fullName} ownerEmail={provider?.email} /><StaffContacts key={companyId} companyId={companyId} /></>
+        <><CompanyTeam companyId={companyId} providerId={company.providerId} ownerName={provider?.fullName} ownerEmail={provider?.email} /><StaffContacts key={companyId} companyId={companyId} />
+          <SectionHeading>AI access</SectionHeading>
+          <BusinessAi companyId={companyId} locale="en" admin /></>
       )}
 
       {tab === 'push' && <PushPanel key={companyId} api="/api/admin/push" companyId={companyId} events={experiences.filter((e) => e.status === 'published').map((e) => ({ id: e.id!, title: e.title }))} templates companyName={company?.name || ''} />}

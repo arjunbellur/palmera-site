@@ -1,4 +1,5 @@
 'use client'
+import { confirmGoLive } from '@/lib/publish-warning'
 import { useState } from 'react'
 import { useSWRLite } from '@/lib/swr-lite'
 import { usePartner } from '../PartnerContext'
@@ -87,6 +88,7 @@ export default function ListingsScreen() {
   const [confirmOffId, setConfirmOffId] = useState('')
   const changeStatus = async (e: Experience, status: 'published' | 'unpublished') => {
     if (!e.id || statusBusyId) return
+    if (status === 'published' && !confirmGoLive(e, fr ? 'fr' : 'en')) return
     setStatusBusyId(e.id)
     try {
       await setExperienceStatus(e.id, status)

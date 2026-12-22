@@ -136,8 +136,11 @@ function AdminMoney() {
   // Delivered = completed OR confirmed with the date passed — money Palmera has
   // collected AND earned. (Auto-completion doesn't exist yet; this is what
   // 'completed' means in practice.)
-  const completed = bookings.filter(isDelivered)
-  const upcomingB = bookings.filter(isUpcoming)
+  // Demo bookings are listed above but never counted (Dec 21 #61).
+  const demoIds = new Set((data?.experiences ?? []).filter((e) => e.demo).map((e) => e.id))
+  const counted = demoIds.size ? bookings.filter((b) => !demoIds.has(b.experienceId)) : bookings
+  const completed = counted.filter(isDelivered)
+  const upcomingB = counted.filter(isUpcoming)
   const collectedAll = sumField([...completed, ...upcomingB], 'bookingTotal')
   const owedAll = sumField(completed, 'payoutAmount')
   const heldForUpcoming = sumField(upcomingB, 'payoutAmount')

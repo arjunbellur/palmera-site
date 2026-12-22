@@ -16,7 +16,7 @@ import { t, type Locale } from './i18n'
 import { IconButton, Spinner } from '@/components/partner/ui'
 import { isAdminEmail } from '@/lib/admin'
 import BugReport from '@/components/partner/BugReport'
-import { House, CalendarDays, Wallet, LayoutGrid, ShoppingBasket, Users, Megaphone, Settings, Moon, Sun, LogOut, PanelLeftClose, PanelLeftOpen } from 'lucide-react'
+import { House, CalendarDays, Wallet, LayoutGrid, ShoppingBasket, Users, Megaphone, Sparkles, Settings, Moon, Sun, LogOut, PanelLeftClose, PanelLeftOpen } from 'lucide-react'
 
 const STORE_KEY = 'palmera.partner.companyId'
 
@@ -32,16 +32,21 @@ const NAV = [
   // { href: '/partner/messages', icon: MessageCircle, key: 'nav_msg' },
   { href: '/partner/push', icon: Megaphone, key: 'nav_push' },
   { href: '/partner/team', icon: Users, key: 'nav_team' },
+  { href: '/partner/ai', icon: Sparkles, key: 'nav_ai' },
   { href: '/partner/settings', icon: Settings, key: 'nav_set' },
 ] as const
 
 // What each role may open. Enforced again by the Firestore rules: hiding a
 // tab is the courtesy, the rules are the lock.
+/** The tabs the owner may switch for Managers (Dec 21 #59). Settings, money
+ *  settings, AI access and the marketplace stay with the owner and Admins. */
+const MANAGER_CHOICES = ['/partner/reservations', '/partner/earnings', '/partner/listings', '/partner/team']
+const MANAGER_DEFAULT = ['/partner/reservations', '/partner/listings', '/partner/team']
 const ROLE_PAGES: Record<TeamRole, readonly string[]> = {
   owner: NAV.map((n) => n.href),
   // Marketplace orders are billed to the owner's account, so they stay with the owner.
-  admin: ['/partner', '/partner/reservations', '/partner/earnings', '/partner/listings', '/partner/team', '/partner/settings'],
-  manager: ['/partner', '/partner/reservations', '/partner/listings'],
+  admin: ['/partner', '/partner/reservations', '/partner/earnings', '/partner/listings', '/partner/team', '/partner/ai', '/partner/settings'],
+  manager: ['/partner', ...MANAGER_DEFAULT],
   door: [],
   bartender: [],
   waiter: [],
@@ -165,7 +170,9 @@ function Shell({ children }: { children: React.ReactNode }) {
   const selected = companies.find(c => c.id === companyId) || companies[0] || null
   const uid = selected?.providerId || me
   const role: TeamRole = (selected?.id && roles[selected.id]) || 'owner'
-  const allowed = ROLE_PAGES[role]
+  const allowed = role === 'manager' && Array.isArray(selected?.managerPages)
+    ? ['/partner', ...MANAGER_CHOICES.filter((h) => selected!.managerPages!.includes(h))]
+    : ROLE_PAGES[role]
   // A page this role may not open sends them home (the rules would refuse the data anyway).
   useEffect(() => {
     if (loading || unverified || !selected) return

@@ -245,6 +245,10 @@ export const deleteExperience = async (id: string) => {
 }
 
 // ── Options (subcollection of an experience) ────────────────────────────────
+/** Admin: the demo listings, whose bookings count nowhere (Dec 21 #61). */
+export const getDemoListingIds = async (): Promise<Set<string>> =>
+  new Set((await getDocs(query(collection(db, COLLECTIONS.experiences), where('demo', '==', true)))).docs.map((d) => d.id))
+
 /** A business's live listings: readable by anyone on its team, door staff included. */
 export const getPublishedExperiencesByCompany = async (companyId: string): Promise<Experience[]> => {
   const snap = await getDocs(query(collection(db, COLLECTIONS.experiences), where('companyId', '==', companyId), where('status', '==', 'published')))

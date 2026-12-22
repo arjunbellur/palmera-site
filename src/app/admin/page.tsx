@@ -3,6 +3,7 @@
 // growth (Samson's live data), the business numbers, what needs action, and
 // a feed of what just happened. App + booking tiles are LIVE listeners;
 // the activity feed is a one-shot merge with a refresh button.
+import { getDemoListingIds } from '@/lib/firestore'
 import { useEffect, useState, useMemo } from 'react'
 import {
   subscribeAppProfiles, subscribeAllBookings, subscribeAllProviders, subscribeAllCompanies,
@@ -39,6 +40,7 @@ export default function AdminOverview() {
   const [bookings, setBookings] = useState<Booking[]>([])
   const [providers, setProviders] = useState<Provider[]>([])
   const [companies, setCompanies] = useState<Company[]>([])
+  const [demoIds, setDemoIds] = useState<Set<string>>(new Set())
   const [profilesLoaded, setProfilesLoaded] = useState(false)
   const [bookingsLoaded, setBookingsLoaded] = useState(false)
   const [uncountersigned, setUncountersigned] = useState<number | null>(null)
@@ -48,6 +50,7 @@ export default function AdminOverview() {
   useEffect(() => {
     const u1 = subscribeAppProfiles((ps) => { setProfiles(ps); setProfilesLoaded(true) })
     const u2 = subscribeAllBookings((bs) => { setBookings(bs.filter(isRealBooking)); setBookingsLoaded(true) })
+    getDemoListingIds().then(setDemoIds).catch(() => {})
     const u3 = subscribeAllProviders((ps) => setProviders(ps.filter((p) => !isAdminEmail(p.email))))
     const u4 = subscribeAllCompanies(setCompanies)
     return () => { u1(); u2(); u3(); u4() }
@@ -126,7 +129,7 @@ export default function AdminOverview() {
   const weekBookings = bookings.filter((b) => { const d = docDate(b); return d !== null && d >= week })
   const byStatus = (st: string) => weekBookings.filter((b) => b.status === st).length
   const completedMonth = bookings.filter((b) => {
-    if (b.status !== 'completed') return false
+    if (b.status !== 'completed' || demoIds.has(b.experienceId)) return false
     const d = docDate(b, 'scheduledFor'); return d !== null && d >= month
   })
   const gmvMonth = sumField(completedMonth, 'bookingTotal')

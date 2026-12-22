@@ -1,4 +1,6 @@
-import { getTranslations } from 'next-intl/server'
+import { getLocale, getTranslations } from 'next-intl/server'
+import { getWebEvents } from '@/lib/web-events'
+import Events from '@/components/Events'
 import { getPlaceCounts } from '@/lib/place-counts'
 import NavbarWrapper from '@/components/NavbarWrapper'
 import BackgroundController from '@/components/BackgroundController'
@@ -11,9 +13,11 @@ import Footer from '@/components/Footer'
 
 export default async function Home() {
   const t = await getTranslations()
-  const placeCounts = await getPlaceCounts()
+  const [placeCounts, events, locale] = await Promise.all([getPlaceCounts(), getWebEvents(), getLocale()])
 
   const navMessages = {
+    // In the menu only while there is an event to show.
+    ...(events.length ? { events: t('nav.events') } : {}),
     learn: t('nav.learn'),
     location: t('nav.location'),
     experience: t('nav.experience'),
@@ -28,6 +32,7 @@ export default async function Home() {
       <BackgroundController />
       <NavbarWrapper messages={navMessages} />
       <Hero />
+      <Events events={events} locale={locale === 'en' ? 'en' : 'fr'} />
       <BaseSection />
       <Destinations counts={placeCounts} />
       <Services />

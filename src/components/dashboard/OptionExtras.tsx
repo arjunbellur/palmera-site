@@ -9,10 +9,10 @@ import type { Option } from '@/lib/schema'
 const S = {
   fr: { wrist: 'Bracelet', none: '—', white: 'Blanc', blue: 'Bleu', gold: 'Or', custom: 'Autre', entry: 'Entrée incluse', table: 'Seulement avec une table',
         members: 'Chaque invité sur Palmera', batch: 'En vente à la fois', all: 'Tout', paused: 'Ventes en pause', bottles: 'Bouteilles', noBottles: 'Aucune',
-        picks: 'Au choix du client', set: 'Fixes', list: 'Bouteilles, séparées par des virgules', incl: 'Incluses', link: 'Lien de paiement', copy: 'Copier', copied: 'Copié', qr: 'QR code (PNG)', saveFirst: 'Enregistrez pour obtenir le lien' },
+        picks: 'Au choix du client', set: 'Fixes', list: 'Bouteilles, séparées par des virgules', incl: 'Incluses', link: 'Lien de paiement', copy: 'Copier', copied: 'Copié', qr: 'QR code (PNG)', addOn: 'Seulement dans « Ajouter à la réservation »', addOnFor: 'Avec une réservation sur', from: 'Du', to: 'Au', saveFirst: 'Enregistrez pour obtenir le lien' },
   en: { wrist: 'Wristband', none: '—', white: 'White', blue: 'Blue', gold: 'Gold', custom: 'Other', entry: 'Entry included', table: 'Only with a table',
         members: 'Every guest on Palmera', batch: 'On sale at a time', all: 'All', paused: 'Sales paused', bottles: 'Bottles', noBottles: 'None',
-        picks: 'Guest picks', set: 'Set bottles', list: 'Bottles, separated by commas', incl: 'Included', link: 'Checkout link', copy: 'Copy', copied: 'Copied', qr: 'QR code (PNG)', saveFirst: 'Save to get the link' },
+        picks: 'Guest picks', set: 'Set bottles', list: 'Bottles, separated by commas', incl: 'Included', link: 'Checkout link', copy: 'Copy', copied: 'Copied', qr: 'QR code (PNG)', addOn: 'Only in “Add to booking”', addOnFor: 'With a booking on', from: 'From', to: 'To', saveFirst: 'Save to get the link' },
 }
 const PRESET = ['white', 'blue', 'gold']
 export const WRIST_HEX: Record<string, string> = { white: '#ffffff', blue: '#2f6fed', gold: '#bb9332' }
@@ -34,7 +34,9 @@ export async function downloadQr(url: string, fileName: string) {
   a.click()
 }
 
-export default function OptionExtras({ o, kind, locale, experienceId, onChange }: {
+export default function OptionExtras({ o, kind, locale, experienceId, onChange, siblings = [] }: {
+  /** The business's other listings: a booking on one can unlock this option. */
+  siblings?: { id: string; title: string }[]
   o: Option & { _isNew?: boolean }
   kind: string | null | undefined
   locale: 'fr' | 'en'
@@ -107,6 +109,16 @@ export default function OptionExtras({ o, kind, locale, experienceId, onChange }
             </>
           )}
         </>
+      )}
+      {siblings.length > 0 && check(T.addOn, !!o.addOnOnly, (v) => onChange(v ? { addOnOnly: { listingIds: [], from: null, to: null } } : { addOnOnly: null, active: true }))}
+      {o.addOnOnly && (
+        <div style={{ flex: '1 1 100%', display: 'flex', flexWrap: 'wrap', gap: '0.375rem 1rem', alignItems: 'center' }}>
+          <span style={mini}>{T.addOnFor}</span>
+          {siblings.map((l) => <span key={l.id}>{check(l.title, o.addOnOnly!.listingIds.includes(l.id), (v) => onChange({ addOnOnly: { ...o.addOnOnly!, listingIds: v ? [...o.addOnOnly!.listingIds, l.id] : o.addOnOnly!.listingIds.filter((x) => x !== l.id) } }))}</span>)}
+          {(['from', 'to'] as const).map((k) => (
+            <label key={k} style={{ ...text, display: 'flex', gap: '0.375rem', alignItems: 'center' }}>{T[k]}<input type="date" style={box} value={o.addOnOnly![k] || ''} onChange={(e) => onChange({ addOnOnly: { ...o.addOnOnly!, [k]: e.target.value || null } })} /></label>
+          ))}
+        </div>
       )}
       <div style={{ marginLeft: 'auto' }}>
         <label style={mini}>{T.link}</label>

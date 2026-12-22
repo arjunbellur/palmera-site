@@ -3,7 +3,7 @@
 // message is safe to show.
 import { auth } from '@/lib/firebase'
 
-export async function adminApi<T = Record<string, unknown>>(method: 'GET' | 'POST' | 'DELETE', path: string, body?: unknown): Promise<T> {
+export async function adminApi<T = Record<string, unknown>>(method: 'GET' | 'POST' | 'PATCH' | 'DELETE', path: string, body?: unknown): Promise<T> {
   const token = await auth.currentUser?.getIdToken()
   const res = await fetch(path, {
     method,

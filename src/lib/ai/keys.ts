@@ -13,7 +13,8 @@ import { adminDb } from '@/lib/firebase-admin'
 export const AI_SCOPES = ['read', 'write', 'publish'] as const
 export type AiScope = (typeof AI_SCOPES)[number]
 
-export interface AiKeyCtx { id: string; name: string; scopes: AiScope[] }
+/** `companyId` set = a business's own connection, locked to that business (./business.ts). */
+export interface AiKeyCtx { id: string; name: string; scopes: AiScope[]; companyId?: string }
 
 const KEY_RE = /^pal_[A-Za-z0-9_-]{43}$/
 const hashKey = (raw: string) => createHash('sha256').update(raw).digest('hex')
@@ -31,11 +32,21 @@ export async function verifyKey(raw: string | null | undefined): Promise<AiKeyCt
   if (!snap.exists) return null
   const d = snap.data() || {}
   if (d.revokedAt) return null
+  // A business's key works only while Palmera allows it AND the person who
+  // made it still runs that business. `companyId` present but unusable must
+  // never fall through to an unlocked key.
+  const companyId = 'companyId' in d ? String(d.companyId || '') : undefined
+  if (companyId !== undefined) {
+    const { businessAiOff, runsBusiness } = await import('./business')
+    if (!companyId || !d.createdByUid) return null
+    const [off, runs] = await Promise.all([businessAiOff(companyId), runsBusiness(String(d.createdByUid), companyId)])
+    if (off || !runs) return null
+  }
   // Last-used stamp, at most once a minute so a burst of tool calls is one write.
   const last = typeof d.lastUsedAt?.toMillis === 'function' ? d.lastUsedAt.toMillis() : 0
   if (Date.now() - last > 60_000) await ref.set({ lastUsedAt: FieldValue.serverTimestamp(), uses: FieldValue.increment(1) }, { merge: true }).catch(() => {})
   const scopes = (Array.isArray(d.scopes) ? d.scopes : []).filter((s: unknown): s is AiScope => (AI_SCOPES as readonly string[]).includes(String(s)))
-  return { id: snap.id, name: String(d.name || 'key'), scopes }
+  return { id: snap.id, name: companyId ? `${String(d.name || 'key')} [${companyId}]` : String(d.name || 'key'), scopes, ...(companyId ? { companyId } : {}) }
 }
 
 /** One row per tool call that changed something (and per refused call). */
@@ -43,7 +54,7 @@ export async function logAudit(key: AiKeyCtx, tool: string, args: unknown, outco
   let argText = ''
   try { argText = JSON.stringify(args).slice(0, 4000) } catch { argText = '[unserializable]' }
   await adminDb().collection('ai_audit').add({
-    keyId: key.id, keyName: key.name, tool, args: argText,
+    keyId: key.id, keyName: key.name, ...(key.companyId ? { companyId: key.companyId } : {}), tool, args: argText,
     ok: outcome.ok, summary: outcome.summary.slice(0, 500), targetId: outcome.targetId ?? null,
     at: FieldValue.serverTimestamp(),
   }).catch((e) => console.error('ai_audit write failed', e))

@@ -12,6 +12,7 @@ export default function Navbar({ messages }: { messages: Record<string, string> 
   const [activeSection, setActiveSection] = useState('')
 
   const LINKS = [
+    ...(messages.events ? [{ label: messages.events, href: '#events', section: 'events' }] : []),
     { label: messages.learn,      href: '#base',      section: 'base' },
     { label: messages.location,   href: '#makes',     section: 'makes' },
     { label: messages.experience, href: '#skills',    section: 'skills' },
@@ -25,7 +26,7 @@ export default function Navbar({ messages }: { messages: Record<string, string> 
 
     // Cache refs once — avoids repeated DOM walks on every scroll tick
     const lightIds = ['base', 'skills']
-    const sectionIds = ['base', 'makes', 'skills', 'story']
+    const sectionIds = ['events', 'base', 'makes', 'skills', 'story']
     let els: Record<string, Element | null> = {}
     const cacheEls = () => {
       sectionIds.forEach(id => { els[id] = document.getElementById(id) })

@@ -34,7 +34,7 @@ export default function AdminAppGrowth() {
       getAppFriends(), getAppFavorites(), getAppReviews(), getAppPointsLedger(),
       getAppChatMessages(), getAllBookingsAdmin(), getAllExperiencesAdmin(),
     ])
-    return { profiles, moments, likes, comments, friends, favorites, reviews, points, messages, bookings: bookingsRaw.filter(isRealBooking), experiences }
+    return { profiles, moments, likes, comments, friends, favorites, reviews, points, messages, bookings: bookingsRaw.filter(isRealBooking).filter((b) => !experiences.some((e) => e.demo && e.id === b.experienceId)), experiences }
   })
 
   if (!data) return (

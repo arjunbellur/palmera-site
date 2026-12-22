@@ -6,6 +6,7 @@
 import { NextResponse } from 'next/server'
 import { verifyKey, logAudit, type AiKeyCtx } from './keys'
 import { TOOLS, toolsFor, ToolError } from './tools'
+import { BUSINESS_INSTRUCTIONS, businessSchema, guardBusinessCall } from './business'
 
 const SUPPORTED = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05']
 const LATEST = '2025-06-18'
@@ -31,17 +32,23 @@ export async function handle(msg: Rpc, key: AiKeyCtx): Promise<object | null> {
   switch (msg.method) {
     case 'initialize': {
       const asked = String(p.protocolVersion ?? '')
-      return ok(msg.id, { protocolVersion: SUPPORTED.includes(asked) ? asked : LATEST, capabilities: { tools: { listChanged: false } }, serverInfo: SERVER, instructions: INSTRUCTIONS })
+      return ok(msg.id, { protocolVersion: SUPPORTED.includes(asked) ? asked : LATEST, capabilities: { tools: { listChanged: false } }, serverInfo: key.companyId ? { ...SERVER, name: 'palmera-business', title: 'Palmera' } : SERVER, instructions: key.companyId ? BUSINESS_INSTRUCTIONS : INSTRUCTIONS })
     }
     case 'ping': return ok(msg.id, {})
     case 'tools/list':
-      return ok(msg.id, { tools: toolsFor(key).map((t) => ({ name: t.name, title: t.title, description: t.description, inputSchema: t.inputSchema, annotations: { title: t.title, openWorldHint: false, ...t.annotations } })) })
+      return ok(msg.id, { tools: toolsFor(key).map((t) => ({ name: t.name, title: t.title, description: t.description, inputSchema: key.companyId ? businessSchema(t.inputSchema) : t.inputSchema, annotations: { title: t.title, openWorldHint: false, ...t.annotations } })) })
     case 'tools/call': {
       const name = String(p.name ?? '')
-      const tool = TOOLS.find((t) => t.name === name)
+      const tool = TOOLS.find((t) => t.name === name && (!t.businessOnly || key.companyId))
       if (!tool) return err(msg.id, -32602, `Unknown tool: ${name}`)
-      const args = (p.arguments && typeof p.arguments === 'object' ? p.arguments : {}) as Record<string, unknown>
-      const text = (v: unknown, isError = false) => ok(msg.id, { content: [{ type: 'text', text: typeof v === 'string' ? v : JSON.stringify(v, null, 2) }], isError })
+      let args = (p.arguments && typeof p.arguments === 'object' ? p.arguments : {}) as Record<string, unknown>
+      const own = (s: string) => key.companyId ? s.replace(/https:\/\/www\.palmeraexp\.com\/admin\/companies\/[A-Za-z0-9_-]*/g, 'https://www.palmeraexp.com/partner/listings').replace(/https:\/\/www\.palmeraexp\.com\/admin\/ai/g, 'https://www.palmeraexp.com/partner/ai') : s
+      const text = (v: unknown, isError = false) => ok(msg.id, { content: [{ type: 'text', text: own(typeof v === 'string' ? v : JSON.stringify(v, null, 2)) }], isError })
+      try {
+        const g = await guardBusinessCall(tool, args, key)
+        if ('refused' in g) { await logAudit(key, name, args, { ok: false, summary: `refused: ${g.refused}` }); return text(g.refused, true) }
+        args = g.args
+      } catch (e) { console.error('mcp guard failed', name, e); return text('The server could not check this request. Nothing was changed.', true) }
       if (!key.scopes.includes(tool.scope)) {
         await logAudit(key, name, args, { ok: false, summary: `refused: key lacks "${tool.scope}"` })
         return text(`This access key does not have the "${tool.scope}" permission that ${name} needs. An admin can issue a key with it at https://www.palmeraexp.com/admin/ai.`, true)

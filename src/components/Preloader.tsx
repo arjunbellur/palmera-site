@@ -1,7 +1,13 @@
 'use client'
 import { useEffect, useState } from 'react'
+import { usePathname } from 'next/navigation'
+
+// Pages someone opens to do one thing now: a shared event or listing link,
+// the scanner at the door. No intro in front of those (Dec 21 #55).
+const STRAIGHT_IN = /^\/(events|l|door)(\/|$)/
 
 export default function Preloader() {
+  const straightIn = STRAIGHT_IN.test(usePathname() || '')
   const [phase, setPhase] = useState<'loading' | 'fadeout' | 'done'>('loading')
 
   useEffect(() => {
@@ -27,12 +33,12 @@ export default function Preloader() {
     }
   }, [])
 
-  if (phase === 'done') return null
+  if (straightIn || phase === 'done') return null
 
   return (
     <div style={{
       position: 'fixed', inset: 0, zIndex: 9999,
-      background: '#2a2119',
+      background: '#14244C',
       display: 'flex', alignItems: 'center', justifyContent: 'center',
       flexDirection: 'column', gap: '2rem',
       opacity: phase === 'fadeout' ? 0 : 1,
