@@ -51,6 +51,17 @@ service firebase.storage {
       allow delete: if ownsFile(fileName);
     }
 
+    // Dec 21 #70: review photos (up to 6) and one short video per review.
+    // Shown on listing and business pages, so readable by anyone.
+    match /reviews/{fileName} {
+      allow read: if true;
+      allow write: if ownsFile(fileName)
+                   && (validImage()
+                       || (request.resource.size < 60 * 1024 * 1024
+                           && request.resource.contentType.matches('video/.*')));
+      allow delete: if ownsFile(fileName);
+    }
+
     match /chat/{fileName} {
       allow read: if signedIn();
       allow write: if ownsFile(fileName) && validImage();
