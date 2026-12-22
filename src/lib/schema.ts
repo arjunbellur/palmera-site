@@ -170,6 +170,9 @@ export interface CompanyPayoutProfile {
 /** companies/{companyId}/private/admin — provider reads own rate, admin writes. */
 export interface CompanyPrivateAdmin {
   commissionRate: number          // e.g. 0.10 during this company's window
+  /** Dec 21 #78: a listing's own rate, by listing id. Kept here, not on the
+   *  listing, because a published listing is public. Absent = commissionRate. */
+  experienceRates?: Record<string, number> | null
   payoutMethod: string | null     // OPEN vocab (paydunya|paystack|wave|orange_money|bank_transfer|…)
   payoutConfig: Record<string, unknown> | null   // never raw credentials; deferred
   payoutVerification: PayoutVerification | null   // deferred
@@ -679,6 +682,8 @@ export interface Booking {
   // ── Money (all ints, tax-inclusive, in `currency`) ──
   bookingTotal: number        // base×unit + Σ(selection.price×qty)
   commissionRate: number      // company's rate at booking time, frozen
+  /** Dec 21 #75: the rate our server fixed on this booking, and where from. */
+  commissionSet?: { rate: number; source: 'experience' | 'business'; at: TS } | null
   commissionAmount: number    // round(bookingTotal × commissionRate)
   payoutAmount: number        // bookingTotal − commissionAmount → owed to partner
   // ── Lifecycle ──

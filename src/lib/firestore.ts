@@ -7,7 +7,7 @@ import {
   addDoc,
   getDocs,
   deleteDoc,
-  serverTimestamp,
+  serverTimestamp, deleteField,
   query,
   where,
   orderBy,
@@ -426,6 +426,11 @@ export const activateCompany = async (companyId: string, commissionRate: number)
 
 export const updateCompanyAdminFields = async (companyId: string, data: Partial<CompanyPrivateAdmin>) => {
   await setDoc(doc(db, COLLECTIONS.companies, companyId, SUB.privateAdmin.col, SUB.privateAdmin.doc), data, { merge: true })
+}
+
+/** Admin: one listing's own commission; null = the business's rate again. */
+export const setExperienceRate = async (companyId: string, experienceId: string, rate: number | null) => {
+  await setDoc(doc(db, COLLECTIONS.companies, companyId, SUB.privateAdmin.col, SUB.privateAdmin.doc), { experienceRates: { [experienceId]: rate === null ? deleteField() : rate } }, { merge: true })
 }
 
 export const setProviderStatus = async (uid: string, status: ProviderPrivateAdmin['status']) => {

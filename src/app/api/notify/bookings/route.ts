@@ -44,6 +44,7 @@ import {
 import { alertRefundsDue } from '@/lib/refund-alerts'
 import { whatsappBackstop } from '@/lib/whatsapp'
 import { retireDemoListings } from '@/lib/demo-listings'
+import { COMMISSION_FROM, applyCommission } from '@/lib/commission-server'
 
 export const dynamic = 'force-dynamic'
 
@@ -246,9 +247,15 @@ export async function POST(req: NextRequest) {
       console.error('refund alert pass failed', e)
       return { due: 0, totalXof: 0, sent: false, fresh: [], failed: (e instanceof Error ? e.message : String(e)).slice(0, 200) }
     })
+    // ── pass 7: the right commission on any booking whose event was missed ──
+    const commission = { fixed: 0, noRate: 0, failed: 0 }
+    for (const { id, b } of bookings) {
+      if ((b.createdAt?.toMillis?.() ?? 0) < COMMISSION_FROM) continue
+      try { const r = await applyCommission(db, id, { dry }); if (r.changed) commission.fixed++; else if (r.why === 'no rate set') commission.noRate++ } catch (e) { commission.failed++; console.error('commission pass failed', id, e) }
+    }
     // ── pass 6: demo listings leave the app by themselves (Dec 21 #61) ──
     const demos = await retireDemoListings(db, { dry, now }).catch((e) => { console.error('demo pass failed', e); return { seen: 0, unpublished: [] as string[], failed: true } })
-    return NextResponse.json({ ok: true, dry, demos, checked: bookings.length, checkedTomorrow: tomorrow.length, sent, reminders, memberReminders, whatsapp, refunds })
+    return NextResponse.json({ ok: true, dry, demos, commission, checked: bookings.length, checkedTomorrow: tomorrow.length, sent, reminders, memberReminders, whatsapp, refunds })
   } catch (e) {
     console.error('notify/bookings failed:', e)
     // The reason (no payload, no addresses) so the Actions log says WHY.

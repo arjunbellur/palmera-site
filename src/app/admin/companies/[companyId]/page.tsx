@@ -1,4 +1,5 @@
 'use client'
+import ExperienceRates from '@/components/admin/ExperienceRates'
 import { confirmGoLive } from '@/lib/publish-warning'
 import BusinessAi from '@/components/partner/BusinessAi'
 import Link from 'next/link'
@@ -603,7 +604,9 @@ export default function AdminCompanyDetailPage({ params }: { params: Promise<{ c
             ) : (
               <PrimaryButton onClick={handleActivate}>{savingRate ? 'Activating…' : 'Activate company'}</PrimaryButton>
             )}
+            {companyAdmin?.commissionRate == null && <Chip tone="alert">No rate set</Chip>}
           </div>
+          <ExperienceRates companyId={companyId} experiences={experiences} rates={companyAdmin?.experienceRates ?? {}} businessRate={companyAdmin?.commissionRate ?? null} />
           <SectionHeading>Partner payout details</SectionHeading>
           <PayoutEditor companyId={companyId} profile={payoutProfile} onSaved={setPayoutProfile} />
 

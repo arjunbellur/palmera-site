@@ -408,7 +408,7 @@ export default function EarningsScreen() {
                     <td style={{ padding: '10px 14px', color: 'var(--pf-text)', fontFamily: 'var(--font-serif)', fontSize: '13px' }}>{b.title}</td>
                     <td style={{ padding: '10px 14px', color: 'var(--pf-muted)' }}>{b.customerName || '—'}</td>
                     <td style={{ padding: '10px 14px', textAlign: 'right', color: 'var(--pf-text)' }}>{formatAmount(b.bookingTotal)}</td>
-                    <td style={{ padding: '10px 14px', textAlign: 'right', color: 'var(--pf-faint)' }}>−{formatAmount(b.commissionAmount)}</td>
+                    <td style={{ padding: '10px 14px', textAlign: 'right', color: 'var(--pf-faint)' }}>−{formatAmount(b.commissionAmount)}{typeof b.commissionRate === 'number' ? ` · ${+(b.commissionRate * 100).toFixed(2)}%` : ''}</td>
                     <td style={{ padding: '10px 14px', textAlign: 'right', color: isDelivered(b) ? 'var(--pf-success)' : 'var(--pf-gold)', fontWeight: 600 }}>{formatAmount(b.payoutAmount)}</td>
                     <td style={{ padding: '10px 14px', color: 'var(--pf-muted)', whiteSpace: 'nowrap' }}>{L(isDelivered(b) ? (ledger.some(e => e.bookingId === b.id && e.payoutId) ? 'lc_paid_s' : 'lc_eligible_s') : isUpcoming(b) ? 'lc_upcoming_s' : 'lc_pending_s')}</td>
                   </tr>

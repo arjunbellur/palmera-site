@@ -8,7 +8,7 @@ import { useSWRLite } from '@/lib/swr-lite'
 // the URL so a view can be shared or reloaded.
 import { useEffect, useState, Suspense } from 'react'
 import { useRouter, usePathname, useSearchParams } from 'next/navigation'
-import { getAllBookingsAdmin, getAllCompanies, getAppProfiles, getPayoutProfile, markRefundedManually, settlePayoutAdjustment, markCopayRefundedManually, getAllExperiencesAdmin, getAllSupplyOrders, getSupplierLedger } from '@/lib/firestore'
+import { getCompanyAdmin, getAllBookingsAdmin, getAllCompanies, getAppProfiles, getPayoutProfile, markRefundedManually, settlePayoutAdjustment, markCopayRefundedManually, getAllExperiencesAdmin, getAllSupplyOrders, getSupplierLedger } from '@/lib/firestore'
 import { MAIN_CATEGORIES, classifyListing, isMainCategoryId } from '@/lib/categories'
 import { refundSummary, refundKindLabel, refundTone, isCancelledPaid, refundDue, refundDeadline, refundFailureText, type RefundKind } from '@/lib/refunds'
 import { shortSplits, copayManualRefunds, splitReasonLabel } from '@/lib/splits'
@@ -54,7 +54,10 @@ function AdminMoney() {
     // Payout-detail presence, only for companies that have completed money.
     const owedIds = [...new Set(real.filter((b) => b.status === 'completed').map((b) => b.companyId))]
     const entries = await Promise.all(owedIds.map(async (id) => [id, await getPayoutProfile(id)] as const))
-    return { bookings: real, orphans: bs.length - real.length, companies: cos, profiles: ps, experiences: exps, orders, ledger, payoutProfiles: Object.fromEntries(entries) as Record<string, CompanyPayoutProfile | null> }
+    // Businesses taking bookings with no commission rate saved (Dec 21 #75).
+    const live = cos.filter((c) => c.id && exps.some((e) => e.companyId === c.id && e.status === 'published'))
+    const noRate = (await Promise.all(live.map(async (c) => ((await getCompanyAdmin(c.id!).catch(() => null))?.commissionRate == null ? [{ id: c.id!, name: c.name || 'Untitled' }] : [])))).flat()
+    return { noRate, bookings: real, orphans: bs.length - real.length, companies: cos, profiles: ps, experiences: exps, orders, ledger, payoutProfiles: Object.fromEntries(entries) as Record<string, CompanyPayoutProfile | null> }
   })
   const bookings: Booking[] = data?.bookings ?? []
   const orphans = data?.orphans ?? 0
@@ -198,6 +201,12 @@ function AdminMoney() {
     <div className="pf-in">
       <ScreenHeader label="Palmera HQ" title="Bookings & money" intro="Every booking on the platform, the revenue behind it, and what Palmera owes each partner." />
 
+      {(data?.noRate?.length ?? 0) > 0 && (
+        <div className="pf-glass" style={{ ...glass, marginBottom: '12px', display: 'flex', flexWrap: 'wrap', gap: '8px 14px', alignItems: 'center' }}>
+          <Chip tone="alert">No commission rate</Chip>
+          {data!.noRate.map((c) => <a key={c.id} href={`/admin/companies/${c.id}?tab=admin`} style={{ fontFamily: 'var(--font-sans)', fontSize: '13px', color: 'var(--pf-text)' }}>{c.name}</a>)}
+        </div>
+      )}
       {/* The money position — how it actually flows: guests pay the full
           amount into Palmera's Stripe; Palmera keeps its commission; the net
           is owed to partners once the experience is delivered. */}

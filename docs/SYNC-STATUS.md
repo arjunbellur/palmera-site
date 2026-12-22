@@ -69,6 +69,11 @@ day) is the backstop keyed on missing `notified.*` stamps, and sends the
 time-based mails (12h partner reminder, member day-before reminder).
 
 ## Rules sync log
+- 2026-12-22 ⚠⚠ **Commission rates (Arjun 75 and 78, Samson 89). MOST URGENT, changes money fields on `bookings`.**
+  - The rate of a booking: `companies/{companyId}/private/admin.experienceRates[experienceId]` (NEW, map of listing id → decimal), else `companies/{companyId}/private/admin.commissionRate`. If neither is set, do not assume a number: tell us. **Please use this wherever a booking's `commissionRate`, `commissionAmount` and `payoutAmount` are first written**, in the server and in both apps.
+  - Meanwhile our server does it: on every `/api/notify/event` for a booking created after 2026-12-22 03:00 GMT, it sets `commissionRate`, `commissionAmount`, `payoutAmount` and **NEW `commissionSet` `{ rate, source, at }`**. Once `commissionSet` exists that rate is final for the booking: please never write another rate over it, and use it when a total changes. Bookings whose payout is being settled by hand are not touched.
+  - Older bookings are not changed by this code.
+  - The admin default for a new business is now 12%.
 - 2026-12-22 ⚠ **Dashboard, Jordan's Dec 21 list, second part (Arjun).** No rules change. What the apps and server need to read or write:
   - **`options.addOnOnly`** `{ listingIds, from, to }` or `null` (Arjun 58; dates `YYYY-MM-DD`, inclusive): sold ONLY inside "Add to booking", to a guest holding a booking on one of `listingIds` whose date falls in the range. These options are always stored **`active: false`**, so today's apps and server keep refusing them. To support it: show and accept an inactive option when `addOnOnly` is set and the guest's booking qualifies, checked on the server.
   - **`push_daily/{YYYY-MM-DD}`** `{ date, experienceIds }` (Arjun 51; at most 2, never the same listing within 7 days; Admin SDK only): Palmera's picks for the day. Please have `interestDigest` send these first, each to members it suits, and fall back to its own choice when the day has none.

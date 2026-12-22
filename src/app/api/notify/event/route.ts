@@ -31,6 +31,7 @@ import {
 } from '@/lib/notify'
 import { alertRefundsDue } from '@/lib/refund-alerts'
 import { refundOutcome } from '@/lib/refunds'
+import { applyCommission } from '@/lib/commission-server'
 import { alertPartnerWhatsApp, alertStaffWhatsApp, alertAllBookingsWhatsApp, alertWatchersWhatsApp, type WaKind, type WaResult } from '@/lib/whatsapp'
 
 export const dynamic = 'force-dynamic'
@@ -154,6 +155,10 @@ export async function POST(req: NextRequest) {
   try {
     const db = adminDb()
     const bookingRef = db.collection('bookings').doc(bookingId)
+    // The business's own commission, before anything else reads the money
+    // (Dec 21 #75). On its own try: it must never cost a message.
+    const commission = await applyCommission(db, bookingId, { dry }).catch((e) => { console.error('commission failed', bookingId, e); return { changed: false, why: 'failed' } })
+    if (commission.why === 'no rate set') console.warn('no commission rate set for the business of', bookingId)
     const bookingSnap = await bookingRef.get()
     if (!bookingSnap.exists) return NextResponse.json({ ok: false, error: 'booking not found' }, { status: 404 })
     const b = bookingSnap.data() as Doc
