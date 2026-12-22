@@ -47,6 +47,15 @@ export default function ListingLink() {
     }).catch(() => setMissing(true))
   }, [id])
 
+  // Dec 21 #84: remember this listing for the app's first launch (deferred
+  // deep link), so installing from the store still opens it.
+  useEffect(() => {
+    if (!id) return
+    fetch('https://us-central1-palmera-platform.cloudfunctions.net/deferredLink', {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ listingId: id }),
+    }).catch(() => {})
+  }, [id])
+
   // Try the app first; still here after a moment means it isn't installed.
   useEffect(() => {
     const p = platform()
