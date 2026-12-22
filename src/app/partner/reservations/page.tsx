@@ -1,4 +1,6 @@
 'use client'
+import { getPublishedExperiencesByCompany } from '@/lib/firestore'
+import { eventEnds, isOver } from '@/lib/booking-window'
 import Link from 'next/link'
 import { useEffect, useState, useMemo } from 'react'
 import { useEscape } from '@/lib/use-escape'
@@ -26,6 +28,8 @@ type Filter = 'all' | 'action' | 'upcoming' | 'done' | 'cancelled' | 'noshow'
 export default function ReservationsScreen() {
   const { me, role, email, company, locale, bookings, bookingsLoaded: loaded } = usePartner()
   const orders = useEventOrders(company?.id)
+  const [ends, setEnds] = useState<ReturnType<typeof eventEnds>>(new Map())
+  useEffect(() => { if (!company?.id) return; getPublishedExperiencesByCompany(company.id).then((x) => setEnds(eventEnds(x))).catch(() => {}) }, [company?.id])
   const L = (k: string) => t(locale, k)
   // Jordan: the page must OPEN on what's coming next, past excluded.
   const [filter, setFilter] = useState<Filter>('upcoming')
@@ -168,7 +172,8 @@ export default function ReservationsScreen() {
   }, [bookings])
   const guestStats = (customerId: string) => guestStatsMap.get(customerId) || { visits: 0, spend: 0, since: null }
 
-  const isPastNow = (b: Booking) => { const d = toDate(b.scheduledFor); return !!d && d.getTime() < Date.now() }
+  // A booking stays upcoming until its event ends plus one hour, past midnight included (Dec 21 #49).
+  const isPastNow = (b: Booking) => isOver(b, ends)
   // INTERIM (SYNC item 11): nothing marks bookings `completed` yet, so the
   // Completed tab was always empty (Jordan). Until auto-completion exists,
   // a confirmed booking whose date has passed is shown here as done — the

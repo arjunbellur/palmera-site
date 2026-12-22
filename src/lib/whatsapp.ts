@@ -391,7 +391,7 @@ export function watchTitle(b: Doc, company: Doc | undefined): string {
   const business = String(company?.name || b.provider || '').trim()
   return value(`${b.title || 'Palmera'}${business ? ` · ${business}` : ''}${picks ? ` (${picks})` : ''}`, 160, 'Palmera')
 }
-export async function alertWatchersWhatsApp(db: Db, a: { bookingId: string; b: Doc; kind: 'request' | 'confirmed'; company: Doc | undefined; via?: string; dry?: boolean; now?: number; /** Send to these people instead of Palmera's watchers (a venue's staff). */ recipients?: Watcher[]; /** Names the slot, so one order is one message per person. */ tag?: string }): Promise<WaResult[]> {
+export async function alertWatchersWhatsApp(db: Db, a: { bookingId: string; b: Doc; kind: 'request' | 'confirmed' | 'cancelled'; company: Doc | undefined; via?: string; dry?: boolean; now?: number; /** Send to these people instead of Palmera's watchers (a venue's staff). */ recipients?: Watcher[]; /** Names the slot, so one order is one message per person. */ tag?: string }): Promise<WaResult[]> {
   const out: WaResult[] = []
   try {
     if (!whatsappConfig().ready) return out
@@ -664,4 +664,20 @@ export async function alertStaffWhatsApp(db: Db, a: { bookingId: string; b: Doc;
     const first = String(a.b.customerName || '').trim().split(/\s+/)[0] || ''
     return await alertWatchersWhatsApp(db, { bookingId: a.bookingId, b: { ...a.b, customerName: first || a.b.customerName, selections: picks }, kind: 'confirmed', company: a.company, dry: a.dry, recipients, tag: a.orderId ? `staff_${a.orderId}` : 'staff' })
   } catch (e) { console.error('whatsapp staff failed', a.bookingId, e); return [] }
+}
+
+/** A venue's "All bookings" contacts (Jordan, Dec 21 #53): the same booking
+ *  news the business's own contact gets (request, confirmed, cancelled), one
+ *  message per person per kind. */
+export async function alertAllBookingsWhatsApp(db: Db, a: { bookingId: string; b: Doc; kind: 'request' | 'confirmed' | 'cancelled'; company: Doc | undefined; companyId: string; dry?: boolean }): Promise<WaResult[]> {
+  try {
+    if (!whatsappConfig().ready || !a.companyId) return []
+    const d = (await db.collection('companies').doc(a.companyId).collection('private').doc('staff_contacts').get()).data()
+    const recipients: Watcher[] = (Array.isArray(d?.list) ? d.list : []).flatMap((s: Doc) => {
+      const phone = sendableWhatsApp(s?.phone)
+      return phone && s?.role === 'all' ? [{ phone, name: String(s?.name || '').slice(0, 60), lang: 'fr' as const }] : []
+    })
+    if (recipients.length === 0) return []
+    return await alertWatchersWhatsApp(db, { bookingId: a.bookingId, b: a.b, kind: a.kind, company: a.company, dry: a.dry, recipients, tag: `all_${a.kind}` })
+  } catch (e) { console.error('whatsapp all-bookings failed', a.bookingId, e); return [] }
 }

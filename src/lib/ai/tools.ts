@@ -130,6 +130,7 @@ const LISTING_PROPS: Json = {
   recurring: { type: 'boolean', description: 'Guests may book it as a repeating booking (a weekly class). Takes effect once the apps support it.' },
   othersCanJoin: { type: 'boolean', description: 'false hides the "others joining" counter at checkout (a table that sets the party size). Default true.' },
   minAge: { type: ['integer', 'null'], minimum: 0, maximum: 99, description: 'Minimum age, for example 18. Guests confirm it when they book.' },
+  womenOnly: { type: 'boolean', description: 'For women only: the app and the website show the "Women only" label on the listing.' },
   priceUnit: { type: 'string', enum: ['flat', 'per_person'], description: 'flat = for the whole group; per_person = multiplied by guests. Default flat.' },
   confirmationType: { type: 'string', enum: ['instant', 'provider_confirmed'], description: 'instant = confirmed on booking; provider_confirmed = the business accepts each request (default).' },
   cancellationTier: { type: 'string', enum: TIERS, description: 'Free-cancellation window: flexible 24h, moderate 48h (default), strict 3 days, firm 5 days, week 7 days, two_weeks 14 days, month 30 days, non_refundable never refunded (party tickets). The same list as the dashboard editor.' },

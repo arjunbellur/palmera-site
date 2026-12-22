@@ -31,7 +31,9 @@ const parseOrder = (raw: string): string | null => {
   return null
 }
 
-export default function TicketScanner({ bookings, locale, onCheckIn, onClose, orders = [], onServe }: {
+export default function TicketScanner({ bookings, locale, onCheckIn, onClose, orders = [], onServe, openBookingId }: {
+  /** Open straight on this booking: the door found the guest by name. */
+  openBookingId?: string | null
   orders?: EventOrder[]
   onServe?: (o: EventOrder) => Promise<void>
   bookings: Booking[]
@@ -43,7 +45,10 @@ export default function TicketScanner({ bookings, locale, onCheckIn, onClose, or
   const videoRef = useRef<HTMLVideoElement>(null)
   const [error, setError] = useState('')
   const [manual, setManual] = useState('')
-  const [hit, setHit] = useState<{ raw: string; booking: Booking | null; guestId: string | null; orderId?: string | null } | null>(null)
+  const [hit, setHit] = useState<{ raw: string; booking: Booking | null; guestId: string | null; orderId?: string | null } | null>(() => {
+    const b = openBookingId ? bookings.find((x) => x.id === openBookingId) : null
+    return b ? { raw: b.id!, booking: b, guestId: null } : null
+  })
   const [busy, setBusy] = useState(false)
   const [done, setDone] = useState(false)
   // The scanned booking's listing: says which picks are tables or tickets.

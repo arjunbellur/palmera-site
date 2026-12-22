@@ -306,6 +306,9 @@ export interface Experience {
   requireTicketWhenNoFree?: boolean | null
   /** Dec 17 Night #30: Palmera runs it. The palm logo on the card. */
   palmeraCurated?: boolean | null
+  /** A demo listing (Jordan, Dec 21 #61): bookable and scannable from its
+   *  link only; the apps must never show it or push about it. Admin only. */
+  demo?: boolean | null
   /** URGENT Dec 18 #38: every guest on the booking must be a Palmera member
    *  the booker added. Options can also set it one by one. */
   guestsMustBeMembers?: boolean | null

@@ -72,6 +72,8 @@ export interface ListingInput {
   comingSoon?: boolean
   /** Minimum age, e.g. 18. */
   minAge?: number | null
+  /** For women only: shown as a label in the app and on the website. */
+  womenOnly?: boolean
   /** A private event: only invited people see it. */
   private?: boolean
   /** Phones invited to a private event, +country form. */
@@ -343,7 +345,7 @@ export function buildListing(input: ListingInput, refs: ListingRefs, existing?: 
     allowOthersJoining: input.othersCanJoin !== false,
     private: input.private === true, allowRecurring: input.recurring === true,
     invitedPhones: input.private === true ? [...new Set((Array.isArray(input.invitedPhones) ? input.invitedPhones : []).map((v) => String(v).replace(/[^\d+]/g, '')).filter((v) => /^\+?\d{7,15}$/.test(v)).map((v) => (v.startsWith('+') ? v : `+${v}`)))].slice(0, 500) : [],
-    comingSoon: input.comingSoon === true, priceOnRequest, minAge: minAge && minAge > 0 ? minAge : null,
+    comingSoon: input.comingSoon === true, priceOnRequest, minAge: minAge && minAge > 0 ? minAge : null, womenOnly: input.womenOnly === true,
     seasonalPrices: isPaid ? seasonalPrices : [], occupancyPrices: isPaid ? occupancyPrices : [],
     cancelDeadlineHours: refs.tierHours[tier] ?? DEFAULT_TIER_HOURS[tier],
     scheduleType, eventDate: eventDate as unknown as Experience['eventDate'], eventEnd: eventEnd as unknown as Experience['eventEnd'], schedule,
@@ -392,7 +394,7 @@ export function inputFromExisting(e: Partial<Experience>, options: Option[]): Li
     mode: e.mode, price: e.price ?? null, priceUnit: e.priceUnit, confirmationType: e.confirmationType,
     cancellationTier: e.cancellationPolicy?.tier, cancellationNote: e.cancellationPolicy?.customNotes ?? null,
     othersCanJoin: e.allowOthersJoining !== false, ...(e.private ? { private: true, invitedPhones: e.invitedPhones ?? [] } : {}), ...(e.allowRecurring ? { recurring: true } : {}),
-    comingSoon: !!e.comingSoon, minAge: e.minAge ?? null, priceOnRequest: !!e.priceOnRequest,
+    comingSoon: !!e.comingSoon, minAge: e.minAge ?? null, priceOnRequest: !!e.priceOnRequest, ...(e.womenOnly ? { womenOnly: true } : {}),
     occupancyPrices: (e.occupancyPrices ?? []).map((r) => ({ guests: r.guests, price: r.price })),
     seasonalPrices: (e.seasonalPrices ?? []).map((s) => ({ name: s.name, start: s.start, end: s.end, price: s.price })),
     minGuests: e.minGuests, maxGuests: e.maxGuests,

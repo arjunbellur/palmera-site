@@ -268,7 +268,10 @@ function BankForm({ api }: { api: string }) {
   const [bank, setBank] = useState<Record<string, string> | null>(null)
   const [open, setOpen] = useState(false)
   const [state, setState] = useState('')
-  useEffect(() => { adminApi<{ bank: Record<string, string> }>('POST', api, { action: 'bank' }).then((r) => setBank(r.bank)).catch(() => setBank({})) }, [api])
+  const [transferOn, setTransferOn] = useState(false)
+  useEffect(() => { adminApi<{ bank: Record<string, string>; transferOn?: boolean }>('POST', api, { action: 'bank' }).then((r) => { setBank(r.bank); setTransferOn(r.transferOn === true) }).catch(() => setBank({})) }, [api])
+  // Off until a transfer works end to end (Jordan, Dec 21 #57).
+  const flip = async () => { try { setTransferOn((await adminApi<{ transferOn: boolean }>('POST', api, { action: 'bank', transferOn: !transferOn })).transferOn) } catch (e) { setState((e as Error).message) } }
   if (!bank) return null
   const faint: React.CSSProperties = { fontFamily: 'var(--font-sans)', fontSize: '12px', color: 'var(--pf-faint)' }
   const f: React.CSSProperties = { width: '100%', boxSizing: 'border-box', padding: '9px 12px', borderRadius: '10px', border: '1px solid var(--pf-border)', background: 'transparent', color: 'var(--pf-text)', fontFamily: 'var(--font-sans)', fontSize: '13px' }
@@ -279,6 +282,9 @@ function BankForm({ api }: { api: string }) {
       <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} style={{ display: 'flex', width: '100%', justifyContent: 'space-between', background: 'transparent', border: 'none', cursor: 'pointer', padding: 0, fontFamily: 'var(--font-sans)', fontSize: '13px', color: 'var(--pf-muted)' }}>
         <span>Bank account for transfers</span><span style={{ color: set ? 'var(--pf-success)' : 'var(--pf-alert)' }}>{set ? bank.bankName || 'Set' : 'Missing'}</span>
       </button>
+      <label style={{ display: 'flex', alignItems: 'center', gap: '8px', marginTop: '10px', fontFamily: 'var(--font-sans)', fontSize: '13px', color: 'var(--pf-text)' }}>
+        <input type="checkbox" checked={transferOn} onChange={flip} style={{ accentColor: 'var(--pf-gold)' }} />Payers can choose bank transfer
+      </label>
       {open && (
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '8px', marginTop: '12px' }}>
           {([['accountName', 'Account name'], ['bankName', 'Bank'], ['iban', 'IBAN'], ['rib', 'RIB'], ['swift', 'SWIFT'], ['note', 'Note to the payer']] as const).map(([k, label]) => (

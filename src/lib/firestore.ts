@@ -245,6 +245,12 @@ export const deleteExperience = async (id: string) => {
 }
 
 // ── Options (subcollection of an experience) ────────────────────────────────
+/** A business's live listings: readable by anyone on its team, door staff included. */
+export const getPublishedExperiencesByCompany = async (companyId: string): Promise<Experience[]> => {
+  const snap = await getDocs(query(collection(db, COLLECTIONS.experiences), where('companyId', '==', companyId), where('status', '==', 'published')))
+  return snap.docs.map((d) => ({ ...(d.data() as Experience), id: d.id }))
+}
+
 export const getOptions = async (experienceId: string): Promise<Option[]> => {
   const snap = await getDocs(collection(db, COLLECTIONS.experiences, experienceId, SUB.options))
   return snap.docs.map((d) => ({ ...(d.data() as Option), id: d.id }))

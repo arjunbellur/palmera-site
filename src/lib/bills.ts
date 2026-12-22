@@ -140,6 +140,17 @@ export async function setBankDetails(input: Record<string, unknown>, by: string)
   return next
 }
 
+/** Whether payers may choose bank transfer on a bill (Jordan, Dec 21 #57): off
+ *  until it works end to end. config/features.billsBankTransfer; absent = off. */
+export async function bankTransferLive(): Promise<boolean> {
+  return (await adminDb().collection('config').doc('features').get()).data()?.billsBankTransfer === true
+}
+export async function setBankTransferLive(on: boolean, by: string): Promise<boolean> {
+  await adminDb().collection('config').doc('features').set({ billsBankTransfer: on }, { merge: true })
+  audit('bills_bank_transfer_set', by, { on })
+  return on
+}
+
 /** Palmera turns sending on once the apps can show and collect a bill. */
 export async function setBillsLive(on: boolean, by: string): Promise<boolean> {
   await adminDb().collection('config').doc('features').set({ billsLive: on }, { merge: true })

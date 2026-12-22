@@ -31,7 +31,7 @@ import {
 } from '@/lib/notify'
 import { alertRefundsDue } from '@/lib/refund-alerts'
 import { refundOutcome } from '@/lib/refunds'
-import { alertPartnerWhatsApp, alertStaffWhatsApp, alertWatchersWhatsApp, type WaKind, type WaResult } from '@/lib/whatsapp'
+import { alertPartnerWhatsApp, alertStaffWhatsApp, alertAllBookingsWhatsApp, alertWatchersWhatsApp, type WaKind, type WaResult } from '@/lib/whatsapp'
 
 export const dynamic = 'force-dynamic'
 // Room for the delayed refund check below (it waits, then reads).
@@ -214,6 +214,8 @@ export async function POST(req: NextRequest) {
         }))
         // Palmera's own copy of every new reservation (Admin > Notifications).
         if (event === 'created' && (wa === 'request' || wa === 'confirmed')) whatsapp.push(...await alertWatchersWhatsApp(db, { bookingId, b, kind: wa, company, dry }))
+        // The venue's "All bookings" contacts: what its own contact gets (Dec 21 #53).
+        if (wa !== 'reminder') whatsapp.push(...await alertAllBookingsWhatsApp(db, { bookingId, b, kind: wa, company, companyId: String(b.companyId || ''), dry }))
         // The venue's bartenders and waiters: tables and drinks (Dec 19 #47).
         if (event === 'created' && (wa === 'request' || wa === 'confirmed')) whatsapp.push(...await alertStaffWhatsApp(db, { bookingId, b, company, companyId: String(b.companyId || ''), dry }))
       }

@@ -6,7 +6,7 @@
 //   POST { action: create | update | send | cancel | remove_pdf, … }
 //   POST multipart: billId, file     attach the facture as a PDF
 import { NextRequest, NextResponse } from 'next/server'
-import { BillError, billCompany, billsLive, setBillsLive, cancelBill, createBill, listBills, sendBill, setBillPdf, updateBill, getBankDetails, setBankDetails } from '@/lib/bills'
+import { BillError, billCompany, billsLive, setBillsLive, cancelBill, createBill, listBills, sendBill, setBillPdf, updateBill, getBankDetails, setBankDetails, bankTransferLive, setBankTransferLive } from '@/lib/bills'
 
 export interface BillsCaller { by: string; admin?: boolean; allowed: (companyId: string) => Promise<boolean> }
 const fail = (status: number, error: string) => NextResponse.json({ ok: false, error }, { status })
@@ -53,7 +53,8 @@ export async function billsPost(req: NextRequest, who: (req: NextRequest) => Pro
     }
     if (action === 'bank') {
       if (!caller.admin) return fail(403, 'Only Palmera can change this.')
-      return NextResponse.json({ ok: true, bank: body.bank && typeof body.bank === 'object' ? await setBankDetails(body.bank as Record<string, unknown>, by) : await getBankDetails() })
+      const on = typeof body.transferOn === 'boolean' ? await setBankTransferLive(body.transferOn, by) : await bankTransferLive()
+      return NextResponse.json({ ok: true, transferOn: on, bank: body.bank && typeof body.bank === 'object' ? await setBankDetails(body.bank as Record<string, unknown>, by) : await getBankDetails() })
     }
     if (action === 'create') {
       const companyId = String(body.companyId ?? '')

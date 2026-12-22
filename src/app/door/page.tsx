@@ -10,8 +10,10 @@ import { ThemeProvider, useTheme } from '@/lib/theme'
 import EventOrders, { useEventOrders } from '@/components/partner/EventOrders'
 import { serveEventOrder } from '@/lib/firestore'
 import { auth } from '@/lib/firebase'
-import { getStaffByUid, claimStaffByEmail, subscribeBookingsForStaff, checkInBookingGuest, getCompany } from '@/lib/firestore'
-import type { Booking, StaffMember } from '@/lib/schema'
+import { getStaffByUid, claimStaffByEmail, subscribeBookingsForStaff, checkInBookingGuest, getCompany, getPublishedExperiencesByCompany } from '@/lib/firestore'
+import { eventEnds, isTonight } from '@/lib/booking-window'
+import { isAdminEmail } from '@/lib/admin'
+import type { Booking, Experience, StaffMember } from '@/lib/schema'
 import type { Locale } from '@/app/partner/i18n'
 import { Chip, PrimaryButton, EmptyState, Spinner, IconButton, fieldStyle } from '@/components/partner/ui'
 import VerifyEmailGate from '@/components/dashboard/VerifyEmailGate'
@@ -24,14 +26,14 @@ const STR = {
     email: 'Adresse e-mail', password: 'Mot de passe', signin: 'Se connecter', signup: 'Créer mon accès',
     first: 'Première connexion ? Créez votre mot de passe avec la même adresse.', back: 'Déjà un accès ? Se connecter', forgot: 'Mot de passe oublié',
     none_t: 'Aucun accès', none_b: 'Aucun accès porte n’est associé à cette adresse. Demandez à votre établissement de vous inviter (Réglages → Équipe).',
-    open: 'Ouvrir le scanner', guests: 'pers.', paid: 'Payé', unpaid: 'À payer', arrived: 'arrivés', today: 'réservation(s) confirmées aujourd’hui', signout: 'Déconnexion', reset_sent: 'E-mail envoyé.',
+    find: 'Chercher un nom, un numéro ou un code', open: 'Ouvrir le scanner', guests: 'pers.', paid: 'Payé', unpaid: 'À payer', arrived: 'arrivés', today: 'réservation(s) confirmées aujourd’hui', signout: 'Déconnexion', reset_sent: 'E-mail envoyé.',
   },
   en: {
     tag: 'Door', title: 'Door access', intro: 'Sign in with the email your venue invited.',
     email: 'Email address', password: 'Password', signin: 'Sign in', signup: 'Create my access',
     first: 'First time? Create your password with the same email.', back: 'Already have access? Sign in', forgot: 'Forgot password',
     none_t: 'No access', none_b: 'No door access is linked to this email. Ask your venue to invite you (Settings → Team).',
-    open: 'Open the scanner', guests: 'guests', paid: 'Paid', unpaid: 'Unpaid', arrived: 'in', today: 'confirmed reservation(s) today', signout: 'Sign out', reset_sent: 'Email sent.',
+    find: 'Find a name, number or code', open: 'Open the scanner', guests: 'guests', paid: 'Paid', unpaid: 'Unpaid', arrived: 'in', today: 'confirmed reservation(s) today', signout: 'Sign out', reset_sent: 'Email sent.',
   },
 }
 
@@ -45,6 +47,9 @@ function Shell() {
   const [companyName, setCompanyName] = useState('')
   const [bookings, setBookings] = useState<Booking[]>([])
   const [scanOpen, setScanOpen] = useState(true)
+  const [pick, setPick] = useState<string | null>(null)
+  const [find, setFind] = useState('')
+  const [listings, setListings] = useState<Experience[]>([])
   const orders = useEventOrders(member?.companyId)
   const [form, setForm] = useState({ email: '', pw: '' })
   const [mode, setMode] = useState<'signin' | 'signup'>('signin')
@@ -57,6 +62,14 @@ function Shell() {
       setEmail(user.email || '')
       if (needsEmailVerification(user) || !user.emailVerified) { setState('unverified'); return }
       try {
+        // An admin sees a business's door exactly as its bouncer does:
+        // palmeraexp.com/door?company=<id> (Dec 21 #61).
+        const asCompany = new URLSearchParams(window.location.search).get('company')
+        if (asCompany && isAdminEmail(user.email)) {
+          setMember({ companyId: asCompany, name: 'Palmera', role: 'door' } as StaffMember)
+          getCompany(asCompany).then(c => setCompanyName(c?.name || '')).catch(() => {})
+          setState('in'); return
+        }
         let m = await getStaffByUid(user.uid)
         if (!m && user.email) m = await claimStaffByEmail(user.email, user.uid)
         if (!m) { setState('none'); return }
@@ -71,6 +84,7 @@ function Shell() {
   useEffect(() => {
     if (state !== 'in' || !member) return
     const unsub = subscribeBookingsForStaff(member.companyId, setBookings)
+    getPublishedExperiencesByCompany(member.companyId).then(setListings).catch(() => {})
     return () => unsub()
   }, [state, member])
 
@@ -82,14 +96,17 @@ function Shell() {
   }
 
   const when = (b: Booking) => (b.scheduledFor as { toDate?: () => Date })?.toDate?.() ?? null
-  const isToday = (b: Booking) => {
-    const d = when(b); const n = new Date()
-    return !!d && d.getDate() === n.getDate() && d.getMonth() === n.getMonth() && d.getFullYear() === n.getFullYear()
-  }
+  // Tonight runs past midnight: a booking counts until its event ends plus an hour (Dec 21 #49).
+  const ends = eventEnds(listings)
+  const isToday = (b: Booking) => isTonight(b, ends)
   const today = bookings.filter(b => b.status === 'confirmed' && isToday(b)).length
   // Today's guest list: who is expected and who is already in.
   const guestList = bookings.filter(b => ['confirmed', 'completed'].includes(b.status) && isToday(b))
     .sort((a, b) => (when(a)?.getTime() ?? 0) - (when(b)?.getTime() ?? 0))
+  // The backup when a guest cannot open their ticket (Dec 21 #50): find them by name, number or code.
+  const digits = (v: unknown) => String(v ?? '').replace(/\D/g, '')
+  const q = find.trim().toLowerCase()
+  const shownList = !q ? guestList : guestList.filter(b => `${b.customerName} ${b.id}`.toLowerCase().includes(q) || (digits(q).length >= 4 && digits(b.customerPhone ?? b.checkout?.customerPhone).includes(digits(q))))
 
   const center: React.CSSProperties = { minHeight: '100vh', background: 'var(--pf-bg)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '20px' }
   const Brand = (
@@ -142,19 +159,20 @@ function Shell() {
       </header>
       <main className="pf-ambient" style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '16px', padding: '24px 16px' }}>
         <p style={{ fontFamily: 'var(--font-sans)', color: 'var(--pf-muted)', fontSize: '13px', margin: 0 }}>{today} {s.today}</p>
-        <PrimaryButton onClick={() => setScanOpen(true)}><ScanLine size={16} strokeWidth={1.75} /> {s.open}</PrimaryButton>
+        <PrimaryButton onClick={() => { setPick(null); setScanOpen(true) }}><ScanLine size={16} strokeWidth={1.75} /> {s.open}</PrimaryButton>
         <div style={{ width: 'min(520px, 100%)' }}><EventOrders orders={orders} uid={auth.currentUser?.uid || ''} locale={locale} showMoney={false} /></div>
-        {guestList.length > 0 && (
+        {guestList.length > 0 && <input style={{ ...fieldStyle, width: 'min(520px, 100%)' }} type="search" placeholder={s.find} value={find} onChange={e => setFind(e.target.value)} />}
+        {shownList.length > 0 && (
           <div className="pf-glass" style={{ width: 'min(520px, 100%)', borderRadius: '16px', padding: '6px 16px' }}>
-            {guestList.map((b, i) => {
+            {shownList.map((b, i) => {
               const inCount = b.checkedInGuests?.length ?? 0
               const t = when(b)
               return (
-                <div key={b.id} style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '11px 0', borderTop: i === 0 ? 'none' : '1px solid var(--pf-border)' }}>
+                <div key={b.id} role="button" tabIndex={0} onClick={() => { setPick(b.id!); setScanOpen(true) }} onKeyDown={e => { if (e.key === 'Enter') { setPick(b.id!); setScanOpen(true) } }} style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '11px 0', cursor: 'pointer', borderTop: i === 0 ? 'none' : '1px solid var(--pf-border)' }}>
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div style={{ fontFamily: 'var(--font-serif)', color: 'var(--pf-text)', fontSize: '14px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{b.customerName || '—'}</div>
                     <div style={{ fontFamily: 'var(--font-sans)', color: 'var(--pf-faint)', fontSize: '11.5px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                      {t ? t.toLocaleTimeString(locale === 'fr' ? 'fr-FR' : 'en-US', { hour: '2-digit', minute: '2-digit' }) : ''} · {b.guestCount} {s.guests} · {b.title}
+                      {t ? t.toLocaleTimeString(locale === 'fr' ? 'fr-FR' : 'en-US', { hour: '2-digit', minute: '2-digit' }) : ''} · {b.guestCount} {s.guests} · {(b.selections || []).map(x => (x.quantity > 1 ? `${x.quantity} × ${x.name}` : x.name)).join(', ') || b.title}
                     </div>
                   </div>
                   {b.paymentStatus === 'paid' && <Chip tone="green">{s.paid}</Chip>}
@@ -167,7 +185,7 @@ function Shell() {
         )}
       </main>
       {scanOpen && (
-        <TicketScanner bookings={bookings} locale={locale} onClose={() => setScanOpen(false)} orders={orders} onServe={async (o) => { await serveEventOrder(o.id!, auth.currentUser?.uid || '') }}
+        <TicketScanner key={pick || 'scan'} openBookingId={pick} bookings={bookings} locale={locale} onClose={() => { setScanOpen(false); setPick(null) }} orders={orders} onServe={async (o) => { await serveEventOrder(o.id!, auth.currentUser?.uid || '') }}
           onCheckIn={async (b, guestId) => { await checkInBookingGuest(b.id!, guestId, b.status === 'confirmed') }} />
       )}
     </div>

@@ -473,6 +473,19 @@ export default function SettingsScreen() {
       )}
       </>)}
 
+      {section === 'company' && company && role !== 'manager' && (
+        <div className="pf-glass" style={{ ...listShape, marginTop: '14px' }}>
+          <SettingRow first icon={<Sparkles size={16} strokeWidth={1.75} />} label={locale === 'fr' ? 'Réservé aux femmes' : 'Women only'}
+            value={locale === 'fr' ? 'L’établissement et toutes ses expériences' : 'The business and all its listings'}
+            control={<Switch label={locale === 'fr' ? 'Réservé aux femmes' : 'Women only'} on={!!company.womenOnly} onChange={async (on) => {
+              // Jordan, Dec 21 #60: one switch covers the business and every listing it has.
+              await updateCompany(company.id!, { womenOnly: on })
+              const exps = await getExperiencesByCompany(uid, company.id!)
+              await Promise.all(exps.filter((e) => e.id).map((e) => updateExperience(e.id!, { womenOnly: on })))
+              await refresh()
+            }} />} />
+        </div>
+      )}
       {section === 'photos' && (<>
       {/* Company photos — hero, logo, gallery; auto-persist on upload. */}
       <SectionTitle>{L('co_photos')}</SectionTitle>

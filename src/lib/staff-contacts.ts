@@ -8,7 +8,8 @@ import { FieldValue } from 'firebase-admin/firestore'
 import { adminDb } from '@/lib/firebase-admin'
 import { sendableWhatsApp } from '@/lib/contact'
 
-export const STAFF_ROLES = ['bouncer', 'bartender', 'waiter'] as const
+// 'all' (Dec 21 #53): gets every booking alert the business's own contact gets.
+export const STAFF_ROLES = ['all', 'bouncer', 'bartender', 'waiter'] as const
 export type StaffContactRole = typeof STAFF_ROLES[number]
 export interface StaffContact { name: string; role: StaffContactRole; phone: string }
 export const MAX_STAFF_CONTACTS = 40

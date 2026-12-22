@@ -6,11 +6,11 @@ import { adminApi } from '@/lib/admin-client'
 import { sendableWhatsApp } from '@/lib/contact'
 import { PrimaryButton, GhostButton, fieldStyle } from '@/components/partner/ui'
 
-type Role = 'bouncer' | 'bartender' | 'waiter'
+type Role = 'all' | 'bouncer' | 'bartender' | 'waiter'
 interface Row { name: string; role: Role; phone: string }
 const STR = {
-  en: { title: 'Staff on WhatsApp', name: 'Name', phone: 'WhatsApp number', add: 'Add', remove: 'Remove', bad: 'That number is not valid.', roles: { bouncer: 'Bouncer', bartender: 'Bartender', waiter: 'Waiter' } },
-  fr: { title: 'Équipe sur WhatsApp', name: 'Nom', phone: 'Numéro WhatsApp', add: 'Ajouter', remove: 'Retirer', bad: 'Ce numéro n’est pas valide.', roles: { bouncer: 'Videur', bartender: 'Barman', waiter: 'Serveur' } },
+  en: { title: 'Staff on WhatsApp', name: 'Name', phone: 'WhatsApp number', add: 'Add', remove: 'Remove', bad: 'That number is not valid.', roles: { all: 'All bookings', bouncer: 'Bouncer', bartender: 'Bartender', waiter: 'Waiter' }, gets: { all: 'Every booking', bartender: 'Tables and drinks', waiter: 'Tables and drinks', bouncer: 'No alerts' } },
+  fr: { title: 'Équipe sur WhatsApp', name: 'Nom', phone: 'Numéro WhatsApp', add: 'Ajouter', remove: 'Retirer', bad: 'Ce numéro n’est pas valide.', roles: { all: 'Toutes les réservations', bouncer: 'Videur', bartender: 'Barman', waiter: 'Serveur' }, gets: { all: 'Chaque réservation', bartender: 'Tables et boissons', waiter: 'Tables et boissons', bouncer: 'Aucune alerte' } },
 }
 
 export default function StaffContacts({ companyId, locale = 'en' }: { companyId: string; locale?: 'fr' | 'en' }) {
@@ -45,7 +45,7 @@ export default function StaffContacts({ companyId, locale = 'en' }: { companyId:
         {list.map((s, i) => (
           <div key={`${s.role}${s.phone}`} style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap', padding: '9px 0', borderTop: i ? '1px solid var(--pf-border)' : 'none' }}>
             <span style={{ ...text, flex: 1, minWidth: '8rem' }}>{s.name || s.phone}</span>
-            <span style={faint}>{S.roles[s.role]}</span>
+            <span style={faint}>{S.roles[s.role]} · {S.gets[s.role]}</span>
             <span style={faint}>{s.phone}</span>
             <GhostButton tone="alert" disabled={busy} onClick={() => save(list.filter((_, n) => n !== i))}>{S.remove}</GhostButton>
           </div>
@@ -54,7 +54,7 @@ export default function StaffContacts({ companyId, locale = 'en' }: { companyId:
       <div style={{ display: 'grid', gap: '8px', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr))', marginTop: '10px', alignItems: 'center' }}>
         <input aria-label={S.name} placeholder={S.name} style={fieldStyle} value={row.name} onChange={(e) => setRow((r) => ({ ...r, name: e.target.value }))} />
         <select aria-label="Role" style={fieldStyle} value={row.role} onChange={(e) => setRow((r) => ({ ...r, role: e.target.value as Role }))}>
-          {(['bartender', 'waiter', 'bouncer'] as Role[]).map((r) => <option key={r} value={r}>{S.roles[r]}</option>)}
+          {(['all', 'bartender', 'waiter', 'bouncer'] as Role[]).map((r) => <option key={r} value={r}>{S.roles[r]} · {S.gets[r]}</option>)}
         </select>
         <input aria-label={S.phone} placeholder="+221 77 000 00 00" inputMode="tel" style={fieldStyle} value={row.phone} onChange={(e) => setRow((r) => ({ ...r, phone: e.target.value }))} />
         <div><PrimaryButton disabled={busy || !row.phone.trim()} onClick={add}>{busy ? '…' : S.add}</PrimaryButton></div>

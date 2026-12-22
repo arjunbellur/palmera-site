@@ -69,6 +69,15 @@ day) is the backstop keyed on missing `notified.*` stamps, and sends the
 time-based mails (12h partner reminder, member day-before reminder).
 
 ## Rules sync log
+- 2026-12-22 ⚠ **Dashboard, Jordan's Dec 21 list (Arjun 49 to 61), first part.** Two new fields the apps and server need to read:
+  - **`experiences.demo`** (boolean, admin only, Arjun 61 / Samson 76): a demo listing. The apps must never show it (search, Featured, Hand-picked, map) or push about it; it stays bookable and scannable from its direct link. The dashboard only writes the field so far: demo bookings are not yet kept out of earnings and stats, and it does not unpublish itself.
+  - **`config/features.billsBankTransfer`** (boolean, absent = false, Arjun 57): whether a payer may choose bank transfer on a bill. **Please hide the Bank transfer option on bills unless it is `true`.** It is off now. `config/bankDetails` has never been filled, which may be why the option did not work.
+  - Arjun 49: the dashboard now treats a booking as upcoming until its event ends plus one hour (one-time event: `eventEnd`; otherwise start + 6 h), on Reservations and on /door, past midnight. The dashboard scanner never refused a ticket by time.
+  - Arjun 50: /door has a search by name, phone or booking code; a row opens the same check-in card as a scan (picks and wristband).
+  - Arjun 53: staff contacts have a fourth role, `all` ("Toutes les réservations"): request, confirmed and cancelled, the same booking news the business's own contact gets. Private doc, nothing for the apps.
+  - Arjun 52: a team invite email to someone new carries a one-time "create your password" link (the account is created at invite time). Existing accounts just sign in.
+  - Arjun 60: "Women only" for a whole business is also in the partner's Settings > Business, and `womenOnly` is in the connector's create and update listing. Same fields as before (`companies.womenOnly`, `experiences.womenOnly`).
+  - Arjun 61: admins open a business's door view at `/door?company=<companyId>`.
 - 2026-12-20: **Production rules deployed from main (ruleset b10d1613…).** Adds the `bartender` and `waiter` team roles from 7ff491c. Nothing else changed.
 - 2026-12-20 **Admin > Listings > App settings (Arjun).** Two docs admins now write: `config/weatherRules` `{ sunny, rainy, evening }` (lower-case words or subcategory ids, the shape the apps already read) and **new** `config/app.newDays` (number of days a listing shows "New", `null` = the app's own default). **Samson:** the apps need to read `config/app.newDays`; tell us what starts the count (published date?) so the label says it.
 - 2026-12-20 **Dashboard follow-up to Samson's Dec 19 answers (Arjun).** No new shared field.

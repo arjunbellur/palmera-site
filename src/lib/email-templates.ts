@@ -298,7 +298,7 @@ export function renderBookingEmail(kind: BookingEmailKind, ctx: BookingCtx, extr
 
 // ── Dashboard-originated ────────────────────────────────────────────────────
 
-export const staffInvite = (args: { companyName: string; name?: string | null; invitedBy?: string | null; role?: 'admin' | 'manager' | 'door' | 'bartender' | 'waiter' }): Rendered => {
+export const staffInvite = (args: { companyName: string; name?: string | null; invitedBy?: string | null; role?: 'admin' | 'manager' | 'door' | 'bartender' | 'waiter'; /** A one-time link that opens "create your password" (Dec 21 #52). */ setPasswordUrl?: string | null }): Rendered => {
   const role = args.role ?? 'door'
   const door = role === 'door' || role === 'bartender' || role === 'waiter'
   const what = door
@@ -311,9 +311,10 @@ export const staffInvite = (args: { companyName: string; name?: string | null; i
     subject: `Accès équipe — ${subj(args.companyName)} sur Palmera`,
     html: shell('Palmera · équipe', `Vous rejoignez l’équipe de ${args.companyName}`,
       `${p(`${args.name ? `${esc(args.name)}, b` : 'B'}ienvenue. <strong>${esc(args.companyName)}</strong> vous a donné accès à son tableau de bord Palmera ${what}.`)}
-      ${p('Connectez-vous avec cette adresse e-mail (créez votre mot de passe à la première connexion). L’accès est rattaché à l’adresse.')}
-      ${button(door ? `${SITE}/door` : `${SITE}/dashboard`, door ? 'Ouvrir le scanner' : 'Ouvrir le tableau de bord')}
-      ${en(`${args.companyName} added you to their Palmera team ${whatEn}. Sign in with this email address; create your password the first time.`)}`),
+      ${args.setPasswordUrl
+        ? `${p('1. Touchez le bouton. 2. Choisissez un mot de passe. 3. C’est prêt.')}${button(args.setPasswordUrl, 'Créer mon mot de passe')}${p(`Ensuite, connectez-vous sur ${door ? 'palmeraexp.com/door' : 'palmeraexp.com/dashboard'} avec cette adresse e-mail.`)}`
+        : `${p('Connectez-vous avec cette adresse e-mail et votre mot de passe Palmera. L’accès est rattaché à l’adresse.')}${button(door ? `${SITE}/door` : `${SITE}/dashboard`, door ? 'Ouvrir le scanner' : 'Ouvrir le tableau de bord')}`}
+      ${en(args.setPasswordUrl ? `${args.companyName} added you to their Palmera team ${whatEn}. Tap the button, choose a password, and you are in.` : `${args.companyName} added you to their Palmera team ${whatEn}. Sign in with this email address and your Palmera password.`)}`),
   }
 }
 

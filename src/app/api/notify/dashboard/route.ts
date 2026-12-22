@@ -71,7 +71,22 @@ export async function POST(req: NextRequest) {
       }
       const role = (['admin', 'manager', 'door', 'bartender', 'waiter'] as const).find((r) => r === str('role')) ?? 'door'
       to = email
-      mail = staffInvite({ companyName: co.data()?.name || 'votre établissement', name: str('name').slice(0, 80) || null, role })
+      // Dec 21 #52: someone new gets an account with no usable password and a
+      // one-time "create your password" link, so they never need "Forgot
+      // password". Someone who already has a Palmera account just signs in.
+      let setPasswordUrl: string | null = null
+      try {
+        const { getAuth } = await import('firebase-admin/auth')
+        const scanOnly = role === 'door' || role === 'bartender' || role === 'waiter'
+        const existing = await getAuth().getUserByEmail(email).catch(() => null)
+        // The link reaches only this inbox and is the only way into the account, so the address counts as verified.
+        if (!existing) await getAuth().createUser({ email, emailVerified: true, ...(str('name') ? { displayName: str('name').slice(0, 80) } : {}) })
+        // Also for an account that was made for them and never opened.
+        if (!existing || !existing.metadata.lastSignInTime) {
+          setPasswordUrl = await getAuth().generatePasswordResetLink(email, { url: `https://www.palmeraexp.com/${scanOnly ? 'door' : 'dashboard'}` })
+        }
+      } catch (e) { console.error('staff invite: password link failed', (e as Error).message) }
+      mail = staffInvite({ companyName: co.data()?.name || 'votre établissement', name: str('name').slice(0, 80) || null, role, setPasswordUrl })
       Object.assign(meta, { companyId, title: co.data()?.name ?? null })
     } else if (kind === 'agreement_countersigned') {
       if (!who.admin) return NextResponse.json({ ok: false, error: 'forbidden' }, { status: 403 })
