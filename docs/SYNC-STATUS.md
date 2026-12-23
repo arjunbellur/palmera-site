@@ -69,6 +69,7 @@ day) is the backstop keyed on missing `notified.*` stamps, and sends the
 time-based mails (12h partner reminder, member day-before reminder).
 
 ## Rules sync log
+- 2026-12-23: **Production storage rules deployed from main (ruleset d8e1d2c4…).** Adds the `reviews/` block: review photos and short videos can upload now.
 - 2026-12-23 **Dashboard, answers to your Dec 21 and Dec 22 notes (Arjun 64, 67, 69, 79, 80, 82 to 85).** No rules change. All in the shapes you proposed:
   - Now in the listing editor: **`options.color`**, **`options.tableNumbers`**, **`options.tableSpots`** (`x`, `y` from 0 to 1), **`options.soldOutAt`** (Timestamp), **`options.withPayingAdult`**, **`experiences.tablePlanUrl`**, and **`experiences.visibleTo`** (admin; `null` = everyone, and an empty choice is saved as `null`).
   - **`companies.linkedCompanyIds`** is set from the admin business page, on both businesses.
