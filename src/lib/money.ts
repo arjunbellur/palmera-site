@@ -87,3 +87,40 @@ export function moneySplit(bookings: MoneyBooking[]) {
     delivered: { gross: sum(delivered, 'bookingTotal'), commission: sum(delivered, 'commissionAmount'), net: sum(delivered, 'payoutAmount'), count: delivered.length },
   }
 }
+
+
+// ── Jordan Dec 22 #93 (Arjun 84): payout timing per booking ─────────────────
+// Palmera holds the guest's money until the free-cancellation period ends,
+// then pays the business within 7 business days. Free cancellation ends
+// `cancelDeadlineHours` (or the tier's hours) before the booking starts; a
+// non-refundable booking is not held.
+const TIER_HOURS: Record<string, number> = { flexible: 24, moderate: 48, strict: 72, firm: 120, week: 168, two_weeks: 336, month: 720 }
+type TimelineBooking = { scheduledFor?: unknown; createdAt?: unknown; cancelDeadlineHours?: number | null;
+  cancellationPolicy?: { tier?: string | null } | null }
+function addBusinessDays(d: Date, n: number): Date {
+  const out = new Date(d.getTime())
+  let left = n
+  while (left > 0) {
+    out.setDate(out.getDate() + 1)
+    const wd = out.getDay()
+    if (wd !== 0 && wd !== 6) left--
+  }
+  return out
+}
+/** When the free-cancellation period ends (null: never refundable, nothing held). */
+export function freeCancelEnds(b: TimelineBooking): Date | null {
+  const start = toDate(b.scheduledFor)
+  const tier = String(b.cancellationPolicy?.tier || '')
+  if (tier === 'non_refundable') return null
+  const hours = typeof b.cancelDeadlineHours === 'number' ? b.cancelDeadlineHours : TIER_HOURS[tier]
+  if (!start || hours == null) return null
+  return new Date(start.getTime() - hours * 3600 * 1000)
+}
+/** "held" until the free-cancellation period ends, then "due" by +7 business days, or "paid". */
+export function payoutTimeline(b: TimelineBooking, paid: boolean, now = new Date()):
+  { stage: 'held' | 'due' | 'paid'; date: Date | null } {
+  if (paid) return { stage: 'paid', date: null }
+  const ends = freeCancelEnds(b) ?? toDate(b.createdAt) ?? toDate(b.scheduledFor)
+  if (ends && now < ends) return { stage: 'held', date: ends }
+  return { stage: 'due', date: ends ? addBusinessDays(ends, 7) : null }
+}

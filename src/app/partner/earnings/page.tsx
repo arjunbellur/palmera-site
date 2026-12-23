@@ -8,7 +8,7 @@ import { t } from '../i18n'
 import { getLedgerByProvider, getLedgerByCompany, getPayoutsByProvider, getCompanyAdmin, getExperiencesByCompany } from '@/lib/firestore'
 import { useSWRLite } from '@/lib/swr-lite'
 import type { Booking, LedgerEntry, LedgerEntryType, Payout, PayoutStatus } from '@/lib/schema'
-import { formatAmount, formatDate, toDate, isDelivered, isUpcoming, nextPayoutDate, moneySplit } from '@/lib/money'
+import { formatAmount, formatDate, toDate, isDelivered, isUpcoming, nextPayoutDate, moneySplit, payoutTimeline } from '@/lib/money'
 import { ScreenHeader, Money, EmptyState, Disclosure, Skeleton, card, cardShape, eyebrow } from '@/components/partner/ui'
 import { BarChart, RankPills } from '@/components/charts'
 import { CalendarClock, TrendingUp, Wallet, Clock, Check } from 'lucide-react'
@@ -410,7 +410,12 @@ export default function EarningsScreen() {
                     <td style={{ padding: '10px 14px', textAlign: 'right', color: 'var(--pf-text)' }}>{formatAmount(b.bookingTotal)}</td>
                     <td style={{ padding: '10px 14px', textAlign: 'right', color: 'var(--pf-faint)' }}>−{formatAmount(b.commissionAmount)}{typeof b.commissionRate === 'number' ? ` · ${+(b.commissionRate * 100).toFixed(2)}%` : ''}</td>
                     <td style={{ padding: '10px 14px', textAlign: 'right', color: isDelivered(b) ? 'var(--pf-success)' : 'var(--pf-gold)', fontWeight: 600 }}>{formatAmount(b.payoutAmount)}</td>
-                    <td style={{ padding: '10px 14px', color: 'var(--pf-muted)', whiteSpace: 'nowrap' }}>{L(isDelivered(b) ? (ledger.some(e => e.bookingId === b.id && e.payoutId) ? 'lc_paid_s' : 'lc_eligible_s') : isUpcoming(b) ? 'lc_upcoming_s' : 'lc_pending_s')}</td>
+                    {/* Jordan Dec 22 #93: Held until → Payout due by → Paid. */}
+                    <td style={{ padding: '10px 14px', color: 'var(--pf-muted)', whiteSpace: 'nowrap' }}>{(() => {
+                      const t = payoutTimeline(b as never, ledger.some(e => e.bookingId === b.id && e.payoutId))
+                      if (t.stage === 'paid') return L('lc_paid_s')
+                      return `${L(t.stage === 'held' ? 'pt_held' : 'pt_due')} ${t.date ? formatDate(t.date) : ''}`.trim()
+                    })()}</td>
                   </tr>
                 ))}
               </tbody>
