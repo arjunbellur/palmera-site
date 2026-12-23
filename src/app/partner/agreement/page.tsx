@@ -28,7 +28,7 @@ export default function PartnerAgreement() {
   }, [uid])
 
   // The text this partner signed: their own copy when Palmera prepared one.
-  const contract = usePartnerContract(uid)
+  const contract = usePartnerContract(uid, provider?.signoff?.signedAt ? provider.signoff.agreementVersion || 'v2.0-2026-09' : null)
   const content = useMemo(() => contract.content(locale), [contract, locale])
   const signoff = provider?.signoff ?? null
   const executed = countersign?.status === 'executed'

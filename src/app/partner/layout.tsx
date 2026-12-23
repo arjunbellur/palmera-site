@@ -298,7 +298,7 @@ function Shell({ children }: { children: React.ReactNode }) {
         {!isMobile && (
           <aside className="pf-glass-bar" style={{ width: collapsed ? '68px' : '236px', flexShrink: 0, borderRight: '1px solid var(--pf-border)', padding: collapsed ? '22px 10px' : '22px 16px', position: 'sticky', top: 0, height: '100vh', display: 'flex', flexDirection: 'column', gap: '20px', transition: 'width 0.25s cubic-bezier(0.22,1,0.36,1), padding 0.25s ease', overflow: 'hidden', zIndex: 20 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '9px', padding: collapsed ? 0 : '0 6px', justifyContent: collapsed ? 'center' : 'flex-start' }}>
-              <img loading="lazy" decoding="async" src="/images/PALMERA_cracked.png" alt="" width={24} height={24} style={{ objectFit: 'contain' }} />
+              <img loading="lazy" decoding="async" src="/images/brand/palmera-palm-192.png" alt="" width={24} height={24} style={{ objectFit: 'contain' }} />
               {!collapsed && <span style={{ fontFamily: 'var(--font-display)', color: 'var(--pf-head)', fontSize: '14px', letterSpacing: '0.12em' }}>PALMERA</span>}
             </div>
             <nav style={{ display: 'flex', flexDirection: 'column', gap: '3px' }}>{nav.map(n => navLink(n, false))}</nav>

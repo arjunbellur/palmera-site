@@ -77,7 +77,7 @@ function Shell({ children }: { children: React.ReactNode }) {
 
   const Logo = (
     <div style={{ display: 'flex', alignItems: 'center', gap: '9px' }}>
-      <img loading="lazy" decoding="async" src="/images/PALMERA_cracked.png" alt="" width={24} height={24} style={{ objectFit: 'contain' }} />
+      <img loading="lazy" decoding="async" src="/images/brand/palmera-palm-192.png" alt="" width={24} height={24} style={{ objectFit: 'contain' }} />
       {(!collapsed || isMobile) && <>
         <span style={{ fontFamily: 'var(--font-display)', color: 'var(--pf-head)', fontSize: '15px', fontWeight: 600 }}>Palmera</span>
         <span style={{ fontFamily: 'var(--font-display)', color: 'var(--pf-faint)', fontSize: '12px' }}>Admin</span>

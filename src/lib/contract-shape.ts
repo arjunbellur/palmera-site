@@ -7,7 +7,7 @@
 // section; each section remembers which standard section it came from
 // (`origin`), so "what is different for this partner" survives sections being
 // added or removed.
-import { AGREEMENT_VERSION, getAgreement, type AgreementBlock, type AgreementContent, type AgreementLocale, type AgreementSection } from './partner-agreement'
+import { AGREEMENT_V20, AGREEMENT_VERSION, SECTION_12A, getAgreement, type AgreementBlock, type AgreementContent, type AgreementLocale, type AgreementSection } from './partner-agreement'
 
 export type ContractSection = AgreementSection & {
   /** Index of the standard section this one started as; null for a section
@@ -130,6 +130,14 @@ export function languageGaps(p: ContractPair): { onlyEn: number[]; onlyFr: numbe
   const te = touched(en), tf = touched(fr)
   return { onlyEn: [...te].filter((i) => !tf.has(i)).sort((a, b) => a - b), onlyFr: [...tf].filter((i) => !te.has(i)).sort((a, b) => a - b),
     addedDiffers: en.added.length !== fr.added.length, introDiffers: en.intro !== fr.intro }
+}
+
+/** A copy saved against v2.0 points at the standard sections by position, and
+ *  12A moved every later one down by one. Same text, corrected pointers. */
+export function rebased(pair: ContractPair, baseVersion: string): ContractPair {
+  if (baseVersion !== AGREEMENT_V20) return pair
+  const one = (c: ContractContent): ContractContent => ({ ...c, sections: c.sections.map((s) => ({ ...s, origin: s.origin == null ? (/^12A\./.test(s.heading) ? SECTION_12A : null) : s.origin >= SECTION_12A ? s.origin + 1 : s.origin })) })
+  return { en: one(pair.en), fr: one(pair.fr) }
 }
 
 export { AGREEMENT_VERSION }

@@ -173,7 +173,7 @@ export default function IntakePage({ params }: { params: Promise<{ token: string
       <main style={{ maxWidth: '38rem', margin: '0 auto' }}>
         <header style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', marginBottom: '18px' }}>
           <span style={{ display: 'flex', alignItems: 'center', gap: '9px' }}>
-            <img src="/images/PALMERA_cracked.png" alt="" width={26} height={26} />
+            <img src="/images/brand/palmera-palm-192.png" alt="" width={26} height={26} />
             <span style={{ fontFamily: 'var(--font-display)', color: 'var(--pf-head)', fontSize: '14px', letterSpacing: '0.12em' }}>PALMERA</span>
           </span>
           <div role="group" aria-label="Language" style={{ display: 'flex', border: '1px solid var(--pf-border-strong)', borderRadius: '10px', overflow: 'hidden' }}>

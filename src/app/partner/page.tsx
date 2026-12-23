@@ -5,7 +5,7 @@ import { usePartner } from './PartnerContext'
 import { t } from './i18n'
 import { getLedgerByProvider, getLedgerByCompany, getPayoutsByProvider, getExperiencesByCompany, getPayoutProfile } from '@/lib/firestore'
 import type { Experience, LedgerEntry, Payout } from '@/lib/schema'
-import { formatAmount, formatDate, toDate, isDelivered, isUpcoming, nextPayoutDate } from '@/lib/money'
+import { formatAmount, formatDate, toDate, isDelivered, isUpcoming } from '@/lib/money'
 import { ScreenHeader, StatTile, Money, EmptyState, SectionTitle, Skeleton, card, cardShape, eyebrow } from '@/components/partner/ui'
 import ReservationCard from '@/components/partner/ReservationCard'
 import { Clock, Wallet, LayoutGrid, Image as ImageIcon, Sparkles } from 'lucide-react'
@@ -183,7 +183,7 @@ export default function PartnerHome() {
       {/* Metrics: balance leads full-width, the two smaller tiles sit beside it. */}
       {role !== 'manager' && <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 15rem), 1fr))', gap: '12px' }}>
         <div style={{ gridColumn: '1 / -1' }}>
-          <EarningsHero bookings={bookings} locale={locale} rate={rate} nextPayout={next ? toDate(next.scheduledFor) : null} available={balance} size={46}>
+          <EarningsHero bookings={bookings} locale={locale} rate={rate} nextPayout={next ? toDate(next.scheduledFor) : null} paidIds={new Set(ledger.filter(e => e.payoutId && e.bookingId).map(e => e.bookingId!))} size={46}>
             <CircleStatHome label={L('upcoming_earn')} value={`${formatAmount(upcomingEarn)} XOF`} />
           </EarningsHero>
         </div>

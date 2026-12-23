@@ -3,16 +3,18 @@
 // entry included, only with a table, every guest a member, how many are on
 // sale at a time, paused, a table's bottles, and the option's checkout link
 // with its QR code. Controls only: each label says what it does.
+import { toDate } from '@/lib/money'
+import TablePlan from './TablePlan'
 import { useState } from 'react'
 import type { Option } from '@/lib/schema'
 
 const S = {
   fr: { wrist: 'Bracelet', none: '—', white: 'Blanc', blue: 'Bleu', gold: 'Or', custom: 'Autre', entry: 'Entrée incluse', table: 'Seulement avec une table',
         members: 'Chaque invité sur Palmera', batch: 'En vente à la fois', all: 'Tout', paused: 'Ventes en pause', bottles: 'Bouteilles', noBottles: 'Aucune',
-        picks: 'Au choix du client', set: 'Fixes', list: 'Bouteilles, séparées par des virgules', incl: 'Incluses', link: 'Lien de paiement', copy: 'Copier', copied: 'Copié', qr: 'QR code (PNG)', addOn: 'Seulement dans « Ajouter à la réservation »', addOnFor: 'Avec une réservation sur', from: 'Du', to: 'Au', saveFirst: 'Enregistrez pour obtenir le lien' },
+        picks: 'Au choix du client', set: 'Fixes', list: 'Bouteilles, séparées par des virgules', incl: 'Incluses', link: 'Lien de paiement', copy: 'Copier', copied: 'Copié', qr: 'QR code (PNG)', addOn: 'Seulement dans « Ajouter à la réservation »', addOnFor: 'Avec une réservation sur', color: 'Couleur', soldOutAt: 'Épuisé à partir de', adult: 'Avec un adulte payant (2 max)', from: 'Du', to: 'Au', saveFirst: 'Enregistrez pour obtenir le lien' },
   en: { wrist: 'Wristband', none: '—', white: 'White', blue: 'Blue', gold: 'Gold', custom: 'Other', entry: 'Entry included', table: 'Only with a table',
         members: 'Every guest on Palmera', batch: 'On sale at a time', all: 'All', paused: 'Sales paused', bottles: 'Bottles', noBottles: 'None',
-        picks: 'Guest picks', set: 'Set bottles', list: 'Bottles, separated by commas', incl: 'Included', link: 'Checkout link', copy: 'Copy', copied: 'Copied', qr: 'QR code (PNG)', addOn: 'Only in “Add to booking”', addOnFor: 'With a booking on', from: 'From', to: 'To', saveFirst: 'Save to get the link' },
+        picks: 'Guest picks', set: 'Set bottles', list: 'Bottles, separated by commas', incl: 'Included', link: 'Checkout link', copy: 'Copy', copied: 'Copied', qr: 'QR code (PNG)', addOn: 'Only in “Add to booking”', addOnFor: 'With a booking on', color: 'Colour', soldOutAt: 'Sold out from', adult: 'With a paying adult (2 each)', from: 'From', to: 'To', saveFirst: 'Save to get the link' },
 }
 const PRESET = ['white', 'blue', 'gold']
 export const WRIST_HEX: Record<string, string> = { white: '#ffffff', blue: '#2f6fed', gold: '#bb9332' }
@@ -34,7 +36,8 @@ export async function downloadQr(url: string, fileName: string) {
   a.click()
 }
 
-export default function OptionExtras({ o, kind, locale, experienceId, onChange, siblings = [] }: {
+export default function OptionExtras({ o, kind, locale, experienceId, onChange, siblings = [], planUrl }: {
+  planUrl?: string | null
   /** The business's other listings: a booking on one can unlock this option. */
   siblings?: { id: string; title: string }[]
   o: Option & { _isNew?: boolean }
@@ -73,6 +76,23 @@ export default function OptionExtras({ o, kind, locale, experienceId, onChange, 
           {customOpen && <input aria-label={`${T.wrist} ${T.custom}`} style={{ ...box, width: '6.5rem' }} maxLength={24} value={custom ? (o.wristband || '') : ''} onChange={(e) => onChange({ wristband: e.target.value })} />}
         </div>
       </div>
+      {kind === 'tables' && (
+        <div>
+          <label style={mini}>{T.color}</label>
+          <div style={{ display: 'flex', gap: '0.25rem', alignItems: 'center' }}>
+            {['#2D6BFF', '#F0A020', '#9B30FF', '#1FA971', '#E03A3A', '#F2C230'].map((c) => <button key={c} type="button" aria-label={c} aria-pressed={o.color === c} onClick={() => onChange({ color: o.color === c ? null : c })} style={{ width: '1.625rem', height: '1.625rem', borderRadius: '0.375rem', background: c, cursor: 'pointer', border: o.color === c ? '2px solid var(--db-text)' : '1px solid var(--db-border)' }} />)}
+            <input type="color" aria-label={T.color} value={o.color || '#BB9332'} onChange={(e) => onChange({ color: e.target.value.toUpperCase() })} style={{ width: '1.875rem', height: '1.875rem', padding: 0, border: 'none', background: 'none', cursor: 'pointer' }} />
+          </div>
+        </div>
+      )}
+      {counted && (
+        <div>
+          <label style={mini}>{T.soldOutAt}</label>
+          <input type="datetime-local" aria-label={T.soldOutAt} style={box} value={toDate(o.soldOutAt)?.toISOString().slice(0, 16) ?? ''}
+            onChange={(e) => { const d = e.target.value ? new Date(`${e.target.value}:00Z`) : null; onChange({ soldOutAt: (d && !isNaN(d.getTime()) ? d : null) as unknown as Option['soldOutAt'] }) }} />
+        </div>
+      )}
+      {(kind === 'tickets' || kind === 'extra_guests') && o.price === 0 && check(T.adult, !!o.withPayingAdult, (v) => onChange({ withPayingAdult: v }))}
       {check(T.entry, o.entryIncluded ?? kind === 'tables', (v) => onChange({ entryIncluded: v }))}
       {kind === 'extra_guests' && check(T.table, o.requiresTable ?? /extra guest|invit[ée] supp/i.test(o.name || ''), (v) => onChange({ requiresTable: v }))}
       {check(T.members, !!o.guestsMustBeMembers, (v) => onChange({ guestsMustBeMembers: v }))}
@@ -110,6 +130,7 @@ export default function OptionExtras({ o, kind, locale, experienceId, onChange, 
           )}
         </>
       )}
+      {kind === 'tables' && <TablePlan o={o} planUrl={planUrl} locale={locale} onChange={onChange} box={box} mini={mini} />}
       {siblings.length > 0 && check(T.addOn, !!o.addOnOnly, (v) => onChange(v ? { addOnOnly: { listingIds: [], from: null, to: null } } : { addOnOnly: null, active: true }))}
       {o.addOnOnly && (
         <div style={{ flex: '1 1 100%', display: 'flex', flexWrap: 'wrap', gap: '0.375rem 1rem', alignItems: 'center' }}>

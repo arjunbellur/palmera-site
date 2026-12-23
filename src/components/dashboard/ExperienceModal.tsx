@@ -594,10 +594,10 @@ export default function ExperienceModal({ providerId, storageUid, companyId, com
   }))
   const isPrivate = !!form.private
   useEffect(() => {
-    if (!isPrivate || pastGuests || !companyId) return
+    if ((!isPrivate && !form.visibleTo) || pastGuests || !companyId) return
     adminApi<{ guests: { uid: string; name: string }[] }>('GET', `/api/partner/guests?companyId=${encodeURIComponent(companyId)}`)
       .then((r) => setPastGuests(r.guests)).catch(() => setPastGuests([]))
-  }, [isPrivate, pastGuests, companyId])
+  }, [isPrivate, form.visibleTo, pastGuests, companyId])
   const [groups, setGroups] = useState<(OptionGroup & { options: (Option & { _isNew?: boolean })[] })[]>(() => {
     if (!experience?.optionGroups?.length) return []
     // Options open in their saved order (cheapest first), not document-id order.
@@ -798,7 +798,7 @@ export default function ExperienceModal({ providerId, storageUid, companyId, com
     const menus = menuRows.filter((m) => m.url).map((m) => ({ label: m.label.trim().slice(0, 40), url: m.url, type: m.type }))
     const invitedPhones = form.private ? [...new Set(invitedText.split(/[\n,;]+/).map((v) => v.replace(/[^\d+]/g, '')).filter((v) => /^\+?\d{7,15}$/.test(v)).map((v) => (v.startsWith('+') ? v : `+${v}`)))].slice(0, 500) : []
     const dayUse = isStay && form.dayUse && form.dayUse.prices.some((r) => r.price > 0) ? { from: form.dayUse.from || '09:00', until: form.dayUse.until || '18:00', prices: form.dayUse.prices.filter((r) => r.guests > 0 && r.price > 0).sort((a, b) => a.guests - b.guests) } : null
-    const extraFields = { private: !!form.private, invitedPhones, invitedUids: form.private ? invitedUids.slice(0, 2000) : [], dayUse, allowRecurring: !isOneTime && !!form.allowRecurring, womenOnly: !!form.womenOnly, guestsMustBeMembers: !!form.guestsMustBeMembers, requireTicketWhenNoFree: isOneTime ? form.requireTicketWhenNoFree !== false : null, ...(isAdmin && typeof form.palmeraCurated === 'boolean' ? { palmeraCurated: form.palmeraCurated } : {}), ...(isAdmin ? { demo: !!form.demo, webCheckout: isOneTime && !!form.webCheckout } : {}), totalSpots: form.totalSpots && form.totalSpots > 0 ? Math.round(form.totalSpots) : null, spotsAlertEvery: form.spotsAlertEvery && form.spotsAlertEvery >= 5 ? Math.round(form.spotsAlertEvery) : null, locationId: form.locationId ?? null, locationName: form.locationId ? (form.locationName ?? null) : null }
+    const extraFields = { private: !!form.private, invitedPhones, invitedUids: form.private ? invitedUids.slice(0, 2000) : [], dayUse, allowRecurring: !isOneTime && !!form.allowRecurring, womenOnly: !!form.womenOnly, guestsMustBeMembers: !!form.guestsMustBeMembers, requireTicketWhenNoFree: isOneTime ? form.requireTicketWhenNoFree !== false : null, ...(isAdmin && typeof form.palmeraCurated === 'boolean' ? { palmeraCurated: form.palmeraCurated } : {}), ...(isAdmin ? { demo: !!form.demo, webCheckout: isOneTime && !!form.webCheckout, visibleTo: form.visibleTo?.length ? form.visibleTo.slice(0, 500) : null } : {}), tablePlanUrl: form.tablePlanUrl || null, totalSpots: form.totalSpots && form.totalSpots > 0 ? Math.round(form.totalSpots) : null, spotsAlertEvery: form.spotsAlertEvery && form.spotsAlertEvery >= 5 ? Math.round(form.spotsAlertEvery) : null, locationId: form.locationId ?? null, locationName: form.locationId ? (form.locationName ?? null) : null }
     const menuFields = { menus, menuUrl: menus[0]?.url ?? null, menuType: menus[0]?.type ?? null }
     await onSave(
       { ...form, ...menuFields, ...extraFields, allowOthersJoining: form.allowOthersJoining !== false, scheduleType, minGuests, maxGuests, eventDate, eventEnd, schedule, optionGroups, providerId, companyId, status, active: status === 'published',
@@ -1100,6 +1100,22 @@ export default function ExperienceModal({ providerId, storageUid, companyId, com
           onChange={(e) => set('demo', e.target.checked)} />{'Demo: by link only, no push'}
       </label>
       )}
+      {isAdmin && (
+        <div style={{ margin: '0 0 1rem' }}>
+          <label style={{ display: 'flex', gap: '0.625rem', alignItems: 'center', cursor: 'pointer', fontFamily: 'var(--font-sans)', fontSize: '0.8125rem', color: 'var(--db-text)' }}>
+            <input type="checkbox" checked={!!form.visibleTo} style={{ accentColor: 'var(--db-gold)' }} onChange={(e) => set('visibleTo', e.target.checked ? [] : null)} />{`Only selected members see it${form.visibleTo ? ` · ${form.visibleTo.length}` : ''}`}
+          </label>
+          {form.visibleTo && pastGuests && (
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.375rem 1rem', maxHeight: '10rem', overflowY: 'auto', margin: '0.5rem 0 0 1.5rem' }}>
+              {pastGuests.map((g) => (
+                <label key={g.uid} style={{ display: 'flex', gap: '0.375rem', alignItems: 'center', fontFamily: 'var(--font-sans)', fontSize: '0.75rem', color: 'var(--db-text)' }}>
+                  <input type="checkbox" checked={form.visibleTo!.includes(g.uid)} style={{ accentColor: 'var(--db-gold)' }} onChange={(e) => set('visibleTo', e.target.checked ? [...form.visibleTo!, g.uid] : form.visibleTo!.filter((u) => u !== g.uid))} />{g.name}
+                </label>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
       {isAdmin && isOneTime && (
         <label style={{ display: 'flex', gap: '0.625rem', alignItems: 'center', margin: '0 0 1rem', cursor: 'pointer', fontFamily: 'var(--font-sans)', fontSize: '0.8125rem', color: 'var(--db-text)' }}>
         <input type="checkbox" checked={!!form.webCheckout} style={{ accentColor: 'var(--db-gold)' }}
@@ -1320,6 +1336,13 @@ export default function ExperienceModal({ providerId, storageUid, companyId, com
 
   const stepPhotos = (
     <>
+      {(form.tablePlanUrl || groups.some((g) => g.kind === 'tables')) && (
+        <div style={{ marginBottom: '1rem' }}>
+          <label style={labelStyle}>{locale === 'fr' ? 'Plan des tables' : 'Table plan'}</label>
+          <PhotoUpload uid={uploadUid} label={locale === 'fr' ? 'Plan des tables' : 'Table plan'} fieldName={`experience_${experience?.id || 'new'}_tableplan`} existingUrl={form.tablePlanUrl || ''} onUploaded={(url) => set('tablePlanUrl', url)} />
+          {form.tablePlanUrl && <button type="button" onClick={() => set('tablePlanUrl', null)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--db-text-muted)', fontFamily: 'var(--font-sans)', fontSize: '0.75rem', textDecoration: 'underline', padding: '0.25rem 0' }}>{locale === 'fr' ? 'Retirer le plan' : 'Remove the plan'}</button>}
+        </div>
+      )}
       <div style={{ marginBottom: '1rem' }}>
         <label style={labelStyle}>{T.mainPhoto} {!form.img && <span style={{ color: 'var(--db-alert)' }}>{T.needPub}</span>}</label>
         <PhotoUpload uid={uploadUid} label={T.mainPhoto} fieldName={`experience_${experience?.id || 'new'}_hero`} existingUrl={form.img} onUploaded={(url) => set('img', url)} hint={T.photoHint} />
@@ -1748,7 +1771,7 @@ export default function ExperienceModal({ providerId, storageUid, companyId, com
                         )
                       })()}
                     </div>
-                    <OptionExtras o={o} kind={g.kind} locale={locale} experienceId={experience?.id} siblings={siblings} onChange={(patch) => updateOptionAt(g.id, i, patch)} />
+                    <OptionExtras o={o} kind={g.kind} locale={locale} experienceId={experience?.id} siblings={siblings} planUrl={form.tablePlanUrl} onChange={(patch) => updateOptionAt(g.id, i, patch)} />
                     {/* Photos are the exception, not the rule (room types yes, drink
                         packages no) — keep them folded until asked for. */}
                     {(o.img || (o.gallery?.length ?? 0) > 0 || photoOpen[optKey]) ? (

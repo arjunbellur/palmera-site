@@ -46,7 +46,7 @@ export default async function LegalPage({ params }: { params: Promise<{ slug: st
       {/* Slim header — logo home link + sibling policies */}
       <header style={{ maxWidth: '50rem', margin: '0 auto', padding: '1.5rem clamp(1.5rem,4.5vw,2.5rem) 0', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '1rem' }}>
         <Link href="/" style={{ display: 'flex', alignItems: 'center', gap: '0.625rem', textDecoration: 'none' }}>
-          <img src="/images/PALMERA_cracked.png" alt="" width={30} height={30} style={{ objectFit: 'contain' }} />
+          <img src="/images/brand/palmera-palm-192.png" alt="" width={30} height={30} style={{ objectFit: 'contain' }} />
           <span style={{ fontFamily: 'var(--font-serif)', color: dark, fontSize: '1rem', letterSpacing: '0.12em' }}>PALMERA</span>
         </Link>
         <Link href="/" style={{ fontFamily: 'var(--font-mono)', fontSize: '0.6875rem', color: 'rgba(42,33,25,0.55)', textDecoration: 'none', letterSpacing: '0.08em', textTransform: 'uppercase' }}>← Home</Link>

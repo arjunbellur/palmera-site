@@ -18,7 +18,7 @@ import { IntakeError, createIntakeLink, intakeForCompany } from '@/lib/partner-i
 import { MediaError, importMenu, importPhoto, isOwnMedia, photosOnPage } from '@/lib/media-import'
 import { findPlace, resolveMapsLink } from '@/lib/maps-resolve'
 import { parseMapsLink } from '@/lib/maps-link'
-import { optionHasPrice } from '@/lib/listing-options'
+import { keepOptionSettings, optionHasPrice } from '@/lib/listing-options'
 import { BillError, cancelBill, createBill, getBill, listBills, sendBill, updateBill, BILL_MAX_LINES, BILL_MAX_PAYERS } from '@/lib/bills'
 import { contractState, saveContract, resetContract } from '@/lib/partner-contract'
 import { ContractError, standardContract, type ContractPair } from '@/lib/contract-shape'
@@ -204,8 +204,11 @@ async function writeOptions(ref: FirebaseFirestore.DocumentReference, groups: { 
   const db = adminDb()
   const existing = await ref.collection('options').get()
   const batch = db.batch()
-  existing.docs.forEach((d) => batch.delete(d.ref))
-  for (const g of groups) for (const o of g.options) batch.set(ref.collection('options').doc(), o)
+  // Same name = same option: its id (printed QR codes) and its settings stay.
+  const rows = keepOptionSettings(existing.docs.map((d) => ({ ...(d.data() as Option), id: d.id })), groups.flatMap((g) => g.options))
+  const kept = new Set(rows.map((r) => r.id))
+  existing.docs.forEach((d) => { if (!kept.has(d.id)) batch.delete(d.ref) })
+  for (const r of rows) batch.set(r.id ? ref.collection('options').doc(r.id) : ref.collection('options').doc(), r.data)
   await batch.commit()
 }
 

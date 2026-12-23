@@ -4,7 +4,7 @@ export type Locale = 'fr' | 'en'
 
 const FR: Record<string, string> = {
   nav_home: 'Accueil', nav_res: 'Réservations', nav_earn: 'Revenus', nav_list: 'Annonces', nav_msg: 'Messages', nav_set: 'Réglages',
-  nav_market: 'Dépôt-vente', nav_team: 'Équipe', nav_push: 'Abonnés', nav_ai: 'Accès IA', team_mgr_tabs: 'Onglets des Managers',
+  nav_market: 'Dépôt-vente', nav_team: 'Équipe', nav_push: 'Abonnés', nav_ai: 'Accès IA', pay_by: 'avant le', pay_held: 'En attente', team_mgr_tabs: 'Onglets des Managers',
   team_invite_title: 'Inviter une personne', team_role: 'Rôle', team_roles_title: 'Ce que chaque rôle peut faire',
   team_declined: 'Refusé', team_err_email: 'Adresse e-mail invalide.', team_err_dupe: 'Cette adresse est déjà dans l’équipe.', team_err_save: 'Impossible d’enregistrer. Réessayez.',
   role_owner: 'Propriétaire', role_admin: 'Admin', role_manager: 'Manager', role_door: 'Porte', role_bartender: 'Barman', role_waiter: 'Serveur', role_bartender_can: 'Scan des boissons, marquer servi. Connexion sur palmeraexp.com/door.', role_waiter_can: 'Boissons et tables, marquer servi. Connexion sur palmeraexp.com/door.',
@@ -249,7 +249,7 @@ const FR: Record<string, string> = {
   tour_home_t: 'Accueil : votre journée', tour_home_b: 'Ce qui demande votre attention (réservations à confirmer, infos de versement manquantes), les réservations du jour, le prochain versement et les raccourcis.',
   tour_res_t: 'Réservations', tour_res_b: 'Toutes vos réservations, en liste ou en calendrier. Acceptez ou refusez les demandes, ouvrez le détail d’un client, filtrez par statut. Une pastille sur l’onglet signale ce qui attend votre réponse.',
   tour_scan_t: 'Scanner un billet', tour_scan_b: 'À l’arrivée des clients, scannez le QR code de leur billet depuis ici ou depuis Réservations. La réservation passe en « réalisée » et compte pour votre versement.',
-  tour_earn_t: 'Revenus', tour_earn_b: 'Montant brut, commission Palmera et net par période, vos performances (réservations du mois, panier moyen, taux d’annulation), l’historique et les versements. Payés le 1er et le 16.',
+  tour_earn_t: 'Revenus', tour_earn_b: 'Montant brut, commission Palmera et net par période, vos performances (réservations du mois, panier moyen, taux d’annulation), l’historique et les versements. Payés 1 à 7 jours ouvrés après la fin de l’annulation gratuite.',
   tour_list_t: 'Annonces', tour_list_b: 'Vos expériences dans l’app : créez-en une, modifiez les photos, prix, options et politique d’annulation, dupliquez ou dépubliez. Une annonce incomplète ne se vend pas.',
   tour_market_t: 'Dépôt-vente', tour_market_b: 'Commandez auprès des fournisseurs Palmera et ne payez que ce que vous utilisez. Vos commandes et leur statut sont dans l’onglet Mes commandes.',
   tour_set_t: 'Réglages', tour_set_b: 'Profil de l’établissement, photos, coordonnées, équipe (accès scanner), informations de versement, notifications et langue des emails, convention de partenariat, aide.',
@@ -260,7 +260,7 @@ const FR: Record<string, string> = {
 
 const EN: Record<string, string> = {
   nav_home: 'Home', nav_res: 'Reservations', nav_earn: 'Earnings', nav_list: 'Listings', nav_msg: 'Messages', nav_set: 'Settings',
-  nav_market: 'Market', nav_team: 'Team', nav_push: 'Followers', nav_ai: 'AI access', team_mgr_tabs: 'Tabs for Managers',
+  nav_market: 'Market', nav_team: 'Team', nav_push: 'Followers', nav_ai: 'AI access', pay_by: 'by', pay_held: 'Held', team_mgr_tabs: 'Tabs for Managers',
   team_invite_title: 'Invite someone', team_role: 'Role', team_roles_title: 'What each role can do',
   team_declined: 'Declined', team_err_email: 'That email address is not valid.', team_err_dupe: 'That address is already on the team.', team_err_save: 'Could not save. Try again.',
   role_owner: 'Owner', role_admin: 'Admin', role_manager: 'Manager', role_door: 'Door', role_bartender: 'Bartender', role_waiter: 'Waiter', role_bartender_can: 'Scans drinks, marks them served. Signs in at palmeraexp.com/door.', role_waiter_can: 'Drinks and tables, marks them served. Signs in at palmeraexp.com/door.',
@@ -505,7 +505,7 @@ const EN: Record<string, string> = {
   tour_home_t: 'Home: your day', tour_home_b: 'What needs your attention (bookings to confirm, missing payout details), today’s reservations, your next payout, and quick actions.',
   tour_res_t: 'Reservations', tour_res_b: 'Every booking, as a list or a calendar. Accept or decline requests, open a guest’s details, filter by status. A badge on the tab shows what is waiting on you.',
   tour_scan_t: 'Scan a ticket', tour_scan_b: 'When guests arrive, scan the QR code on their ticket from here or from Reservations. The booking is marked delivered and counts towards your payout.',
-  tour_earn_t: 'Earnings', tour_earn_b: 'Gross, Palmera’s commission and your net by period, your performance (month’s bookings, average booking, cancellation rate), the ledger and payouts. Paid on the 1st and the 16th.',
+  tour_earn_t: 'Earnings', tour_earn_b: 'Gross, Palmera’s commission and your net by period, your performance (month’s bookings, average booking, cancellation rate), the ledger and payouts. Paid 1 to 7 business days after free cancellation ends.',
   tour_list_t: 'Listings', tour_list_b: 'Your experiences in the app: create one, edit photos, prices, options and the cancellation policy, duplicate or unpublish. An incomplete listing does not sell.',
   tour_market_t: 'Market', tour_market_b: 'Order from Palmera suppliers and only pay for what you use. Your orders and their status live under My orders.',
   tour_set_t: 'Settings', tour_set_b: 'Company profile, photos, contact details, team, payout details, notifications and email language, the partnership agreement, help.',

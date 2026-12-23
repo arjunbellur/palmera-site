@@ -18,7 +18,7 @@
 import { createHash } from 'crypto'
 import { adminDb } from './firebase-admin'
 import { AGREEMENT_VERSION } from './partner-agreement'
-import { CUSTOM_PREFIX, ContractError, cleanPair, isCustomVersion, isStandardPair, type ContractPair } from './contract-shape'
+import { CUSTOM_PREFIX, ContractError, cleanPair, isCustomVersion, isStandardPair, rebased, type ContractPair } from './contract-shape'
 
 const COL = 'partner_contracts'
 const iso = (v: unknown): string | null => {
@@ -50,7 +50,7 @@ export interface ContractState {
 }
 
 const stored = (d: FirebaseFirestore.DocumentData): StoredContract => ({
-  content: { en: d.en, fr: d.fr }, versionId: String(d.versionId), baseVersion: String(d.baseVersion || ''),
+  content: rebased({ en: d.en, fr: d.fr }, String(d.baseVersion || '')), versionId: String(d.versionId), baseVersion: String(d.baseVersion || ''),
   updatedAt: iso(d.updatedAt ?? d.savedAt), updatedBy: d.updatedBy ?? d.savedBy ?? null,
 })
 

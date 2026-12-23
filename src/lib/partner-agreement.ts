@@ -14,7 +14,9 @@
 import { AGREEMENT_CONTENT } from './partner-agreement-content'
 
 /** Bump whenever the agreement text changes. Recorded on every acceptance. */
-export const AGREEMENT_VERSION = 'v2.0-2026-09'
+export const AGREEMENT_VERSION = 'v2.1-2026-12'
+/** The text of ./partner-agreement-content.ts, signed before 2026-12-23. */
+export const AGREEMENT_V20 = 'v2.0-2026-09'
 
 export type AgreementLocale = 'fr' | 'en'
 
@@ -82,9 +84,50 @@ export const SIGNATURE_LABELS: Record<AgreementLocale, Record<string, string>> =
   },
 }
 
-/** The agreement text for a locale. French is the fallback. */
-export function getAgreement(locale: AgreementLocale): AgreementContent {
-  return AGREEMENT_CONTENT[locale] ?? AGREEMENT_CONTENT.fr
+// ── v2.1 (Jordan, Dec 22 #80) ───────────────────────────────────────────────
+// Two changes to v2.0, word for word as Palmera already put them on partners'
+// own copies: section 6 pays out within 7 business days of the end of free
+// cancellation (was every two weeks), and a new section 12A lets either side
+// leave with 30 days' notice. v2.0 stays whole: it is what earlier partners
+// signed, and they must keep seeing it.
+/** Where 12A sits among the standard sections. */
+export const SECTION_12A = 12
+const V21 = {
+  en: {
+    old: 'Provider payouts are generally processed on a biweekly basis, subject to:',
+    payout: 'Customer payments are held by Palmera until the free-cancellation period of the booking ends. Palmera then sends the Provider its payout within seven (7) business days, subject to:',
+    notice: 'Palmera will notify the Provider in advance of any change to this payout timeline.',
+    exit: { heading: '12A. TERMINATION BY EITHER PARTY', blocks: [
+      { kind: 'p', text: "Either party may terminate this Agreement at any time, for any reason, by giving the other party thirty (30) days' written notice." },
+      { kind: 'p', text: 'Reservations confirmed before the end of the notice period will be honored, and any amounts owed for completed transactions will be settled.' }] },
+  },
+  fr: {
+    old: 'Les versements au Partenaire sont généralement effectués toutes les deux (2) semaines, sous réserve notamment :',
+    payout: 'Les paiements des clients sont conservés par Palmera jusqu’à la fin de la période d’annulation gratuite de la réservation. Palmera verse ensuite au Partenaire les sommes qui lui sont dues dans un délai de sept (7) jours ouvrés, sous réserve notamment :',
+    notice: 'Palmera informera le Partenaire à l’avance de toute modification de ce délai de versement.',
+    exit: { heading: "12A. RÉSILIATION PAR L'UNE OU L'AUTRE DES PARTIES", blocks: [
+      { kind: 'p', text: "Chacune des parties peut résilier le présent Contrat à tout moment, pour quelque raison que ce soit, moyennant un préavis écrit de trente (30) jours adressé à l'autre partie." },
+      { kind: 'p', text: 'Les réservations confirmées avant la fin du préavis seront honorées, et les montants dus au titre des transactions effectuées seront réglés.' }] },
+  },
+} satisfies Record<AgreementLocale, { old: string; payout: string; notice: string; exit: AgreementSection }>
+
+function amended(locale: AgreementLocale): AgreementContent {
+  const base = AGREEMENT_CONTENT[locale], c = V21[locale]
+  const sections = base.sections.map((s) => {
+    const at = s.blocks.findIndex((b) => b.kind === 'p' && b.text === c.old)
+    if (at < 0) return s
+    // The payout paragraph, and the last line of the same section.
+    return { ...s, blocks: s.blocks.map((b, i): AgreementBlock => (i === at ? { kind: 'p', text: c.payout } : i === s.blocks.length - 1 ? { kind: 'p', text: c.notice } : b)) }
+  })
+  return { ...base, sections: [...sections.slice(0, SECTION_12A), c.exit as AgreementSection, ...sections.slice(SECTION_12A)] }
+}
+const CURRENT: Record<AgreementLocale, AgreementContent> = { en: amended('en'), fr: amended('fr') }
+
+/** The agreement text for a locale. French is the fallback. Give the version
+ *  a partner signed to get THAT text; without one, today's. */
+export function getAgreement(locale: AgreementLocale, signedVersion?: string | null): AgreementContent {
+  const of = signedVersion && signedVersion !== AGREEMENT_VERSION ? AGREEMENT_CONTENT : CURRENT
+  return of[locale] ?? of.fr
 }
 
 export function formatAgreementDate(iso: string, locale: AgreementLocale): string {

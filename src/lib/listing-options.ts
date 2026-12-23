@@ -42,8 +42,16 @@ export function doorFields(o: Partial<Option>, kind: string | null | undefined) 
   const batch = counted && typeof o.releaseBatch === 'number' && o.releaseBatch > 0 ? Math.min(1000, Math.floor(o.releaseBatch)) : null
   const mode = kind === 'tables' && (o.bottleMode === 'guest_picks' || o.bottleMode === 'set') ? o.bottleMode : null
   const bottles = mode ? [...new Set((o.bottles || []).map((b) => String(b).trim().slice(0, 60)).filter(Boolean))].slice(0, 30) : []
+  const tables = kind === 'tables'
+  const numbers = tables ? [...new Set((o.tableNumbers || []).map((n) => String(n).trim().slice(0, 8)).filter(Boolean))].slice(0, 80) : []
+  const spots = (tables ? o.tableSpots || [] : []).filter((s) => numbers.includes(s?.number) && [s.x, s.y].every((v) => typeof v === 'number' && v >= 0 && v <= 1))
   return {
     addOnOnly: cleanAddOn(o.addOnOnly),
+    color: tables && /^#[0-9a-f]{6}$/i.test(String(o.color || '')) ? String(o.color).toUpperCase() : null,
+    tableNumbers: numbers.length ? numbers : null,
+    tableSpots: spots.length ? spots.map(({ number, x, y }) => ({ number, x, y })) : null,
+    soldOutAt: o.soldOutAt ?? null,
+    withPayingAdult: kind === 'tickets' || kind === 'extra_guests' ? o.withPayingAdult === true : null,
     wristband: w ? (WRIST.includes(w.toLowerCase()) ? w.toLowerCase() : w) : null,
     // Null = never set: the apps then use their own default (a table
     // includes entry; an "extra guest" name needs a table). An explicit
@@ -150,4 +158,25 @@ export function optionPriceFor(o: { price?: number | null; occupancyPrices?: unk
  *  current order. Used by the editor's save and by the AI connector. */
 export function cheapestFirst<T extends { price?: number | null }>(options: T[]): T[] {
   return options.map((o, i) => ({ o, i })).sort((a, b) => (a.o.price || 0) - (b.o.price || 0) || a.i - b.i).map((x) => x.o)
+}
+
+/** Options replaced from outside the editor (the AI connector) keep what the
+ *  sender does not know about: the document (checkout links and printed QR
+ *  codes carry its id) and every setting not sent, matched by name. */
+const KEPT = ['wristband', 'entryIncluded', 'requiresTable', 'guestsMustBeMembers', 'releaseBatch', 'salesPaused', 'bottleMode', 'bottles', 'bottlesIncluded', 'addOnOnly', 'color', 'tableNumbers', 'tableSpots', 'soldOutAt', 'withPayingAdult', 'pricesByPlan', 'nameFr', 'descriptionFr'] as const
+const nameKey = (v: unknown) => String(v ?? '').normalize('NFKC').trim().toLowerCase().replace(/\s+/g, ' ')
+export function keepOptionSettings(existing: Option[], next: Option[]): { id: string | null; data: Record<string, unknown> }[] {
+  const left = [...existing]
+  return next.map((o) => {
+    const i = left.findIndex((x) => x.id && nameKey(x.name) === nameKey(o.name))
+    if (i < 0) return { id: null, data: { ...o } }
+    const [old] = left.splice(i, 1)
+    const data: Record<string, unknown> = { ...o }
+    for (const k of KEPT) if (data[k] == null && (old as unknown as Record<string, unknown>)[k] != null) data[k] = (old as unknown as Record<string, unknown>)[k]
+    if (!data.img && old.img) data.img = old.img
+    if (!(data.gallery as unknown[] | undefined)?.length && old.gallery?.length) data.gallery = old.gallery
+    // Sold only as an add-on: never back on general sale by accident.
+    if (data.addOnOnly) data.active = false
+    return { id: old.id!, data }
+  })
 }

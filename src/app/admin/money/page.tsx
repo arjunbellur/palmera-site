@@ -224,7 +224,7 @@ function AdminMoney() {
         <div className="pf-glass" style={glass}>
           <div style={eyebrow}>Owed to partners · delivered</div>
           <div style={{ marginTop: '8px' }}><Money amount={fmt(owedAll)} size={30} /></div>
-          <div style={{ fontFamily: 'var(--font-sans)', fontSize: '10.5px', color: 'var(--pf-muted)', marginTop: '8px' }}>pay out on the 1st / 16th</div>
+          <div style={{ fontFamily: 'var(--font-sans)', fontSize: '10.5px', color: 'var(--pf-muted)', marginTop: '8px' }}>within 7 business days of free cancellation ending</div>
         </div>
         <div className="pf-glass" style={glass}>
           <div style={eyebrow}>Held for upcoming</div>

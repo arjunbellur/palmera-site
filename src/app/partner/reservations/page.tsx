@@ -617,6 +617,11 @@ export default function ReservationsScreen() {
                         {email && <a href={`mailto:${email}`} style={{ fontFamily: 'var(--font-sans)', fontSize: '11.5px', color: 'var(--pf-gold)', overflowWrap: 'anywhere', display: 'inline-flex', alignItems: 'center', gap: '5px' }}><Mail size={12} strokeWidth={1.75} /> {email}</a>}
                       </div>
                     )}
+                    {Object.keys(b.coveredBy ?? {}).length > 0 && (
+                      <div style={{ marginTop: '12px', fontFamily: 'var(--font-sans)', fontSize: '12px', color: 'var(--pf-muted)' }}>
+                        {(() => { const n = Object.keys(b.coveredBy!).length; return locale === 'fr' ? `${n} part${n > 1 ? 's' : ''} payée${n > 1 ? 's' : ''} par un ami` : `${n} share${n > 1 ? 's' : ''} covered by a friend` })()}
+                      </div>
+                    )}
                     {payers > 1 && (
                       <div style={{ marginTop: '12px', paddingTop: '10px', borderTop: '1px solid var(--pf-border)' }}>
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: '6px' }}>

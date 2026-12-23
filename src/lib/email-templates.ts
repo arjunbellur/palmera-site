@@ -60,9 +60,10 @@ const dayFr = (v: unknown) => {
 const T = (lang: MailLang, fr: string, en: string) => (lang === 'fr' ? fr : en)
 
 export const row = (label: string, value: string) =>
-  `<tr><td style="padding:6px 14px 6px 0;color:#8a8577;font-size:13px">${label}</td><td style="padding:6px 0;color:#2a2119;font-size:14px"><strong>${value}</strong></td></tr>`
+  `<tr><td style="padding:6px 14px 6px 0;color:#6b6455;font-size:13px">${label}</td><td style="padding:6px 0;color:#2a2119;font-size:14px"><strong>${value}</strong></td></tr>`
 export const shell = (eyebrow: string, title: string, body: string) => `
-<div style="font-family:Georgia,serif;max-width:520px;margin:0 auto;padding:24px">
+<div style="font-family:Georgia,serif;max-width:520px;margin:0 auto;padding:24px;background:#F2E8D4">
+  <img src="${SITE}/images/brand/palmera-light-240.png" alt="Palmera" width="72" height="72" style="display:block;margin:0 0 14px" />
   <p style="letter-spacing:0.14em;font-size:11px;color:#9e763b;text-transform:uppercase">${esc(eyebrow)}</p>
   <h2 style="color:#2a2119;font-weight:500">${esc(title)}</h2>
   ${body}
@@ -71,7 +72,7 @@ export const button = (href: string, label: string) =>
   `<p style="margin:22px 0"><a href="${href}" style="background:#9e763b;color:#ebe8db;text-decoration:none;padding:11px 22px;border-radius:8px;font-family:Arial,sans-serif;font-size:13px">${esc(label)}</a></p>`
 
 const p = (text: string) => `<p style="color:#2a2119;font-size:14px">${text}</p>`
-const en = (text: string) => `<p style="color:#8a8577;font-size:11px">${esc(text)}</p>`
+const en = (text: string) => `<p style="color:#6b6455;font-size:11px">${esc(text)}</p>`
 
 /** `j***@domain` — enough to recognise an address in a log, not to use it. */
 export const maskEmail = (email: unknown) => {
@@ -182,6 +183,8 @@ export const partnerRefundIssued = (ctx: BookingCtx): Rendered => {
 // `payment.status === 'completed'` or `mode === 'reservation'`, never on the
 // client-writable address alone.
 
+/** The sister business the app's server put on the booking (Dec 22 #79). */
+const sister = (ctx: BookingCtx) => String((ctx.b.goesWellWith as { name?: unknown } | null | undefined)?.name ?? '').trim().slice(0, 80)
 export const memberConfirmed = (ctx: BookingCtx): Rendered => {
   const l = langOf(ctx)
   return {
@@ -189,7 +192,8 @@ export const memberConfirmed = (ctx: BookingCtx): Rendered => {
     html: shell('Palmera', T(l, 'Votre réservation est confirmée', 'Your booking is confirmed'),
       `${detailsTable(ctx, { withCompany: true, withRef: true, withPayment: true })}
       ${p(T(l, 'Tout est prêt. Retrouvez les détails et votre billet dans l’app Palmera.',
-                'All set. The details and your ticket are in the Palmera app.'))}`),
+                'All set. The details and your ticket are in the Palmera app.'))}
+      ${sister(ctx) ? p(T(l, `À découvrir aussi : <strong>${esc(sister(ctx))}</strong>, dans l’app.`, `Goes well with: <strong>${esc(sister(ctx))}</strong>, in the app.`)) : ''}`),
   }
 }
 

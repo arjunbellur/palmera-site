@@ -51,7 +51,7 @@ export function formatDate(value: unknown, withTime = false): string {
 // ── Money-state helpers (shared by partner Home/Earnings and admin Money) ──
 // How money actually flows: the app charges the GUEST the full amount into
 // Palmera's Stripe; Palmera keeps its commission; the business is paid the
-// net (payoutAmount) biweekly, once the experience has taken place.
+// net (payoutAmount) within 7 business days of the end of free cancellation.
 type MoneyBooking = { status: string; scheduledFor?: unknown; payoutAmount?: number; bookingTotal?: number; commissionAmount?: number }
 
 /** Delivered = the experience has taken place: explicitly completed, OR
@@ -70,13 +70,6 @@ export function isUpcoming(b: MoneyBooking): boolean {
   return !!d && d.getTime() >= Date.now()
 }
 
-/** Payout schedule: the 1st and the 16th of each month (biweekly, per the
- *  BPA). Returns the next run strictly after `from`. */
-export function nextPayoutDate(from = new Date()): Date {
-  const y = from.getFullYear(), m = from.getMonth(), d = from.getDate()
-  if (d < 16) return new Date(y, m, 16)
-  return new Date(y, m + 1, 1)
-}
 /** Per-state totals for a set of bookings, in XOF. */
 export function moneySplit(bookings: MoneyBooking[]) {
   const sum = (xs: MoneyBooking[], k: 'bookingTotal' | 'commissionAmount' | 'payoutAmount') => xs.reduce((s, b) => s + (b[k] || 0), 0)
@@ -123,4 +116,17 @@ export function payoutTimeline(b: TimelineBooking, paid: boolean, now = new Date
   const ends = freeCancelEnds(b) ?? toDate(b.createdAt) ?? toDate(b.scheduledFor)
   if (ends && now < ends) return { stage: 'held', date: ends }
   return { stage: 'due', date: ends ? addBusinessDays(ends, 7) : null }
+}
+
+/** What a business is owed, by stage (Dec 22 #84): held, due, and when the
+ *  first due amount is expected. Only paid-for bookings that still stand. */
+export function payoutTotals(bookings: (TimelineBooking & MoneyBooking & { id?: string; payment?: { status?: string } | null })[], paidIds: ReadonlySet<string> = new Set(), now = new Date()) {
+  const out = { held: 0, due: 0, firstDue: null as Date | null }
+  for (const b of bookings) {
+    if (!['confirmed', 'completed', 'no_show'].includes(b.status) || !((b.payoutAmount || 0) > 0) || b.payment?.status !== 'completed') continue
+    const t = payoutTimeline(b, !!b.id && paidIds.has(b.id), now)
+    if (t.stage === 'held') out.held += b.payoutAmount || 0
+    if (t.stage === 'due') { out.due += b.payoutAmount || 0; if (t.date && (!out.firstDue || t.date < out.firstDue)) out.firstDue = t.date }
+  }
+  return out
 }

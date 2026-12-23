@@ -8,7 +8,7 @@ import { t } from '../i18n'
 import { getLedgerByProvider, getLedgerByCompany, getPayoutsByProvider, getCompanyAdmin, getExperiencesByCompany } from '@/lib/firestore'
 import { useSWRLite } from '@/lib/swr-lite'
 import type { Booking, LedgerEntry, LedgerEntryType, Payout, PayoutStatus } from '@/lib/schema'
-import { formatAmount, formatDate, toDate, isDelivered, isUpcoming, nextPayoutDate, moneySplit, payoutTimeline } from '@/lib/money'
+import { formatAmount, formatDate, toDate, isDelivered, isUpcoming, moneySplit, payoutTimeline } from '@/lib/money'
 import { ScreenHeader, Money, EmptyState, Disclosure, Skeleton, card, cardShape, eyebrow } from '@/components/partner/ui'
 import { BarChart, RankPills } from '@/components/charts'
 import { CalendarClock, TrendingUp, Wallet, Clock, Check } from 'lucide-react'
@@ -193,7 +193,7 @@ export default function EarningsScreen() {
       {/* Hero: gradient balance card with circled stats. */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 14rem), 1fr))', gap: '12px' }}>
         <div style={{ gridColumn: '1 / -1' }}>
-          <EarningsHero bookings={earning} locale={locale} rate={rate} nextPayout={next ? toDate(next.scheduledFor) : null} available={balance}>
+          <EarningsHero bookings={earning} locale={locale} rate={rate} nextPayout={next ? toDate(next.scheduledFor) : null} paidIds={new Set(ledger.filter(e => e.payoutId && e.bookingId).map(e => e.bookingId!))}>
             <CircleStat icon={<TrendingUp size={14} strokeWidth={1.75} />} label={L('upcoming_earn')} value={<>{formatAmount(upcomingEarn)} <span style={{ fontFamily: 'var(--font-sans)', fontSize: '10px', color: 'var(--pf-muted)' }}>XOF</span></>} />
             <CircleStat icon={<CalendarClock size={14} strokeWidth={1.75} />} label={L('upcoming_count')} value={String(split.upcoming.count)} />
           </EarningsHero>

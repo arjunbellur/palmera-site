@@ -111,7 +111,7 @@ function Shell() {
   const center: React.CSSProperties = { minHeight: '100vh', background: 'var(--pf-bg)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '20px' }
   const Brand = (
     <div style={{ display: 'flex', alignItems: 'center', gap: '9px', justifyContent: 'center', marginBottom: '18px' }}>
-      <img loading="lazy" decoding="async" src="/images/PALMERA_cracked.png" alt="" width={24} height={24} style={{ objectFit: 'contain' }} />
+      <img loading="lazy" decoding="async" src="/images/brand/palmera-palm-192.png" alt="" width={24} height={24} style={{ objectFit: 'contain' }} />
       <span style={{ fontFamily: 'var(--font-display)', color: 'var(--pf-head)', fontSize: '14px', letterSpacing: '0.12em' }}>PALMERA</span>
       <Chip tone="gold">{s.tag}</Chip>
     </div>
@@ -149,7 +149,7 @@ function Shell() {
     <div data-theme={theme} style={{ minHeight: '100vh', background: 'var(--pf-bg)', display: 'flex', flexDirection: 'column' }}>
       <header style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '12px 16px', borderBottom: '1px solid var(--pf-border)', background: 'var(--pf-nav)' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '9px' }}>
-          <img loading="lazy" decoding="async" src="/images/PALMERA_cracked.png" alt="" width={22} height={22} style={{ objectFit: 'contain' }} />
+          <img loading="lazy" decoding="async" src="/images/brand/palmera-palm-192.png" alt="" width={22} height={22} style={{ objectFit: 'contain' }} />
           <div>
             <div style={{ fontFamily: 'var(--font-serif)', color: 'var(--pf-text)', fontSize: '13.5px' }}>{companyName || '—'}</div>
             <div style={{ fontFamily: 'var(--font-sans)', color: 'var(--pf-faint)', fontSize: '10px' }}>{member?.name} · {s.tag}</div>

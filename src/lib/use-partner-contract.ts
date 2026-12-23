@@ -20,7 +20,8 @@ export interface PartnerContract {
   retry: () => void
 }
 
-export function usePartnerContract(uid: string | null | undefined): PartnerContract {
+/** `signedVersion`: the version this partner signed, once they have. */
+export function usePartnerContract(uid: string | null | undefined, signedVersion?: string | null): PartnerContract {
   const [state, setState] = useState<PartnerContract['state']>('loading')
   const [loaded, setLoaded] = useState<Loaded>(null)
   const [attempt, setAttempt] = useState(0)
@@ -39,6 +40,6 @@ export function usePartnerContract(uid: string | null | undefined): PartnerContr
     })()
     return () => { live = false }
   }, [uid, attempt])
-  const content = useCallback((locale: AgreementLocale) => (loaded ? (loaded.content[locale] ?? loaded.content.fr) : getAgreement(locale)), [loaded])
+  const content = useCallback((locale: AgreementLocale) => (loaded ? (loaded.content[locale] ?? loaded.content.fr) : getAgreement(locale, signedVersion)), [loaded, signedVersion])
   return { state, content, versionId: loaded ? loaded.versionId : AGREEMENT_VERSION, custom: !!loaded, retry: () => setAttempt((n) => n + 1) }
 }

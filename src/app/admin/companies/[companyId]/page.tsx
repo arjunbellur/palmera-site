@@ -1,4 +1,5 @@
 'use client'
+import SisterBusinesses from '@/components/admin/SisterBusinesses'
 import ExperienceRates from '@/components/admin/ExperienceRates'
 import { confirmGoLive } from '@/lib/publish-warning'
 import BusinessAi from '@/components/partner/BusinessAi'
@@ -551,7 +552,7 @@ export default function AdminCompanyDetailPage({ params }: { params: Promise<{ c
               {isCustomVersion(signoff.agreementVersion) && !contract?.signedContent ? (
                 // Never show the standard text in place of a contract written for this partner.
                 <p style={{ fontFamily: 'var(--font-sans)', fontSize: '13px', color: 'var(--pf-muted)', margin: 0 }}>{contract ? 'The text this partner signed could not be found.' : 'Loading the signed text…'}</p>
-              ) : <AgreementDocument content={contract?.signedContent?.en ?? getAgreement('en')} locale="en" maxHeight="24rem"
+              ) : <AgreementDocument content={contract?.signedContent?.en ?? getAgreement('en', signoff.agreementVersion || 'v2.0-2026-09')} locale="en" maxHeight="24rem"
                 signatures={{
                   effectiveDate: providerDate, palmeraPending: !executed,
                   palmera: { entity: countersign?.signatoryEntity || PALMERA_SIGNATORY.entity, name: countersign?.signatoryName || '', title: countersign?.signatoryTitle || '', date: executed && countersign?.executedAt ? formatDate(countersign.executedAt) : '' },
@@ -609,6 +610,9 @@ export default function AdminCompanyDetailPage({ params }: { params: Promise<{ c
           <ExperienceRates companyId={companyId} experiences={experiences} rates={companyAdmin?.experienceRates ?? {}} businessRate={companyAdmin?.commissionRate ?? null} />
           <SectionHeading>Partner payout details</SectionHeading>
           <PayoutEditor companyId={companyId} profile={payoutProfile} onSaved={setPayoutProfile} />
+
+          <SectionHeading>Sister businesses</SectionHeading>
+          <SisterBusinesses company={{ ...company, id: companyId }} />
 
           <SectionHeading>Women only</SectionHeading>
           <label style={{ display: 'flex', alignItems: 'center', gap: '10px', fontFamily: 'var(--font-sans)', fontSize: '13px', color: 'var(--pf-text)', margin: '0 0 16px' }}>

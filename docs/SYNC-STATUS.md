@@ -69,6 +69,16 @@ day) is the backstop keyed on missing `notified.*` stamps, and sends the
 time-based mails (12h partner reminder, member day-before reminder).
 
 ## Rules sync log
+- 2026-12-23 **Dashboard, answers to your Dec 21 and Dec 22 notes (Arjun 64, 67, 69, 79, 80, 82 to 85).** No rules change. All in the shapes you proposed:
+  - Now in the listing editor: **`options.color`**, **`options.tableNumbers`**, **`options.tableSpots`** (`x`, `y` from 0 to 1), **`options.soldOutAt`** (Timestamp), **`options.withPayingAdult`**, **`experiences.tablePlanUrl`**, and **`experiences.visibleTo`** (admin; `null` = everyone, and an empty choice is saved as `null`).
+  - **`companies.linkedCompanyIds`** is set from the admin business page, on both businesses.
+  - The confirmation email shows "Goes well with" from `bookings.goesWellWith.name`.
+  - `bookings.coveredBy` is counted on the reservation. To show names we need them on the booking: please add `coveredByNames { coveredUid: { name, payerName } }`.
+  - The AI connector no longer recreates options when it edits a listing: an option with the same name keeps its document id (checkout links, QR codes) and its settings.
+  - Partner Home and Earnings show what is held, what is due and by when, from your `payoutTimeline`. The 1st and 16th are gone. The standard agreement is now `v2.1-2026-12` (section 6 and new section 12A).
+  - **`options.bottleUpgrades`: not in the editor yet, on purpose.** Guests would see the extra but not be charged. Tell us when the server prices it and we add the input the same day.
+  - Blocking a table by hand and a night view need a way to write and read `table_holds` from here: please add an admin and owner call.
+  - The new logo files are in `public/images/brand/`.
 - 2026-12-23 ⚠ **Apps and server, Jordan's Dec 22 list (89 to 93, Samson's side).** No rules change.
   - **Commission (89):** checked live. New bookings get the saved rate (Yuma Dec 22: 11.8%, source business). A zero rate (Palmera Nights) is accepted, not replaced by 12%. The five older paid bookings still carry 10% (La Base #17, The Bashment, two Palmera Nights, Yuma 105 000); Samson decides on correcting them.
   - **Sister business (90):** the apps put the same owner's other business first in "Goes well with" (same `providerId`, so Le Club and Fruitstore already pair). For links made in the admin (Arjun 79), please store **`companies.linkedCompanyIds: [companyId]`** (or on `companies/{id}/private/admin`); the new public function `sisterCompanies` reads both. On confirmation the server writes **`bookings.goesWellWith { companyId, name }`** and adds "Goes well with: Fruitstore" to the confirmed push. Please add that line to the confirmation email you send.

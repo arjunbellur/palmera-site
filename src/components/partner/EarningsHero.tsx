@@ -5,7 +5,7 @@
 // Earnings so the two can never disagree.
 import { useState, type ReactNode } from 'react'
 import type { Booking } from '@/lib/schema'
-import { formatAmount, formatDate, toDate, isDelivered, nextPayoutDate } from '@/lib/money'
+import { formatAmount, formatDate, toDate, isDelivered, payoutTotals } from '@/lib/money'
 import { Money, eyebrow } from './ui'
 import { ChevronDown, Wallet } from 'lucide-react'
 import { t, type Locale } from '@/app/partner/i18n'
@@ -22,14 +22,14 @@ export function periodStart(k: HeroPeriod): Date | null {
   return null
 }
 
-export default function EarningsHero({ bookings, locale, rate, nextPayout, available, children, size = 52 }: {
+export default function EarningsHero({ bookings, locale, rate, nextPayout, paidIds, children, size = 52 }: {
   bookings: Booking[]
   locale: Locale
   rate?: number | null
-  /** Scheduled payout date if a batch exists; defaults to the 1st/16th rule. */
+  /** Scheduled payout date if one exists; else the first amount's due date. */
   nextPayout?: Date | null
-  /** Net available for that payout (delivered, not yet paid). */
-  available: number
+  /** Bookings already paid out. */
+  paidIds?: ReadonlySet<string>
   /** Extra stats rendered beside the headline. */
   children?: ReactNode
   size?: number
@@ -41,6 +41,8 @@ export default function EarningsHero({ bookings, locale, rate, nextPayout, avail
   const inPeriod = bookings.filter(b => (b.payoutAmount || 0) > 0 && isDelivered(b) && (!from || ((toDate(b.scheduledFor)?.getTime() ?? 0) >= from.getTime())))
   const net = inPeriod.reduce((s, b) => s + (b.payoutAmount || 0), 0)
   const gross = inPeriod.reduce((s, b) => s + (b.bookingTotal || 0), 0)
+  const pay = payoutTotals(bookings, paidIds)
+  const by = nextPayout ?? pay.firstDue
   const PERIODS: { k: HeroPeriod; label: string }[] = [
     { k: 'today', label: L('hp_today') }, { k: '7d', label: L('hp_7d') }, { k: '4w', label: L('hp_4w') },
     { k: 'mtd', label: L('hp_mtd') }, { k: 'qtd', label: L('hp_qtd') }, { k: 'all', label: L('hp_all') },
@@ -71,10 +73,16 @@ export default function EarningsHero({ bookings, locale, rate, nextPayout, avail
         <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
           <span style={{ width: '44px', height: '44px', borderRadius: '50%', border: '1px solid color-mix(in srgb, var(--pf-success) 45%, transparent)', display: 'grid', placeItems: 'center', color: 'var(--pf-success)', flexShrink: 0 }}><Wallet size={14} strokeWidth={1.75} /></span>
           <div>
-            <div style={{ ...eyebrow, fontSize: '9.5px' }}>{L('next_payout')} · {formatDate(nextPayout ?? nextPayoutDate())}</div>
-            <div style={{ fontFamily: 'var(--font-display)', fontSize: '17px', color: 'var(--pf-text)', marginTop: '3px' }}>{formatAmount(available)} <span style={{ fontFamily: 'var(--font-sans)', fontSize: '10px', color: 'var(--pf-muted)' }}>XOF</span></div>
+            <div style={{ ...eyebrow, fontSize: '9.5px' }}>{L('next_payout')}{by ? ` · ${L('pay_by')} ${formatDate(by)}` : ''}</div>
+            <div style={{ fontFamily: 'var(--font-display)', fontSize: '17px', color: 'var(--pf-text)', marginTop: '3px' }}>{formatAmount(pay.due)} <span style={{ fontFamily: 'var(--font-sans)', fontSize: '10px', color: 'var(--pf-muted)' }}>XOF</span></div>
           </div>
         </div>
+        {pay.held > 0 && (
+          <div>
+            <div style={{ ...eyebrow, fontSize: '9.5px' }}>{L('pay_held')}</div>
+            <div style={{ fontFamily: 'var(--font-display)', fontSize: '17px', color: 'var(--pf-text)', marginTop: '3px' }}>{formatAmount(pay.held)} <span style={{ fontFamily: 'var(--font-sans)', fontSize: '10px', color: 'var(--pf-muted)' }}>XOF</span></div>
+          </div>
+        )}
         {children}
       </div>
     </div>

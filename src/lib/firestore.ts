@@ -7,7 +7,7 @@ import {
   addDoc,
   getDocs,
   deleteDoc,
-  serverTimestamp, deleteField,
+  serverTimestamp, deleteField, arrayRemove,
   query,
   where,
   orderBy,
@@ -431,6 +431,13 @@ export const updateCompanyAdminFields = async (companyId: string, data: Partial<
 /** Admin: one listing's own commission; null = the business's rate again. */
 export const setExperienceRate = async (companyId: string, experienceId: string, rate: number | null) => {
   await setDoc(doc(db, COLLECTIONS.companies, companyId, SUB.privateAdmin.col, SUB.privateAdmin.doc), { experienceRates: { [experienceId]: rate === null ? deleteField() : rate } }, { merge: true })
+}
+
+/** Admin: recommend two businesses to each other's guests (or stop). */
+export const linkCompanies = async (a: string, b: string, on: boolean) => {
+  const batch = writeBatch(db)
+  for (const [x, y] of [[a, b], [b, a]]) batch.update(doc(db, COLLECTIONS.companies, x), { linkedCompanyIds: on ? arrayUnion(y) : arrayRemove(y), updatedAt: serverTimestamp() })
+  await batch.commit()
 }
 
 export const setProviderStatus = async (uid: string, status: ProviderPrivateAdmin['status']) => {

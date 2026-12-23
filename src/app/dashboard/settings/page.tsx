@@ -88,7 +88,7 @@ export default function SettingsPage() {
   const t = (k: string) => T[locale]?.[k] || T.fr[k]
   // This partner's own copy when Palmera prepared one, else the standard text.
   // Nothing is shown or signable until it is known which.
-  const contract = usePartnerContract(uid || null)
+  const contract = usePartnerContract(uid || null, signoff?.signedAt ? signoff.agreementVersion || 'v2.0-2026-09' : null)
   const content = useMemo(() => contract.content(locale), [contract, locale])
 
   const alreadySigned = !!signoff?.signedAt

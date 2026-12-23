@@ -18,7 +18,7 @@ export default function Footer() {
           {Array(4).fill(null).map((_, i) => (
             <div key={i} style={{ display: 'flex', alignItems: 'center', gap: '2rem', flexShrink: 0, paddingRight: '2rem' }}>
               <span style={{ fontFamily: 'var(--font-serif)', fontSize: 'clamp(3.75rem, 10vw, 7.5rem)', fontWeight: 400, letterSpacing: '-0.1875rem', color: 'var(--color-dark)', lineHeight: 1, whiteSpace: 'nowrap' }}>The Palmera Experience</span>
-              <img src="/images/PALMERA_cracked.png" alt="" loading="lazy" style={{ height: '5rem', opacity: 0.45, flexShrink: 0 }} onError={e => { (e.currentTarget as HTMLImageElement).style.display = 'none' }} />
+              <img src="/images/brand/palmera-palm-192.png" alt="" loading="lazy" style={{ height: '5rem', opacity: 0.45, flexShrink: 0 }} onError={e => { (e.currentTarget as HTMLImageElement).style.display = 'none' }} />
             </div>
           ))}
         </div>

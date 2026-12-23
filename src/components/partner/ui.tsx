@@ -106,7 +106,7 @@ export function Chip({ children, tone = 'neutral' }: { children: ReactNode; tone
 
 /** Empty state — a first-class screen here, since a new partner sees these first.
     Mockup idiom: the icon sits in a thin gold circle, and an optional mono chip
-    carries the one reassuring fact ("paid every two weeks"). */
+    carries the one reassuring fact ("paid within 7 business days"). */
 export function EmptyState({ icon, title, chip, action }: { icon: ReactNode; title: string; /** Accepted, no longer drawn: the title says it. */ body?: string; chip?: string; action?: ReactNode }) {
   return (
     <div className="pf-glass" style={{ ...cardShape, padding: '38px 22px', textAlign: 'center', borderRadius: '18px', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '12px' }}>

@@ -129,6 +129,8 @@ export interface Company {
   womenOnly?: boolean | null
   /** Dec 21 #59: the dashboard tabs a Manager sees (paths). Absent = reservations, listings, team. */
   managerPages?: string[] | null
+  /** Dec 22 #79: other businesses to recommend after a booking (admin). */
+  linkedCompanyIds?: string[] | null
   tiktok?: string | null          // handle or URL
   description?: string | null     // short public blurb, shown on the app's company card
   logo: string | null             // v3.2 (from old photos.providerLogo)
@@ -313,6 +315,10 @@ export interface Experience {
   palmeraCurated?: boolean | null
   /** Dec 21 #55: a one-off event shown on palmeraexp.com. Admin only. */
   webCheckout?: boolean | null
+  /** Dec 21 #64: the venue's table plan, an image. */
+  tablePlanUrl?: string | null
+  /** Dec 21 #69: only these members see the listing (uids). Null = everyone. */
+  visibleTo?: string[] | null
   /** A demo listing (Jordan, Dec 21 #61): bookable and scannable from its
    *  link only; the apps must never show it or push about it. Admin only. */
   demo?: boolean | null
@@ -489,6 +495,15 @@ export interface Option {
    *  Such an option is always stored `active: false`, so an app or server
    *  that does not know the field never sells it to everyone. */
   addOnOnly?: { listingIds: string[]; from?: string | null; to?: string | null } | null
+  /** Dec 21 #64: a table's colour on the plan, #RRGGBB. */
+  color?: string | null
+  /** Dec 22 #83: the numbers of this table type, and their place on the plan (0 to 1). */
+  tableNumbers?: string[] | null
+  tableSpots?: { number: string; x: number; y: number }[] | null
+  /** Dec 21 #67: shown as sold out, still visible, from this moment. */
+  soldOutAt?: TS | null
+  /** Dec 21 #72: a free ticket allowed up to 2 per paying ticket. */
+  withPayingAdult?: boolean | null
 }
 
 // ══════════════════════════════════════════════════════════════════════════
@@ -643,6 +658,8 @@ export interface Booking {
   paidCount?: number
   /** uids of the co-payers (inconsistently populated — treat as optional). */
   copayUids?: string[]
+  /** Dec 22 #82: covered member uid → uid of the friend paying their share. */
+  coveredBy?: Record<string, string> | null
   /** Raw checkout snapshot the app keeps (contact details, selections…). */
   checkout?: {
     payers?: number; uid?: string

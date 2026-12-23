@@ -129,7 +129,7 @@ export default function DashboardPage() {
       <div style={{ width: '100%', maxWidth: '26.25rem' }}>
         {/* Logo — centered */}
         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', marginBottom: '2.5rem' }}>
-          <img src="/images/PALMERA_cracked.png" alt="Palmera" width={52} height={52} style={{ objectFit: 'contain', marginBottom: '0.875rem', display: 'block' }} />
+          <img src="/images/brand/palmera-palm-192.png" alt="Palmera" width={52} height={52} style={{ objectFit: 'contain', marginBottom: '0.875rem', display: 'block' }} />
           <h1 style={{ fontFamily: 'var(--font-display)', color: 'var(--pf-text)', fontSize: '1.5rem', fontWeight: 400, letterSpacing: '0.14em', margin: '0 0 0.375rem', textAlign: 'center' }}>PALMERA</h1>
           <p style={{ fontFamily: 'var(--font-serif)', color: 'rgba(190,154,86,0.8)', fontSize: '0.875rem', margin: 0, letterSpacing: '0.06em', textAlign: 'center' }}>{t('partnerPortal')}</p>
         </div>
