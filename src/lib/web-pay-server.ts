@@ -227,7 +227,7 @@ export function webBooking(p: Doc, x: { bill: Doc | null | undefined; listing: D
     experienceId: p.experienceId || null, companyId: p.companyId, providerId: p.providerId,
     // No account yet: the app's server attaches the booking when this phone or email signs up.
     customerId: null, source: 'web', webPaymentId: p.id ?? null, ...(p.billId ? { billId: p.billId } : {}),
-    customerName: `${p.buyer.firstName} ${p.buyer.lastName}`, customerPhone: p.buyer.phone, customerEmail: p.buyer.email, lang: p.lang,
+    customerName: `${p.buyer.firstName} ${p.buyer.lastName}`, customerPhone: p.buyer.phone, customerEmail: p.buyer.email, lang: p.lang, newsOk: p.buyer.newsOk === true,
     guestCount: p.guests, nights, scheduledFor, title: p.title, provider: p.business, mode: 'paid', priceUnit: 'flat', currency: 'XOF', confirmationType: 'instant', basePrice: null,
     cancellationPolicy: { tier: x.listing?.cancellationPolicy?.tier || 'non_refundable', customNotes: x.listing?.cancellationPolicy?.customNotes ?? null, policyVersion: 'v1' },
     selections: p.lines, bookingTotal: p.totalXof, commissionRate: set.rate, commissionAmount, payoutAmount: p.totalXof - commissionAmount, commissionSet: { rate: set.rate, source: set.source, at: x.now },

@@ -5,7 +5,7 @@
 type Doc = Record<string, unknown>
 export class WebPayError extends Error { constructor(message: string, public status = 400, public fr = message) { super(message) } }
 
-export interface Buyer { firstName: string; lastName: string; email: string; phone: string }
+export interface Buyer { firstName: string; lastName: string; email: string; phone: string; /** Said yes to news and offers from Palmera. Never assumed. */ newsOk: boolean }
 export interface CartItem { optionId: string; quantity: number }
 export interface PricedLine { optionId: string; groupId: string; name: string; price: number; quantity: number }
 /** What the page needs to draw a group of options. */
@@ -29,7 +29,7 @@ export function cleanBuyer(v: unknown): Buyer {
   if (!firstName || !lastName) throw new WebPayError('Enter your first and last name.', 400, 'Indiquez votre prénom et votre nom.')
   if (!/^\+[1-9]\d{7,14}$/.test(phone)) throw new WebPayError('Enter your phone number with its country code, for example +221 77 000 00 00.', 400, 'Indiquez votre numéro avec l’indicatif du pays, par exemple +221 77 000 00 00.')
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) throw new WebPayError('That email is not valid.', 400, 'Cette adresse e-mail n’est pas valide.')
-  return { firstName, lastName, email, phone }
+  return { firstName, lastName, email, phone, newsOk: b.newsOk === true }
 }
 
 const ms = (v: unknown): number | null => { const t = v as { toMillis?: () => number } | null; return typeof t?.toMillis === 'function' ? t.toMillis() : v instanceof Date ? v.getTime() : typeof v === 'string' && v ? (Number.isNaN(Date.parse(v)) ? null : Date.parse(v)) : null }

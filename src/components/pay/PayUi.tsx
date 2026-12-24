@@ -8,8 +8,8 @@ import { fcfa } from './money'
 
 const NAVY = '#14244C', NUIT = '#0A1328', CREAM = '#F5E8D2', SAND = '#DACAB3'
 const T = {
-  fr: { first: 'Prénom', last: 'Nom', phone: 'Téléphone', email: 'E-mail', pay: 'Payer', wait: 'Ouverture…', card: 'Par carte bancaire', usd: (v: string) => `Débité en dollars : ${v} $`, share: (b: string) => `Vos coordonnées sont transmises à ${b} pour cette réservation.`, total: 'Total', sold: 'Épuisé', age: (n: number) => `Tout le monde a au moins ${n} ans`, less: 'Moins', more: 'Plus', net: 'Pas de connexion. Réessayez.' },
-  en: { first: 'First name', last: 'Last name', phone: 'Phone', email: 'Email', pay: 'Pay', wait: 'Opening…', card: 'By card', usd: (v: string) => `Charged in dollars: $${v}`, share: (b: string) => `Your details are shared with ${b} for this booking.`, total: 'Total', sold: 'Sold out', age: (n: number) => `Everyone is ${n} or older`, less: 'Less', more: 'More', net: 'No connection. Try again.' },
+  fr: { first: 'Prénom', last: 'Nom', phone: 'Téléphone', email: 'E-mail', pay: 'Payer', wait: 'Ouverture…', news: 'Recevoir les offres de Palmera par e-mail', card: 'Par carte bancaire', usd: (v: string) => `Débité en dollars : ${v} $`, share: (b: string) => `Vos coordonnées sont transmises à ${b} pour cette réservation.`, total: 'Total', sold: 'Épuisé', age: (n: number) => `Tout le monde a au moins ${n} ans`, less: 'Moins', more: 'Plus', net: 'Pas de connexion. Réessayez.' },
+  en: { first: 'First name', last: 'Last name', phone: 'Phone', email: 'Email', pay: 'Pay', wait: 'Opening…', news: 'Email me offers from Palmera', card: 'By card', usd: (v: string) => `Charged in dollars: $${v}`, share: (b: string) => `Your details are shared with ${b} for this booking.`, total: 'Total', sold: 'Sold out', age: (n: number) => `Everyone is ${n} or older`, less: 'Less', more: 'More', net: 'No connection. Try again.' },
 }
 const text: React.CSSProperties = { fontFamily: 'var(--font-sans)', fontSize: '1rem', lineHeight: 1.45 }
 const field: React.CSSProperties = { ...text, width: '100%', boxSizing: 'border-box', background: '#fff', color: NUIT, border: `1px solid ${SAND}`, borderRadius: '0.625rem', padding: '0.8125rem 0.875rem' }
@@ -17,6 +17,7 @@ const field: React.CSSProperties = { ...text, width: '100%', boxSizing: 'border-
 function Checkout({ locale, total, business, request, ready = true }: { locale: 'fr' | 'en'; total: number; business: string; request: Record<string, unknown>; ready?: boolean }) {
   const s = T[locale]
   const [b, setB] = useState({ firstName: '', lastName: '', phone: '', email: '' })
+  const [newsOk, setNewsOk] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const input = (k: keyof typeof b, label: string, more: React.InputHTMLAttributes<HTMLInputElement>) => (
@@ -25,7 +26,7 @@ function Checkout({ locale, total, business, request, ready = true }: { locale: 
   const pay = async (e: React.FormEvent) => {
     e.preventDefault(); setBusy(true); setError('')
     try {
-      const r = await fetch('/api/pay', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...request, buyer: b, lang: locale }) })
+      const r = await fetch('/api/pay', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...request, buyer: { ...b, newsOk }, lang: locale }) })
       const d = await r.json().catch(() => null) as { ok?: boolean; url?: string; error?: string } | null
       if (!d?.ok || !d.url) throw new Error(d?.error || s.net)
       window.location.href = d.url
@@ -39,6 +40,7 @@ function Checkout({ locale, total, business, request, ready = true }: { locale: 
       </div>
       {input('phone', s.phone, { type: 'tel', autoComplete: 'tel', placeholder: '+221 77 000 00 00' })}
       {input('email', s.email, { type: 'email', autoComplete: 'email' })}
+      <label style={{ ...text, fontSize: '0.9375rem', display: 'flex', gap: '0.625rem', alignItems: 'center' }}><input type="checkbox" checked={newsOk} onChange={(e) => setNewsOk(e.target.checked)} style={{ width: '1.25rem', height: '1.25rem', flexShrink: 0, accentColor: NAVY }} />{s.news}</label>
       {error && <p role="alert" style={{ ...text, color: '#A3211B', margin: 0 }}>{error}</p>}
       <button type="submit" disabled={off} style={{ ...text, fontWeight: 600, fontSize: '1.0625rem', background: NAVY, color: CREAM, border: 'none', borderRadius: '0.625rem', padding: '1rem', cursor: 'pointer', opacity: off ? 0.55 : 1 }}>{busy ? s.wait : `${s.pay} ${total > 0 ? fcfa(total) : ''}`}</button>
       <p style={{ ...text, fontSize: '0.8125rem', color: '#4A4A48', margin: 0 }}>{s.card}. {total > 0 ? `${s.usd((usdMinor(total) / 100).toFixed(2))}. ` : ''}{s.share(business)}</p>

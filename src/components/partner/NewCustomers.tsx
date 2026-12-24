@@ -7,8 +7,8 @@ import type { NewCustomer } from '@/lib/customers'
 import { GhostButton, fieldStyle } from '@/components/partner/ui'
 
 const STR = {
-  en: { who: 'Who', on: 'On Palmera', off: 'Not on Palmera yet', title: 'New customers', from: 'From', to: 'To', all: 'Everything', csv: 'Download (CSV)', head: ['Name', 'Phone', 'Email', 'First booking', 'What', 'Business', 'Language', 'Bookings'] },
-  fr: { who: 'Qui', on: 'Sur Palmera', off: 'Pas encore sur Palmera', title: 'Nouveaux clients', from: 'Du', to: 'Au', all: 'Tout', csv: 'Télécharger (CSV)', head: ['Nom', 'Téléphone', 'E-mail', 'Première réservation', 'Quoi', 'Établissement', 'Langue', 'Réservations'] },
+  en: { who: 'Who', on: 'On Palmera', off: 'Not on Palmera yet', title: 'New customers', from: 'From', to: 'To', all: 'Everything', csv: 'Download (CSV)', head: ['Name', 'Phone', 'Email', 'First booking', 'What', 'Business', 'Language', 'Bookings', 'Email offers'] },
+  fr: { who: 'Qui', on: 'Sur Palmera', off: 'Pas encore sur Palmera', title: 'Nouveaux clients', from: 'Du', to: 'Au', all: 'Tout', csv: 'Télécharger (CSV)', head: ['Nom', 'Téléphone', 'E-mail', 'Première réservation', 'Quoi', 'Établissement', 'Langue', 'Réservations', 'Offres par e-mail'] },
 }
 const cell = (v: string | number) => { const t = String(v ?? ''); const safe = /^[=+\-@]/.test(t) ? `'${t}` : t; return /[",\n;]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe }
 
@@ -26,7 +26,7 @@ export default function NewCustomers({ companyId, locale = 'en' }: { companyId: 
   if (!rows) return null
   const day = (iso: string) => new Date(iso).toLocaleDateString(locale === 'fr' ? 'fr-FR' : 'en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
   const download = () => {
-    const lines = [S.head, ...shown.map((r) => [r.name, r.phone, r.email, r.date.slice(0, 10), r.title, r.companyName, r.lang.toUpperCase(), r.bookings])].map((l) => l.map(cell).join(','))
+    const lines = [S.head, ...shown.map((r) => [r.name, r.phone, r.email, r.date.slice(0, 10), r.title, r.companyName, r.lang.toUpperCase(), r.bookings, r.newsOk ? 'yes' : ''])].map((l) => l.map(cell).join(','))
     const a = document.createElement('a')
     a.href = URL.createObjectURL(new Blob(['﻿' + lines.join('\n')], { type: 'text/csv;charset=utf-8' }))
     a.download = `palmera-new-customers-${new Date().toISOString().slice(0, 10)}.csv`
