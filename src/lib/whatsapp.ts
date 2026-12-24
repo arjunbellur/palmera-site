@@ -22,6 +22,7 @@
 // (the last section here): Twilio signs what it posts to us with it. Templates are found by name in the Twilio account, so adding
 // or re-submitting one needs no change here; TWILIO_WHATSAPP_TEMPLATES
 // (JSON, `{ "<name>": { "fr": "HX…", "en": "HX…" } }`) overrides the lookup.
+import { guestKey } from '@/lib/guest-key'
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto'
 import { FieldValue } from 'firebase-admin/firestore'
 import { SITE, fmtXof, type MailLang } from './email-templates'
@@ -240,7 +241,7 @@ export const partnerWhatsAppOff = (provider: Doc | undefined) => provider?.notif
 export interface WaResult { kind: WaKind; sent?: boolean; skipped?: string; failed?: string; to?: string; template?: string }
 
 const DUPLICATE_WINDOW_MS = 10 * 60 * 1000
-const partyKey = (b: Doc) => `${b.customerId}__${b.experienceId}__${b.scheduledFor?.toMillis?.() ?? ''}`
+const partyKey = (b: Doc) => `${guestKey(b)}__${b.experienceId}__${b.scheduledFor?.toMillis?.() ?? ''}`
 /** A WhatsApp slot that must never be sent again. A claimed slot counts even
  *  if we never learned how the send ended: silence beats a second message. */
 const slotSettled = (l: Doc | undefined) => !!l && l.kind !== 'send_failed' && l.kind !== 'skipped'

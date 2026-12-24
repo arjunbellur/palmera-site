@@ -2,6 +2,8 @@
 // A business's bills: the list, and one editor for a new bill or a draft.
 // Used on the admin business page and on the partner's own dashboard; the
 // two differ only in the API they call. (Server side: src/lib/bills.ts.)
+import BillLink from './BillLink'
+import { getPublishedExperiencesByCompany } from '@/lib/firestore'
 import { useEffect, useState } from 'react'
 import { adminApi } from '@/lib/admin-client'
 import { auth } from '@/lib/firebase'
@@ -10,7 +12,7 @@ import type { BillView, BillStatus } from '@/lib/bills'
 
 type Payer = { id: string; name: string; phone: string }
 type Line = { id: string; description: string; unitPrice: string; qty: string; payerId: string }
-type Draft = { inst: { percent: string; dueDate: string }[]; billId: string | null; title: string; startDate: string; endDate: string; dueDate: string; payers: Payer[]; lines: Line[] }
+type Draft = { experienceId: string; guests: string; inst: { percent: string; dueDate: string }[]; billId: string | null; title: string; startDate: string; endDate: string; dueDate: string; payers: Payer[]; lines: Line[] }
 
 const fmt = (n: number) => new Intl.NumberFormat('fr-FR').format(n)
 const rid = () => Math.random().toString(36).slice(2, 10)
@@ -27,8 +29,8 @@ const STR = {
     later: 'L’envoi ouvrira avec la prochaine mise à jour de l’app.', none: 'Aucune facture', count: (n: number) => `${n} facture${n > 1 ? 's' : ''}`, newBill: 'Nouvelle facture', paying: 'payeurs', paid: 'payé', edit: 'Modifier', sendShort: 'Envoyer',
     cancelBill: 'Annuler la facture', cancelling: 'Annulation…', attach: 'Joindre le PDF', attaching: 'Ajout…', pdf: 'PDF', removePdf: 'Retirer le PDF', remove: 'Retirer' },
 }
-const blank = (): Draft => ({ inst: [], billId: null, title: '', startDate: '', endDate: '', dueDate: '', payers: [{ id: rid(), name: '', phone: '' }], lines: [{ id: rid(), description: '', unitPrice: '', qty: '1', payerId: '' }] })
-const fromBill = (b: BillView): Draft => ({ inst: (b.instalments || []).map((r) => ({ percent: String(r.percent), dueDate: r.dueDate || '' })), billId: b.id, title: b.title, startDate: b.startDate || '', endDate: b.endDate || '', dueDate: b.dueDate || '',
+const blank = (): Draft => ({ experienceId: '', guests: '1', inst: [], billId: null, title: '', startDate: '', endDate: '', dueDate: '', payers: [{ id: rid(), name: '', phone: '' }], lines: [{ id: rid(), description: '', unitPrice: '', qty: '1', payerId: '' }] })
+const fromBill = (b: BillView): Draft => ({ experienceId: b.experienceId || '', guests: String(b.guests), inst: (b.instalments || []).map((r) => ({ percent: String(r.percent), dueDate: r.dueDate || '' })), billId: b.id, title: b.title, startDate: b.startDate || '', endDate: b.endDate || '', dueDate: b.dueDate || '',
   payers: b.payers.length ? b.payers : blank().payers,
   lines: b.lines.length ? b.lines.map((l) => ({ id: l.id, description: l.description, unitPrice: String(l.unitPrice), qty: String(l.qty), payerId: l.payerId || '' })) : blank().lines })
 const digits = (v: string) => v.replace(/[^0-9]/g, '')
@@ -44,18 +46,21 @@ export default function BillsPanel({ companyId, api = '/api/admin/bills', locale
   const S = STR[locale]
   const [bills, setBills] = useState<BillView[] | null>(null)
   const [canSend, setCanSend] = useState(false)
+  const [webPay, setWebPay] = useState(false)
   const [draft, setDraft] = useState<Draft | null>(null)
   const [open, setOpen] = useState<string | null>(null)
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
 
-  const load = () => adminApi<{ bills: BillView[]; canSend: boolean }>('GET', `${api}?companyId=${encodeURIComponent(companyId)}`)
-    .then((r) => { setBills(r.bills); setCanSend(r.canSend) }).catch((e) => { setBills([]); setError((e as Error).message) })
+  const load = () => adminApi<{ bills: BillView[]; canSend: boolean; webPay: boolean }>('GET', `${api}?companyId=${encodeURIComponent(companyId)}`)
+    .then((r) => { setBills(r.bills); setCanSend(r.canSend); setWebPay(r.webPay) }).catch((e) => { setBills([]); setError((e as Error).message) })
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { load() }, [companyId])
 
   const put = (b: BillView) => setBills((prev) => [b, ...(prev || []).filter((o) => o.id !== b.id)])
-  const payload = (d: Draft) => ({ instalments: d.inst.map((r) => ({ percent: parseInt(r.percent, 10) || 0, dueDate: r.dueDate })), title: d.title, startDate: d.startDate, endDate: d.endDate, dueDate: d.dueDate,
+  const [listings, setListings] = useState<{ id: string; title: string; price: number }[]>([])
+  useEffect(() => { getPublishedExperiencesByCompany(companyId).then((x) => setListings(x.map((e) => ({ id: e.id!, title: e.title, price: e.price || 0 })).sort((a, b) => a.title.localeCompare(b.title)))).catch(() => {}) }, [companyId])
+  const payload = (d: Draft) => ({ experienceId: d.experienceId || null, guests: parseInt(d.guests, 10) || 1, instalments: d.inst.map((r) => ({ percent: parseInt(r.percent, 10) || 0, dueDate: r.dueDate })), title: d.title, startDate: d.startDate, endDate: d.endDate, dueDate: d.dueDate,
     payers: d.payers.filter((p) => p.name.trim() || p.phone.trim()),
     lines: d.lines.filter((l) => l.description.trim() || l.unitPrice).map((l) => ({ id: l.id, description: l.description, unitPrice: parseInt(l.unitPrice, 10) || 0, qty: parseInt(l.qty, 10) || 1, payerId: l.payerId || null })) })
 
@@ -102,9 +107,15 @@ export default function BillsPanel({ companyId, api = '/api/admin/bills', locale
     const setLine = (i: number, patch: Partial<Line>) => set({ lines: draft.lines.map((l, k) => (k === i ? { ...l, ...patch } : l)) })
     const named = draft.payers.filter((p) => p.name.trim())
     const total = draft.lines.reduce((s, l) => s + lineSum(l), 0)
+    const pick = (id: string) => { const e = listings.find((x) => x.id === id); set({ experienceId: id, ...(e ? { title: draft.title || e.title, lines: draft.lines.some((l) => l.description || l.unitPrice) ? draft.lines : [{ id: rid(), description: e.title, unitPrice: e.price ? String(e.price) : '', qty: '1', payerId: '' }] } : {}) }) }
     const open = draft.lines.filter((l) => !l.payerId).reduce((s, l) => s + lineSum(l), 0)
     return (
       <div className="pf-glass" style={{ padding: '22px', borderRadius: '16px', maxWidth: '860px' }}>
+        {listings.length > 0 && (
+          <select aria-label={locale === 'fr' ? 'Expérience' : 'Listing'} value={draft.experienceId} onChange={(e) => pick(e.target.value)} style={{ ...f, marginBottom: '10px' }}>
+            <option value="">{locale === 'fr' ? 'Montant libre' : 'Free amount'}</option>{listings.map((l) => <option key={l.id} value={l.id}>{l.title}</option>)}
+          </select>
+        )}
         <input aria-label={S.titlePh} placeholder={S.titlePh} value={draft.title} onChange={(e) => set({ title: e.target.value })}
           style={{ ...f, fontFamily: 'var(--font-display)', fontSize: '17px', fontWeight: 600, minHeight: '46px' }} />
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '10px', marginTop: '10px' }}>
@@ -114,6 +125,9 @@ export default function BillsPanel({ companyId, api = '/api/admin/bills', locale
             </label>
           ))}
         </div>
+        <label style={{ ...faint, display: 'grid', gap: '5px', marginTop: '10px', width: '150px' }}>{locale === 'fr' ? 'Personnes' : 'People'}
+          <input inputMode="numeric" value={draft.guests} onChange={(e) => set({ guests: digits(e.target.value).slice(0, 3) })} style={f} />
+        </label>
         {/* Payment split: in full, or 2 to 4 payments set by the business. */}
         <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap', marginTop: '12px' }}>
           <span style={faint}>{locale === 'fr' ? 'Paiement' : 'Payment'}</span>
@@ -201,6 +215,11 @@ export default function BillsPanel({ companyId, api = '/api/admin/bills', locale
           <Switch label="Businesses can send bills" on={canSend} onChange={toggleSending} />Businesses can send bills (all businesses)
         </label>
       )}
+      {canSwitch && (
+        <label style={{ display: 'flex', alignItems: 'center', gap: '10px', margin: '0 0 14px', fontFamily: 'var(--font-sans)', fontSize: '13px', color: 'var(--pf-muted)' }}>
+          <Switch label="Card payments on the website" on={webPay} onChange={async (on) => { try { setWebPay((await adminApi<{ webPay: boolean }>('POST', api, { action: 'web_pay', on })).webPay) } catch (e) { setError((e as Error).message) } }} />Card payments on the website (pay links and events, all businesses)
+        </label>
+      )}
       {canSwitch && <BankForm api={api} />}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px' }}>
         <span style={faint}>{bills.length ? S.count(bills.length) : S.none}</span>
@@ -234,6 +253,7 @@ export default function BillsPanel({ companyId, api = '/api/admin/bills', locale
                     <span style={{ minWidth: '84px', textAlign: 'right' }}>{fmt(l.unitPrice * l.qty)}</span>
                   </div>
                 ))}
+                <BillLink bill={b} api={api} locale={locale} on={webPay} onBill={put} onError={setError} />
                 {b.instalments && <div style={{ ...faint, padding: '9px 0', borderTop: '1px solid var(--pf-border)' }}>{b.instalments.map((r) => `${r.percent}%${r.dueDate ? ` ${new Date(`${r.dueDate}T12:00:00`).toLocaleDateString(locale === 'fr' ? 'fr-FR' : 'en-GB', { day: 'numeric', month: 'short' })}` : ''}`).join(' · ')}</div>}
                 {b.transfers.map((t) => (
                   <div key={t.payId} style={{ display: 'flex', gap: '12px', padding: '9px 0', borderTop: '1px solid var(--pf-border)', fontFamily: 'var(--font-sans)', fontSize: '12.5px', color: 'var(--pf-text)' }}>

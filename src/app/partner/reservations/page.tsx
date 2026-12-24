@@ -1,4 +1,5 @@
 'use client'
+import { guestKey } from '@/lib/guest-key'
 import { getPublishedExperiencesByCompany } from '@/lib/firestore'
 import { eventEnds, isOver } from '@/lib/booking-window'
 import Link from 'next/link'
@@ -151,7 +152,7 @@ export default function ReservationsScreen() {
     ;[...bookings]
       .sort((a, b) => (toDate(a.createdAt)?.getTime() ?? 0) - (toDate(b.createdAt)?.getTime() ?? 0))
       .forEach(b => {
-        const key = `${b.customerId}__${b.experienceId}__${toDate(b.scheduledFor)?.getTime() ?? ''}`
+        const key = `${guestKey(b)}__${b.experienceId}__${toDate(b.scheduledFor)?.getTime() ?? ''}`
         if (firstSeen.has(key)) dups.add(b.id!)
         else firstSeen.add(key)
       })
@@ -162,11 +163,11 @@ export default function ReservationsScreen() {
   const guestStatsMap = useMemo(() => {
     const m = new Map<string, { visits: number; spend: number; since: Date | null }>()
     for (const x of bookings) {
-      const g = m.get(x.customerId) || { visits: 0, spend: 0, since: null }
+      const g = m.get(guestKey(x)) || { visits: 0, spend: 0, since: null }
       if (!['cancelled', 'declined'].includes(x.status)) { g.visits++; g.spend += x.bookingTotal || 0 }
       const d = toDate(x.scheduledFor)
       if (d && (!g.since || d < g.since)) g.since = d
-      m.set(x.customerId, g)
+      m.set(guestKey(x), g)
     }
     return m
   }, [bookings])
@@ -575,7 +576,7 @@ export default function ReservationsScreen() {
               {/* Who is this guest to us? (Jordan) — history with THIS
                   company, plus how far the group's split payment has got. */}
               {(() => {
-                const g = guestStats(b.customerId)
+                const g = guestStats(guestKey(b))
                 const payers = b.payersCount ?? 0
                 const paid = b.paidCount ?? 0
                 const phone = b.customerPhone || b.checkout?.customerPhone

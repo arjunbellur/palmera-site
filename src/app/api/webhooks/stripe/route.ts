@@ -9,6 +9,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import Stripe from 'stripe'
 import { adminDb } from '@/lib/firebase-admin'
+import { settle } from '@/lib/web-pay-server'
 import { saveCardFromSession, markPaidByCard, notify, loadOrder } from '@/lib/marketplace-server'
 
 export const dynamic = 'force-dynamic'
@@ -31,6 +32,11 @@ export async function POST(req: NextRequest) {
 
   try {
     const db = adminDb()
+
+    // Paid on the web without an account (src/lib/web-pay-server.ts).
+    if ((event.type === 'checkout.session.completed' || event.type === 'checkout.session.expired') && event.data.object.metadata?.kind === 'web_pay') {
+      return NextResponse.json({ ok: true, web: await settle(String(event.data.object.metadata.paymentId), event.data.object) })
+    }
 
     if (event.type === 'checkout.session.completed') {
       const session = event.data.object

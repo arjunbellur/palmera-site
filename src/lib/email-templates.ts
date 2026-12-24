@@ -197,6 +197,18 @@ export const memberConfirmed = (ctx: BookingCtx): Rendered => {
   }
 }
 
+/** Paid on the web, with no account: the receipt, and the way to the ticket. */
+export const webReceipt = (ctx: BookingCtx, url: string): Rendered => {
+  const l = langOf(ctx)
+  return {
+    subject: T(l, `✓ Paiement reçu — ${subj(ctx.b.title)}`, `✓ Payment received — ${subj(ctx.b.title)}`),
+    html: shell('Palmera', T(l, 'C’est payé et confirmé', 'Paid and confirmed'),
+      `${detailsTable(ctx, { withCompany: true, withRef: true, withPayment: true })}
+      ${button(url, T(l, 'Voir mon reçu et mon billet', 'See my receipt and ticket'))}
+      ${p(T(l, 'Avec l’app Palmera, retrouvez cette réservation en vous inscrivant avec le même numéro.', 'In the Palmera app, sign up with the same phone number to find this booking.'))}`),
+  }
+}
+
 export const memberDeclined = (ctx: BookingCtx): Rendered => {
   const l = langOf(ctx)
   const paid = ctx.b.payment?.status === 'completed'

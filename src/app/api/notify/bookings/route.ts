@@ -31,6 +31,7 @@
 //
 //   POST /api/notify/bookings          Authorization: Bearer <CRON_SECRET>
 //   POST /api/notify/bookings?dry=1    report what WOULD send, send nothing
+import { guestKey } from '@/lib/guest-key'
 import { NextRequest, NextResponse } from 'next/server'
 import { FieldValue } from 'firebase-admin/firestore'
 import { adminDb } from '@/lib/firebase-admin'
@@ -59,7 +60,7 @@ const MAX_MEMBER_MAILS_PER_RUN = 25    // cap: even a gated vector shouldn't bur
 type Doc = FirebaseFirestore.DocumentData
 type Row = { id: string; b: Doc }
 
-const partyKey = (b: Doc) => `${b.customerId}__${b.experienceId}__${b.scheduledFor?.toMillis?.() ?? ''}`
+const partyKey = (b: Doc) => `${guestKey(b)}__${b.experienceId}__${b.scheduledFor?.toMillis?.() ?? ''}`
 
 export async function POST(req: NextRequest) {
   if (!bearerMatches(req.headers.get('authorization'), process.env.CRON_SECRET)) {

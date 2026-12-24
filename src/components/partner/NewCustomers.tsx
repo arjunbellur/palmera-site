@@ -7,22 +7,22 @@ import type { NewCustomer } from '@/lib/customers'
 import { GhostButton, fieldStyle } from '@/components/partner/ui'
 
 const STR = {
-  en: { title: 'New customers', from: 'From', to: 'To', all: 'Everything', csv: 'Download (CSV)', head: ['Name', 'Phone', 'Email', 'First booking', 'What', 'Business', 'Language', 'Bookings'] },
-  fr: { title: 'Nouveaux clients', from: 'Du', to: 'Au', all: 'Tout', csv: 'Télécharger (CSV)', head: ['Nom', 'Téléphone', 'E-mail', 'Première réservation', 'Quoi', 'Établissement', 'Langue', 'Réservations'] },
+  en: { who: 'Who', on: 'On Palmera', off: 'Not on Palmera yet', title: 'New customers', from: 'From', to: 'To', all: 'Everything', csv: 'Download (CSV)', head: ['Name', 'Phone', 'Email', 'First booking', 'What', 'Business', 'Language', 'Bookings'] },
+  fr: { who: 'Qui', on: 'Sur Palmera', off: 'Pas encore sur Palmera', title: 'Nouveaux clients', from: 'Du', to: 'Au', all: 'Tout', csv: 'Télécharger (CSV)', head: ['Nom', 'Téléphone', 'E-mail', 'Première réservation', 'Quoi', 'Établissement', 'Langue', 'Réservations'] },
 }
 const cell = (v: string | number) => { const t = String(v ?? ''); const safe = /^[=+\-@]/.test(t) ? `'${t}` : t; return /[",\n;]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe }
 
 export default function NewCustomers({ companyId, locale = 'en' }: { companyId: string; locale?: 'fr' | 'en' }) {
   const S = STR[locale]
   const [rows, setRows] = useState<NewCustomer[] | null>(null)
-  const [from, setFrom] = useState(''), [to, setTo] = useState(''), [exp, setExp] = useState('')
+  const [from, setFrom] = useState(''), [to, setTo] = useState(''), [exp, setExp] = useState(''), [who, setWho] = useState('')
   const [error, setError] = useState('')
   useEffect(() => {
     adminApi<{ customers: NewCustomer[] }>('GET', `/api/partner/customers?companyId=${encodeURIComponent(companyId)}`)
       .then((r) => setRows(r.customers)).catch((e) => { setRows([]); setError((e as Error).message) })
   }, [companyId])
   const events = useMemo(() => [...new Map((rows || []).filter((r) => r.experienceId).map((r) => [r.experienceId, r.title])).entries()], [rows])
-  const shown = useMemo(() => (rows || []).filter((r) => (!from || r.date.slice(0, 10) >= from) && (!to || r.date.slice(0, 10) <= to) && (!exp || r.experienceId === exp)), [rows, from, to, exp])
+  const shown = useMemo(() => (rows || []).filter((r) => (!from || r.date.slice(0, 10) >= from) && (!to || r.date.slice(0, 10) <= to) && (!exp || r.experienceId === exp) && (!who || r.onPalmera === (who === 'on'))), [rows, from, to, exp, who])
   if (!rows) return null
   const day = (iso: string) => new Date(iso).toLocaleDateString(locale === 'fr' ? 'fr-FR' : 'en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
   const download = () => {
@@ -46,6 +46,7 @@ export default function NewCustomers({ companyId, locale = 'en' }: { companyId: 
       <div style={{ display: 'grid', gap: '8px', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr))', margin: '12px 0 4px' }}>
         <label style={{ ...faint, display: 'grid', gap: '4px' }}>{S.from}<input type="date" style={fieldStyle} value={from} onChange={(e) => setFrom(e.target.value)} /></label>
         <label style={{ ...faint, display: 'grid', gap: '4px' }}>{S.to}<input type="date" style={fieldStyle} value={to} onChange={(e) => setTo(e.target.value)} /></label>
+        {rows.some((r) => !r.onPalmera) && <label style={{ ...faint, display: 'grid', gap: '4px' }}>{S.who}<select style={fieldStyle} value={who} onChange={(e) => setWho(e.target.value)}><option value="">{S.all}</option><option value="on">{S.on}</option><option value="off">{S.off}</option></select></label>}
         {events.length > 1 && <label style={{ ...faint, display: 'grid', gap: '4px' }}>{S.head[4]}<select style={fieldStyle} value={exp} onChange={(e) => setExp(e.target.value)}><option value="">{S.all}</option>{events.map(([id, t]) => <option key={id} value={id}>{t}</option>)}</select></label>}
       </div>
       <div style={{ display: 'grid', maxHeight: '22rem', overflowY: 'auto' }}>

@@ -19,6 +19,7 @@
 // Body: { bookingId, event, lang?, uid? } — `lang` is the member's app
 // language (the mail is written in it), `uid` the guest for
 // 'attendee_joined'. Partners get their Settings → Notifications language.
+import { guestKey } from '@/lib/guest-key'
 import { NextRequest, NextResponse, after } from 'next/server'
 import { FieldValue } from 'firebase-admin/firestore'
 import { adminDb } from '@/lib/firebase-admin'
@@ -195,7 +196,7 @@ export async function POST(req: NextRequest) {
     const stamps: Record<string, FieldValue> = {}  // nested under `notified`
     const log = async (recipient: Recipient, data: Doc) => {
       if (dry) return
-      await logRef(recipient).set({ ...data, event, bookingId, title: b.title ?? null, party: `${b.customerId}__${b.experienceId}__${b.scheduledFor?.toMillis?.() ?? ''}`, sentAt: new Date(), ...(recipient === 'attendee' ? { uid: attendeeUid } : {}) })
+      await logRef(recipient).set({ ...data, event, bookingId, title: b.title ?? null, party: `${guestKey(b)}__${b.experienceId}__${b.scheduledFor?.toMillis?.() ?? ''}`, sentAt: new Date(), ...(recipient === 'attendee' ? { uid: attendeeUid } : {}) })
     }
     /** A guest's address: the verified sign-in email first, the profile's second. */
     const attendeeAddress = async (): Promise<string | null> => {

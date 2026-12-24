@@ -10,10 +10,11 @@ const T = {
 const mono: React.CSSProperties = { fontFamily: 'var(--font-mono)', fontSize: '0.75rem', letterSpacing: '0.1em', textTransform: 'uppercase' }
 const price = (n: number) => `${String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '.')} FCFA`
 
-export function EventCard({ e, locale, first = false }: { e: WebEvent; locale: 'fr' | 'en'; first?: boolean }) {
+export function EventCard({ e, locale, first = false, checkout }: { e: WebEvent; locale: 'fr' | 'en'; first?: boolean; /** Pay right here, in place of the links to the app. */ checkout?: React.ReactNode }) {
   const s = T[locale]
   const when = new Intl.DateTimeFormat(locale === 'fr' ? 'fr-FR' : 'en-GB', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Dakar' }).format(new Date(e.start))
   const H = first ? 'h1' : 'h3'
+  const payHere = e.payHere === true
   return (
     <article id={`event-${e.id}`} className="web-event">
       {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -28,15 +29,15 @@ export function EventCard({ e, locale, first = false }: { e: WebEvent; locale: '
             {e.minAge && <span style={{ ...mono, border: '1px solid rgba(245,232,210,0.45)', color: '#F5E8D2', padding: '0.1875rem 0.5rem', borderRadius: '0.375rem' }}>{e.minAge}+</span>}
           </p>
         )}
-        <ul style={{ listStyle: 'none', padding: 0, margin: '1.5rem 0 0' }}>
+        {checkout ? <div style={{ marginTop: '1.5rem' }}>{checkout}</div> : <ul style={{ listStyle: 'none', padding: 0, margin: '1.5rem 0 0' }}>
           {e.options.length === 0 && <li style={{ ...mono, color: '#DACAB3' }}>{s.none}</li>}
           {e.options.map((o) => (
             <li key={o.id} style={{ display: 'flex', alignItems: 'center', gap: '0.75rem 1rem', padding: '0.75rem 0', borderTop: '1px solid rgba(245,232,210,0.16)' }}>
               <span style={{ flex: 1, minWidth: 0, fontFamily: 'var(--font-sans)', color: '#F5E8D2', fontSize: '1rem', lineHeight: 1.35 }}>{o.name}<span style={{ display: 'block', color: '#DACAB3', fontSize: '0.875rem', fontVariantNumeric: 'tabular-nums' }}>{o.price > 0 ? price(o.price) : s.free}</span></span>
-              <a href={`https://palmera.web.app/e/${e.id}?o=${o.id}&q=1`} aria-label={`${s.book}: ${o.name}`} style={{ ...mono, flexShrink: 0, background: '#BB9332', color: '#0A1328', padding: '0.75rem 1.125rem', borderRadius: '0.375rem', textDecoration: 'none' }}>{s.book}</a>
+              <a href={payHere ? `/events/${e.id}` : `https://palmera.web.app/e/${e.id}?o=${o.id}&q=1`} aria-label={`${s.book}: ${o.name}`} style={{ ...mono, flexShrink: 0, background: '#BB9332', color: '#0A1328', padding: '0.75rem 1.125rem', borderRadius: '0.375rem', textDecoration: 'none' }}>{s.book}</a>
             </li>
           ))}
-        </ul>
+        </ul>}
       </div>
     </article>
   )

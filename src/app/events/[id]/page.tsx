@@ -6,6 +6,9 @@ import Link from 'next/link'
 import { getLocale } from 'next-intl/server'
 import { redirect } from 'next/navigation'
 import { EventCard } from '@/components/Events'
+import { EventCheckout } from '@/components/pay/PayUi'
+import { refundTerms } from '@/lib/web-pay'
+import { eventCheckout } from '@/lib/web-pay-server'
 import { findWebEvent, getWebEvents } from '@/lib/web-events'
 
 type Props = { params: Promise<{ id: string }> }
@@ -17,11 +20,12 @@ export default async function EventPage({ params }: Props) {
   const e = findWebEvent(await getWebEvents(), decodeURIComponent((await params).id))
   if (!e) redirect('/')
   const locale = (await getLocale()) === 'en' ? 'en' : 'fr'
+  const pay = await eventCheckout(e.id)
   return (
     <main style={{ minHeight: '100svh', background: '#14244C', padding: 'clamp(1.25rem, 4vw, 2.5rem) 0 var(--section-y)' }}>
       <div className="site-container">
         <Link href="/" style={{ display: 'inline-block', fontFamily: 'var(--font-display)', textTransform: 'uppercase', fontSize: '1.5rem', letterSpacing: '0.02em', color: '#F5E8D2', textDecoration: 'none', marginBottom: 'var(--space-lg)' }}>Palmera</Link>
-        <EventCard e={e} locale={locale} first />
+        <EventCard e={e} locale={locale} first checkout={pay && pay.groups.length > 0 ? <EventCheckout experienceId={e.id} business={e.business} groups={pay.groups} base={pay.base} perPerson={pay.perPerson} minAge={pay.minAge} terms={refundTerms(pay.tier, locale === 'fr')} locale={locale} /> : undefined} />
       </div>
     </main>
   )

@@ -4,7 +4,7 @@ import { usePathname } from 'next/navigation'
 
 // Pages someone opens to do one thing now: a shared event or listing link,
 // the scanner at the door. No intro in front of those (Dec 21 #55).
-const STRAIGHT_IN = /^\/(events|l|door)(\/|$)/
+const STRAIGHT_IN = /^\/(events|l|door|pay)(\/|$)/
 
 export default function Preloader() {
   const straightIn = STRAIGHT_IN.test(usePathname() || '')
