@@ -59,7 +59,7 @@ export async function billsPost(req: NextRequest, who: (req: NextRequest) => Pro
     }
     if (action === 'web_link') {
       await own(billId)
-      await makeBillLink(billId, by, body.hours)
+      await makeBillLink(billId, by)
       return NextResponse.json({ ok: true, bill: await getBill(billId) })
     }
     if (action === 'bank') {

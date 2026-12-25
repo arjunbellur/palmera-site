@@ -19,7 +19,9 @@ import { MediaError, importMenu, importPhoto, isOwnMedia, photosOnPage } from '@
 import { findPlace, resolveMapsLink } from '@/lib/maps-resolve'
 import { parseMapsLink } from '@/lib/maps-link'
 import { keepOptionSettings, optionHasPrice } from '@/lib/listing-options'
-import { BillError, cancelBill, createBill, getBill, listBills, sendBill, updateBill, BILL_MAX_LINES, BILL_MAX_PAYERS } from '@/lib/bills'
+import { BillError, cancelBill, createBill, getBill, listBills, sendBill, updateBill, BILL_MAX_LINES, BILL_MAX_PAYERS, type BillView } from '@/lib/bills'
+import { WebPayError } from '@/lib/web-pay'
+import { makeBillLink } from '@/lib/web-pay-server'
 import { contractState, saveContract, resetContract } from '@/lib/partner-contract'
 import { ContractError, standardContract, type ContractPair } from '@/lib/contract-shape'
 import { RewardsError, getRewardsPartners, saveRewardsPartners } from '@/lib/rewards-partners'
@@ -222,7 +224,12 @@ const BILL_FIELDS = {
   lines: { type: 'array', maxItems: BILL_MAX_LINES, items: { type: 'object', additionalProperties: false, required: ['description', 'unitPrice'], properties: { id: { type: 'string', description: 'Keep the id from get_bill when changing a bill.' }, description: { type: 'string' }, unitPrice: { type: 'integer', minimum: 0, description: 'Whole XOF, for one.' }, qty: { type: 'integer', minimum: 1, maximum: 999, description: 'Default 1.' }, payer: { type: 'string', description: 'The name (or id) of the person on the bill who owes this line. Leave out when anyone can take it.' } } } },
 } as const
 async function billTool<T>(fn: () => Promise<T>): Promise<T> {
-  try { return await fn() } catch (e) { if (e instanceof BillError) throw new ToolError(e.message); throw e }
+  try { return await fn() } catch (e) { if (e instanceof BillError || e instanceof WebPayError) throw new ToolError(e.message); throw e }
+}
+/** The bill with its pay links in `web`. When it cannot have one, `webNote` says why. */
+async function withPayLinks(b: BillView, by: string): Promise<BillView & { webNote?: string }> {
+  if (b.web?.state === 'waiting' || b.status !== 'draft') return b
+  try { await makeBillLink(b.id, by); return await getBill(b.id) } catch (e) { if (e instanceof WebPayError) return { ...b, webNote: `No pay link: ${e.message}` }; throw e }
 }
 
 export const TOOLS: ToolDef[] = [
@@ -366,31 +373,31 @@ export const TOOLS: ToolDef[] = [
   },
   {
     name: 'create_bill', title: 'Write a bill for a group', scope: 'write',
-    description: 'Write a bill (a facture) a business sends to a group for a stay or an event, to be paid between the people on it in the app. It is saved as a DRAFT: nothing reaches anyone until send_bill. Give the people who pay (name, and phone with country code, needed to send) and the lines. A line with "payer" set to one of those names is owed by that person; a line without it can be taken by anyone on the bill. Prices are whole XOF. Read the result back to the user: the total and what each person owes.',
+    description: 'Write a bill (a facture) a business sends to a group for a stay or an event, paid by card on the web or in the app. It is saved as a DRAFT and nothing is sent to anyone, but it comes back with its pay links in web.links: one for the whole bill, or one per person when several people pay. Give those links to the user to pass on (WhatsApp, SMS): whoever opens one pays with no app and no account, and it works until it is paid or the bill is cancelled. Give the people who pay (name, and phone with country code) and the lines. A line with "payer" set to one of those names is owed by that person; by link, a line without it is split equally between everyone. Prices are whole XOF. Read the result back to the user: the total, and the amount and link of each person. If web is empty, webNote says why. To collect in the app instead, use send_bill, which closes the links.',
     inputSchema: { type: 'object', additionalProperties: false, required: ['companyId', 'title', 'lines'], properties: { companyId: { type: 'string', description: 'From list_companies.' }, ...BILL_FIELDS } },
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
     run: async (a, key) => {
       const { companyId, ...input } = a
       const b = await billTool(() => createBill({ companyId: idArg(companyId, 'companyId'), by: `ai-connector:${key.name}`, input }))
       await logAudit(key, 'create_bill', { companyId: b.companyId }, { ok: true, summary: `Draft bill ${b.number} for ${b.companyName}: ${b.total} XOF, ${b.lines.length} line(s), ${b.payers.length} paying`, targetId: b.id })
-      return b
+      return withPayLinks(b, `ai-connector:${key.name}`)
     },
   },
   {
     name: 'update_bill', title: 'Change a bill', scope: 'write',
-    description: 'Change a bill nobody has paid on yet. Send only what changes; "payers" and "lines" each REPLACE the whole list, so read the bill first (get_bill) and send the full list back with its ids. Once someone has paid, a bill can no longer be changed.',
+    description: 'Change a bill nobody has paid on yet. Send only what changes; "payers" and "lines" each REPLACE the whole list, so read the bill first (get_bill) and send the full list back with its ids. Once someone has paid, a bill can no longer be changed. A draft comes back with its pay links in web.links, like create_bill: calling this with only billId makes the links of an older draft. People already on the bill keep the same link.',
     inputSchema: { type: 'object', additionalProperties: false, required: ['billId'], properties: { billId: { type: 'string' }, ...BILL_FIELDS } },
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true },
     run: async (a, key) => {
       const { billId, ...input } = a
       const b = await billTool(() => updateBill({ billId: idArg(billId, 'billId'), by: `ai-connector:${key.name}`, input }))
       await logAudit(key, 'update_bill', { billId: b.id }, { ok: true, summary: `Changed bill ${b.number}: now ${b.total} XOF`, targetId: b.id })
-      return b
+      return withPayLinks(b, `ai-connector:${key.name}`)
     },
   },
   {
     name: 'get_bill', title: 'Read a bill', scope: 'read',
-    description: 'One bill in full: lines, the people paying, what each owes, what has been paid. Or, with companyId instead of billId, every bill of that business.',
+    description: 'One bill in full: lines, the people paying, what each owes, what has been paid, and each pay link with its state (web.links). Or, with companyId instead of billId, every bill of that business.',
     inputSchema: { type: 'object', additionalProperties: false, properties: { billId: { type: 'string' }, companyId: { type: 'string' } } },
     annotations: { readOnlyHint: true },
     run: async (a) => {
@@ -402,7 +409,7 @@ export const TOOLS: ToolDef[] = [
   },
   {
     name: 'send_bill', title: 'Send or cancel a bill', scope: 'publish',
-    description: 'Send a draft bill to the people on it, or cancel a bill nobody has paid on. Sending notifies real people and asks them for money: show the user the total and what each person owes, get their yes in the chat, then call with confirm: true. A bill with a payment on it cannot be cancelled here.',
+    description: 'Send a draft bill to the people on it IN THE APP (its web pay links stop working), or cancel a bill nobody has paid on. Sending notifies real people and asks them for money: show the user the total and what each person owes, get their yes in the chat, then call with confirm: true. A bill with a payment on it cannot be cancelled here.',
     inputSchema: { type: 'object', additionalProperties: false, required: ['billId', 'action'], properties: { billId: { type: 'string' }, action: { type: 'string', enum: ['send', 'cancel'] }, confirm: { type: 'boolean', description: 'Send true only after the user approved this exact bill in the chat.' } } },
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true },
     run: async (a, key) => {

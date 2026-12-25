@@ -10,11 +10,12 @@ import { FieldValue } from 'firebase-admin/firestore'
 import { adminDb } from '@/lib/firebase-admin'
 import { MAX_UPLOAD_BYTES } from '@/lib/media-import'
 import { storeImage } from '@/lib/partner-intake'
-import { linkState, releaseBill } from '@/lib/web-pay-server'
+import { billSlots, linkState, relinkBill, releaseBill, slotState } from '@/lib/web-pay-server'
 
 export class BillError extends Error {
   constructor(message: string, public status = 400) { super(message) }
 }
+type LinkState = 'waiting' | 'paid' | 'expired' | 'cancelled'
 export type BillStatus = 'draft' | 'sent' | 'part_paid' | 'paid' | 'cancelled'
 export interface BillPayer { id: string; name: string; phone: string }
 export interface BillLine { id: string; description: string; unitPrice: number; qty: number; /** Set = this person owes the line. Empty = anyone on the bill can take it. */ payerId: string | null }
@@ -37,8 +38,9 @@ export interface BillView {
   owed: { payerId: string; name: string; amount: number }[]; unassigned: number
   createdAt: string | null; sentAt: string | null
   /** The pay link, when one was made (src/lib/web-pay-server.ts). */
-  web: { url: string; state: 'waiting' | 'paid' | 'expired' | 'cancelled'; expiresAt: string; guest: { name: string; phone: string } | null } | null
+  web: { state: LinkState; /** One per person when several people pay, else one for the whole bill (payerId null). */ links: BillWebLink[] } | null
 }
+export interface BillWebLink { payerId: string | null; name: string; phone: string; amount: number; url: string; state: LinkState; guest: { name: string; phone: string } | null }
 export const BILL_MAX_LINES = 60
 export const BILL_MAX_PAYERS = 40
 
@@ -103,7 +105,8 @@ function view(id: string, d: FirebaseFirestore.DocumentData): BillView {
   const payers: BillPayer[] = Array.isArray(d.payers) ? d.payers : []
   const lines: BillLine[] = Array.isArray(d.lines) ? d.lines : []
   return {
-    id, companyId: String(d.companyId || ''), companyName: String(d.companyName || ''), number: String(d.number || ''), title: String(d.title || ''), status: (d.status || 'draft') as BillStatus,
+    id, companyId: String(d.companyId || ''), companyName: String(d.companyName || ''), number: String(d.number || ''), title: String(d.title || ''), // Some have paid their own link, others not yet (see web-pay-server.ts).
+    status: (d.status === 'draft' && Number(d.paidTotal) > 0 ? 'part_paid' : d.status || 'draft') as BillStatus,
     startDate: d.startDate ?? null, endDate: d.endDate ?? null, dueDate: d.dueDate ?? null, experienceId: d.experienceId ?? null, note: String(d.note || ''),
     pdfUrl: typeof d.pdfUrl === 'string' && d.pdfUrl ? d.pdfUrl : null,
     currency: 'XOF', guests: Number(d.guests) || 1, payers, lines, total: billTotal(lines), paidTotal: Number(d.paidTotal) || 0,
@@ -112,7 +115,7 @@ function view(id: string, d: FirebaseFirestore.DocumentData): BillView {
     owed: payers.map((p) => ({ payerId: p.id, name: p.name, amount: billTotal(lines.filter((l) => l.payerId === p.id)) })),
     unassigned: billTotal(lines.filter((l) => !l.payerId)),
     createdAt: iso(d.createdAt), sentAt: iso(d.sentAt),
-    web: d.webLink?.token ? { url: `https://www.palmeraexp.com/pay/${d.webLink.token}`, state: linkState(d)!, expiresAt: iso(d.webLink.expiresAt) || '', guest: d.webLink.guest ? { name: String(d.webLink.guest.name), phone: String(d.webLink.guest.phone) } : null } : null,
+    web: linkState(d) ? { state: linkState(d)!, links: billSlots(d).map((s) => { const p = s.payerId ? payers.find((x) => x.id === s.payerId) : payers[0]; return { payerId: s.payerId, name: p?.name || '', phone: p?.phone || '', amount: s.amount, url: `https://www.palmeraexp.com/pay/${s.w.token}`, state: slotState(d, s.w), guest: s.w.guest ? { name: String(s.w.guest.name), phone: String(s.w.guest.phone) } : null } }) } : null,
   }
 }
 
@@ -189,24 +192,26 @@ export async function updateBill(args: { billId: string; by: string; input: Bill
   const clean = cleanBill({ guests: d.guests, instalments: d.instalments, title: d.title, startDate: d.startDate, endDate: d.endDate, dueDate: d.dueDate, experienceId: d.experienceId, note: d.note, payers: d.payers, lines: d.lines, ...Object.fromEntries(Object.entries(args.input).filter(([, v]) => v !== undefined)) })
   const patch = { ...clean, total: billTotal(clean.lines), updatedAt: FieldValue.serverTimestamp() }
   await ref.update(patch)
+  if (linkState(d) === 'waiting') await relinkBill(args.billId, args.by)
   audit('bill_updated', args.by, { billId: args.billId })
-  return view(args.billId, { ...d, ...patch })
+  return getBill(args.billId)
 }
 
 export async function sendBill(args: { billId: string; by: string }): Promise<BillView> {
   const { ref, d } = await load(args.billId)
   if (d.status !== 'draft') throw new BillError(d.status === 'cancelled' ? 'a cancelled bill cannot be sent' : 'this bill was already sent')
+  if (Number(d.paidTotal) > 0) throw new BillError('someone has already paid by link, so the others pay by their link too')
   const v = view(args.billId, d)
   if (!v.lines.length || v.total <= 0) throw new BillError('add at least one line with a price before sending')
   if (!v.payers.length) throw new BillError('add at least one person who pays before sending')
   const noPhone = v.payers.filter((p) => !p.phone)
   if (noPhone.length) throw new BillError(`a phone number is needed to reach ${noPhone.map((p) => p.name).join(', ')}`)
-  // Paid by its web link or in the app, never both.
-  if (linkState(d) === 'waiting') throw new BillError('this bill has a payment link. Cancel it and write a new one to send it in the app')
   if (!(await billsLive())) throw new BillError('Bills cannot be sent yet: the app update that shows them is not live. The bill is saved as a draft.', 409)
-  await ref.update({ status: 'sent', sentAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp() })
+  // Paid by its links or in the app, never both: sending closes the links.
+  await releaseBill(args.billId)
+  await ref.update({ status: 'sent', ...(d.webLink ? { 'webLink.cancelledAt': new Date() } : {}), sentAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp() })
   audit('bill_sent', args.by, { billId: args.billId })
-  return view(args.billId, { ...d, status: 'sent' })
+  return getBill(args.billId)
 }
 
 export async function cancelBill(args: { billId: string; by: string }): Promise<BillView> {

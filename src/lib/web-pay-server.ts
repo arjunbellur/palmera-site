@@ -13,14 +13,13 @@ import { adminDb } from '@/lib/firebase-admin'
 import { stripeClient } from '@/lib/marketplace-server'
 import { rateFor } from '@/lib/commission'
 import { DEFAULT_COMMISSION_RATE } from '@/lib/money'
-import { MIN_XOF, WebPayError, cleanBuyer, priceCart, usdMinor, webGroups, type Buyer, type PricedLine, type WebGroup } from '@/lib/web-pay'
+import { MIN_XOF, WebPayError, billShares, cleanBuyer, priceCart, usdMinor, webGroups, type Buyer, type PricedLine, type WebGroup } from '@/lib/web-pay'
 import { toWebEvent } from '@/lib/web-events'
 
 type Doc = FirebaseFirestore.DocumentData
 const SITE = 'https://www.palmeraexp.com'
 const PAY = 'web_payments'
 const HOLD_MS = 35 * 60_000
-export const LINK_HOURS = [24, 48, 168] as const
 const notFound = () => new WebPayError('This link is not valid.', 404, 'Ce lien n’est pas valide.')
 
 export async function webPayLive(): Promise<boolean> { return (await adminDb().collection('config').doc('features').get()).data()?.webPay === true }
@@ -31,50 +30,92 @@ export async function setWebPayLive(on: boolean, by: string): Promise<boolean> {
 }
 const needLive = async () => { if (!(await webPayLive())) throw new WebPayError('Paying on the web is not open yet.', 409, 'Le paiement en ligne n’est pas encore ouvert.') }
 
-// ── A bill's pay link ───────────────────────────────────────────────────────
+// ── A bill's pay links ──────────────────────────────────────────────────────
+// One person on the bill (or nobody named): one link for all of it, in
+// `webLink`. Several: one link each for their own share, in
+// `webLink.people[payerId]`. A link works until it is paid or the bill is
+// cancelled. While only some have paid, the stored status stays "draft", so
+// the app never collects the rest a second time.
 export type LinkState = 'waiting' | 'paid' | 'expired' | 'cancelled'
-export function linkState(d: Doc, now = Date.now()): LinkState | null {
-  const w = d.webLink; if (!w?.token) return null
-  if (w.paidAt) return 'paid'
-  if (d.status === 'cancelled' || w.cancelledAt) return 'cancelled'
-  return (w.expiresAt?.toMillis?.() ?? 0) < now ? 'expired' : 'waiting'
+/** One link: where it is kept, what it asks for. `payerId` null = the whole bill. */
+interface Slot { payerId: string | null; path: string; w: Doc; amount: number; name: string; lines: PricedLine[] }
+const priced = (name: string, price: number, quantity: number): PricedLine => ({ optionId: '', groupId: '', name, price, quantity })
+export function billSlots(d: Doc): Slot[] {
+  const w = d.webLink as Doc | undefined
+  if (!w) return []
+  if (w.people) return (billShares(d) ?? []).filter((s) => w.people[s.payerId]?.token).map((s) => ({ payerId: s.payerId, path: `webLink.people.${s.payerId}`, w: w.people[s.payerId], amount: s.amount, name: s.name, lines: s.lines.map((l) => priced(l.name, l.price, l.quantity)) }))
+  return w.token ? [{ payerId: null, path: 'webLink', w, amount: Number(d.total) || 0, name: '', lines: (d.lines || []).map((l: Doc) => priced(String(l.description), Number(l.unitPrice) || 0, Number(l.qty) || 1)) }] : []
 }
-/** Make, or renew, the link of a bill. Same link again while it is good. */
-export async function makeBillLink(billId: string, by: string, hours: unknown): Promise<void> {
-  await needLive()
-  const h = LINK_HOURS.find((x) => x === Number(hours)) ?? 48
+export function slotState(d: Doc, w: Doc, now = Date.now()): LinkState {
+  if (w.paidAt) return 'paid'
+  if (d.status === 'cancelled' || d.webLink?.cancelledAt) return 'cancelled'
+  const until = w.expiresAt?.toMillis?.() ?? null // only links made before Dec 25 have an end
+  return until !== null && until < now ? 'expired' : 'waiting'
+}
+/** The bill's links taken together: paid once every one of them is. */
+export function linkState(d: Doc, now = Date.now()): LinkState | null {
+  const all = billSlots(d).map((s) => slotState(d, s.w, now))
+  return all.length ? all.find((x) => x !== 'paid') ?? 'paid' : null
+}
+const newToken = () => randomBytes(18).toString('base64url')
+
+/** Make the links of a bill. A link already out stays the same while it is good. */
+export async function makeBillLink(billId: string, by: string): Promise<void> { await needLive(); await linkBill(billId, by) }
+async function linkBill(billId: string, by: string): Promise<void> {
   const ref = adminDb().collection('bills').doc(billId)
   await adminDb().runTransaction(async (tx) => {
     const d = (await tx.get(ref)).data()
     if (!d) throw new WebPayError('that bill does not exist', 404)
     if (d.status !== 'draft') throw new WebPayError(d.status === 'paid' ? 'this bill is already paid' : d.status === 'cancelled' ? 'a cancelled bill has no link' : 'this bill was sent in the app, so it is paid there')
+    if (Number(d.paidTotal) > 0) throw new WebPayError('someone has already paid on this bill, so its links stay as they are')
     if (d.instalments?.length) throw new WebPayError('a link is paid in one go: set the payment to "in full" first')
-    if (!(Number(d.total) >= MIN_XOF)) throw new WebPayError(`a card payment needs at least ${MIN_XOF} XOF`)
-    const token = linkState(d) === 'waiting' ? d.webLink.token : randomBytes(18).toString('base64url')
-    tx.update(ref, { webLink: { ...(token === d.webLink?.token ? d.webLink : {}), token, createdBy: by, expiresAt: new Date(Date.now() + h * 3600_000) }, updatedAt: FieldValue.serverTimestamp() })
+    const shares = billShares(d), old = (d.webLink ?? {}) as Doc
+    const keep = (w: Doc | undefined): Doc => (w?.token && slotState(d, w) === 'waiting' ? { ...w, expiresAt: null } : { token: newToken() })
+    if (!shares) {
+      if (!(Number(d.total) >= MIN_XOF)) throw new WebPayError(`a card payment needs at least ${MIN_XOF} XOF`)
+      const { people: _people, ...one } = old
+      void _people
+      tx.update(ref, { webLink: { ...keep(one), createdBy: by }, webTokens: [], updatedAt: FieldValue.serverTimestamp() })
+      return
+    }
+    if (!shares.length) throw new WebPayError('add at least one line with a price first')
+    const small = shares.find((s) => s.amount < MIN_XOF)
+    if (small) throw new WebPayError(`a card payment needs at least ${MIN_XOF} XOF: ${small.name} has ${small.amount}`)
+    const people = Object.fromEntries(shares.map((s) => [s.payerId, keep(old.people?.[s.payerId])]))
+    tx.update(ref, { webLink: { people, createdBy: by }, webTokens: Object.values(people).map((w) => w.token), updatedAt: FieldValue.serverTimestamp() })
   })
 }
-/** Before a bill changes or is cancelled: close the payment page someone may
- *  have open, and refuse if they have just paid. */
+/** After a bill with links changed: the same people keep their link, new ones
+ *  get one. If it can no longer be paid by link, the links close. */
+export async function relinkBill(billId: string, by: string): Promise<void> {
+  try { await linkBill(billId, by) } catch (e) { if (!(e instanceof WebPayError)) throw e; await adminDb().collection('bills').doc(billId).update({ 'webLink.cancelledAt': new Date() }) }
+}
+/** Before a bill changes, is sent in the app or is cancelled: close the
+ *  payment pages people may have open, and refuse if someone has just paid. */
 export async function releaseBill(billId: string): Promise<void> {
   const d = (await adminDb().collection('bills').doc(billId).get()).data()
-  const id = d?.webLink?.paymentId as string | undefined
-  if (id && !d!.webLink.paidAt && (await closePayment(id)) === 'paid') throw new WebPayError('this bill has just been paid')
+  const w = d?.webLink as Doc | undefined
+  const open = [w, ...Object.values((w?.people ?? {}) as Record<string, Doc>)].flatMap((x) => (x?.paymentId && !x.paidAt ? [String(x.paymentId)] : []))
+  const ends = await Promise.all(open.map(closePayment))
+  if (ends.includes('paid')) throw new WebPayError('this bill has just been paid')
 }
 
 async function billByToken(token: string) {
   if (!/^[A-Za-z0-9_-]{24}$/.test(token)) throw notFound()
-  const snap = await adminDb().collection('bills').where('webLink.token', '==', token).limit(1).get()
-  if (snap.empty) throw notFound()
-  return { id: snap.docs[0].id, ref: snap.docs[0].ref, d: snap.docs[0].data() }
+  const bills = adminDb().collection('bills')
+  const [one, many] = await Promise.all([bills.where('webLink.token', '==', token).limit(1).get(), bills.where('webTokens', 'array-contains', token).limit(1).get()])
+  const snap = one.docs[0] ?? many.docs[0]
+  const slot = snap && billSlots(snap.data()).find((s) => s.w.token === token)
+  if (!snap || !slot) throw notFound()
+  return { id: snap.id, ref: snap.ref, d: snap.data(), slot }
 }
-export interface BillPage { state: LinkState; business: string; logo: string | null; title: string; number: string; note: string; startDate: string | null; endDate: string | null; lines: { description: string; qty: number; amount: number }[]; total: number; tier: string | null; paymentId: string | null }
+export interface BillPage { state: LinkState; business: string; logo: string | null; title: string; number: string; note: string; person: string; startDate: string | null; endDate: string | null; lines: { description: string; qty: number; amount: number }[]; total: number; tier: string | null; paymentId: string | null }
 export async function billPage(token: string): Promise<BillPage> {
-  const { d } = await billByToken(token)
+  const { d, slot } = await billByToken(token)
   const db = adminDb()
   const [co, ex] = await Promise.all([db.collection('companies').doc(String(d.companyId)).get(), d.experienceId ? db.collection('experiences').doc(String(d.experienceId)).get() : null])
-  return { state: linkState(d)!, business: String(d.companyName || ''), logo: co.data()?.logo || null, title: String(d.title || ''), number: String(d.number || ''), note: String(d.note || ''), startDate: d.startDate ?? null, endDate: d.endDate ?? null,
-    lines: (d.lines || []).map((l: Doc) => ({ description: String(l.description), qty: Number(l.qty) || 1, amount: (Number(l.unitPrice) || 0) * (Number(l.qty) || 1) })), total: Number(d.total) || 0, tier: ex?.data()?.cancellationPolicy?.tier ?? null, paymentId: d.webLink?.paidAt ? d.webLink.paymentId : null }
+  return { state: slotState(d, slot.w), business: String(d.companyName || ''), logo: co.data()?.logo || null, title: String(d.title || ''), number: String(d.number || ''), note: String(d.note || ''), person: slot.name, startDate: d.startDate ?? null, endDate: d.endDate ?? null,
+    lines: slot.lines.map((l) => ({ description: l.name, qty: l.quantity, amount: l.price * l.quantity })), total: slot.amount, tier: ex?.data()?.cancellationPolicy?.tier ?? null, paymentId: slot.w.paidAt ? slot.w.paymentId : null }
 }
 
 // ── An event ────────────────────────────────────────────────────────────────
@@ -99,7 +140,7 @@ export async function eventCheckout(experienceId: string): Promise<EventPage | n
 }
 
 // ── Starting a payment ──────────────────────────────────────────────────────
-interface NewPayment { kind: 'bill' | 'event'; billId?: string; experienceId: string | null; companyId: string; providerId: string; title: string; business: string; lines: PricedLine[]; guests: number; totalXof: number; back: string; ageConfirmed?: number | null }
+interface NewPayment { kind: 'bill' | 'event'; billId?: string; /** Whose share of the bill. Null = all of it. */ payerId?: string | null; experienceId: string | null; companyId: string; providerId: string; title: string; business: string; lines: PricedLine[]; guests: number; totalXof: number; back: string; ageConfirmed?: number | null }
 async function openPayment(p: NewPayment, buyer: Buyer, lang: 'fr' | 'en', id: string): Promise<string> {
   if (p.totalXof < MIN_XOF) throw new WebPayError(`A card payment needs at least ${MIN_XOF} XOF.`, 400, `Un paiement par carte est possible à partir de ${MIN_XOF} FCFA.`)
   const stripe = stripeClient(), ref = adminDb().collection(PAY).doc(id), unitAmount = usdMinor(p.totalXof)
@@ -127,26 +168,33 @@ const newId = () => randomBytes(18).toString('base64url')
 export async function startBill(token: string, rawBuyer: unknown, lang: 'fr' | 'en'): Promise<string> {
   await needLive()
   const buyer = cleanBuyer(rawBuyer)
-  const { id: billId, ref } = await billByToken(token)
+  const { id: billId, ref, slot: { path } } = await billByToken(token)
   const paymentId = newId()
-  // One payment page at a time: the second person waits for the first.
+  const mine = (d: Doc) => { const s = billSlots(d).find((x) => x.w.token === token); if (!s) throw new WebPayError('This link has changed. Refresh the page.', 409, 'Ce lien a changé. Actualisez la page.'); return s }
+  // One payment page at a time per link: the second person waits for the first.
   const prev = await adminDb().runTransaction(async (tx) => {
-    const d = (await tx.get(ref)).data()!, st = linkState(d)
+    const d = (await tx.get(ref)).data()!, { w } = mine(d), st = slotState(d, w)
+    if (st === 'cancelled') throw new WebPayError('This bill was cancelled.', 410, 'Cette facture a été annulée.')
     if (st === 'paid' || d.status !== 'draft') throw new WebPayError('This bill is already paid.', 409, 'Cette facture est déjà payée.')
     if (st !== 'waiting') throw new WebPayError('This link has expired. Ask for a new one.', 410, 'Ce lien a expiré. Demandez-en un nouveau.')
-    if ((d.webLink.startingAt?.toMillis?.() ?? 0) > Date.now() - 20_000) throw new WebPayError('A payment is already starting. Wait a few seconds.', 409, 'Un paiement est déjà en cours. Patientez quelques secondes.')
-    tx.update(ref, { 'webLink.startingAt': new Date() })
-    return (d.webLink.paymentId as string | undefined) ?? null
+    if ((w.startingAt?.toMillis?.() ?? 0) > Date.now() - 20_000) throw new WebPayError('A payment is already starting. Wait a few seconds.', 409, 'Un paiement est déjà en cours. Patientez quelques secondes.')
+    tx.update(ref, { [`${path}.startingAt`]: new Date() })
+    return (w.paymentId as string | undefined) ?? null
   })
   try {
     if (prev && (await closePayment(prev)) === 'paid') throw new WebPayError('This bill is already paid.', 409, 'Cette facture est déjà payée.')
     // Read again after closing: the bill may have been edited meanwhile.
-    const d = (await ref.get()).data()!
-    if (linkState(d) !== 'waiting') throw new WebPayError('This link has changed. Refresh the page.', 409, 'Ce lien a changé. Actualisez la page.')
-    await ref.update({ 'webLink.paymentId': paymentId })
-    return await openPayment({ kind: 'bill', billId, experienceId: d.experienceId || null, companyId: String(d.companyId), providerId: String(d.providerId), title: String(d.title), business: String(d.companyName || ''), guests: Math.max(1, Number(d.guests) || 1), totalXof: Number(d.total),
-      lines: (d.lines || []).map((l: Doc) => ({ optionId: '', groupId: '', name: String(l.description), price: Number(l.unitPrice) || 0, quantity: Number(l.qty) || 1 })), back: `/pay/${token}` }, buyer, lang, paymentId)
-  } finally { await ref.update({ 'webLink.startingAt': null }).catch(() => {}) }
+    const { d, s } = await adminDb().runTransaction(async (tx) => {
+      const d = (await tx.get(ref)).data()!, s = mine(d)
+      if (d.status !== 'draft' || slotState(d, s.w) !== 'waiting') throw new WebPayError('This link has changed. Refresh the page.', 409, 'Ce lien a changé. Actualisez la page.')
+      tx.update(ref, { [`${path}.paymentId`]: paymentId })
+      return { d, s }
+    })
+    return await openPayment({ kind: 'bill', billId, payerId: s.payerId, experienceId: d.experienceId || null, companyId: String(d.companyId), providerId: String(d.providerId), title: String(d.title), business: String(d.companyName || ''), guests: s.payerId ? 1 : Math.max(1, Number(d.guests) || 1), totalXof: s.amount, lines: s.lines, back: `/pay/${token}` }, buyer, lang, paymentId)
+  } finally {
+    // Never bring back a link that an edit has just removed.
+    await adminDb().runTransaction(async (tx) => { const d = (await tx.get(ref)).data(); if (d && billSlots(d).some((x) => x.w.token === token)) tx.update(ref, { [`${path}.startingAt`]: null }) }).catch(() => {})
+  }
 }
 
 export async function startEvent(input: { experienceId: string; items: unknown; buyer: unknown; ageConfirmed?: unknown; lang: 'fr' | 'en' }): Promise<string> {
@@ -203,13 +251,17 @@ export async function settle(id: string, s: Pick<Stripe.Checkout.Session, 'id' |
     const bill = p.kind === 'bill' ? db.collection('bills').doc(p.billId) : null
     const b = bill ? (await tx.get(bill)).data() : null
     const pi = typeof s.payment_intent === 'string' ? s.payment_intent : s.payment_intent?.id ?? null
+    const slot = b ? billSlots(b).find((x) => x.payerId === (p.payerId ?? null)) : null
     const why = s.id !== p.sessionId ? 'another payment page' : s.amount_total !== p.unitAmount || s.currency !== 'usd' ? 'amount does not match'
-      : p.kind === 'bill' && (!b || b.status !== 'draft' || b.webLink?.paidAt) ? 'the bill was already paid, cancelled or sent' : p.kind === 'bill' && Number(b!.total) !== p.totalXof ? 'the bill changed' : ''
+      : p.kind === 'bill' && (!b || b.status !== 'draft' || slot?.w.paidAt) ? 'the bill was already paid, cancelled or sent' : p.kind === 'bill' && slot?.amount !== p.totalXof ? 'the bill changed' : ''
     if (why) { tx.update(ref, { status: 'review', why, paymentIntentId: pi, paidAt: new Date() }); return { status: 'review', fresh: true, why } }
     const bookingId = `bk-${randomBytes(5).toString('hex').toUpperCase()}`
     tx.create(db.collection('bookings').doc(bookingId), webBooking({ ...p, id }, { bill: b, listing: ex?.data() ?? null, company: co.data() ?? {}, settings: admin.data() ?? null, sessionId: s.id, paymentIntentId: pi, now: new Date() }))
     tx.update(ref, { status: 'paid', paymentIntentId: pi, bookingId, paidAt: new Date() })
-    if (bill) tx.update(bill, { status: 'paid', paidTotal: p.totalXof, bookingId, 'webLink.paidAt': new Date(), 'webLink.paymentId': id, 'webLink.guest': { name: `${p.buyer.firstName} ${p.buyer.lastName}`, phone: p.buyer.phone, email: p.buyer.email }, updatedAt: FieldValue.serverTimestamp() })
+    if (bill) {
+      const paidTotal = (Number(b!.paidTotal) || 0) + p.totalXof
+      tx.update(bill, { ...(paidTotal >= Number(b!.total) ? { status: 'paid' } : {}), paidTotal, bookingId, bookingIds: FieldValue.arrayUnion(bookingId), [`${slot!.path}.paidAt`]: new Date(), [`${slot!.path}.paymentId`]: id, [`${slot!.path}.guest`]: { name: `${p.buyer.firstName} ${p.buyer.lastName}`, phone: p.buyer.phone, email: p.buyer.email }, updatedAt: FieldValue.serverTimestamp() })
+    }
     return { status: 'paid', fresh: true }
   })
   if (out.fresh) await tell(id, out.status, out.why).catch((e) => console.error('web pay: message failed', id, e))

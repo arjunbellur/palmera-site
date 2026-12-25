@@ -69,6 +69,11 @@ day) is the backstop keyed on missing `notified.*` stamps, and sends the
 time-based mails (12h partner reminder, member day-before reminder).
 
 ## Rules sync log
+- 2026-12-25 ⚠ **Bills: one pay link per person (Arjun, 87).** No rules change, nothing breaks in the apps.
+  - One payer: `bills.webLink { token, paymentId, paidAt, guest }` as before. Several: `bills.webLink.people[payerId]` with the same fields, plus `bills.webTokens` (array). Links no longer expire (`expiresAt` absent or null).
+  - Each person's payment is **its own booking** (`billId`, `guestCount: 1`, their share as `bookingTotal`), so each can be refunded alone. `bills.bookingIds` lists them all; `bookingId` is the latest.
+  - ⚠ While only some have paid, `status` stays **`draft`** with `paidTotal` above 0, then becomes `paid`. Please never collect a `draft` bill in the app.
+  - Sending a bill in the app now closes its links (`webLink.cancelledAt`).
 - 2026-12-23: **Two older bookings corrected to 5% (Arjun): `bk-2C0B26C6` and `bk-540A2886`**, with `commissionSet` so the rate stays. Please do not correct them again.
 - 2026-12-23 ⚠ **Paying on the web without an account: bills and events, by card (Arjun 65 and 87, Samson 71 and 94).** Built on the dashboard's own Stripe webhook. OFF until `config/features.webPay` is `true`. No rules change.
   - **Bookings created by us:** written once, already paid: `source: "web"`, `customerId: null`, `customerPhone` (with +), `customerEmail`, `customerName`, `lang`, `newsOk` (agreed to email offers; keep it when you link the account), `status: "confirmed"`, `paidCount: 1`, `payment { provider: "stripe", method: "card", sessionId, paymentIntentId, status: "completed", amountMinor, currency: "usd" }`, `commissionSet`, `webPaymentId`, and `billId` for a bill. A bill for a free amount has **`experienceId: null`**: please make sure nothing assumes it. We send the guest's receipt ourselves; your "created" event alerts the business as usual.

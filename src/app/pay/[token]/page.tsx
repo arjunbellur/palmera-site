@@ -25,6 +25,7 @@ export default async function PayBill({ params }: { params: Promise<{ token: str
         {b.logo && <img src={b.logo} alt="" width={48} height={48} style={{ borderRadius: '50%', objectFit: 'cover' }} />}<span style={{ fontWeight: 600 }}>{b.business}</span>
       </div>
       <div>
+        {b.person && <p style={{ margin: '0 0 0.375rem' }}>{locale === 'fr' ? 'Part de' : 'Share for'} {b.person}</p>}
         <h1 style={{ fontFamily: 'var(--font-serif)', fontSize: 'clamp(1.5rem, 6vw, 2rem)', fontWeight: 500, lineHeight: 1.15, margin: 0, textWrap: 'balance' }}>{b.title}</h1>
         {b.startDate && <p style={{ margin: '0.375rem 0 0' }}>{day(b.startDate)}{b.endDate && b.endDate !== b.startDate ? ` – ${day(b.endDate)}` : ''}</p>}
         {b.note && <p style={{ margin: '0.375rem 0 0' }}>{b.note}</p>}

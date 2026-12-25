@@ -89,6 +89,26 @@ export function priceCart(e: Doc, options: { id: string; o: Doc }[], items: unkn
   return { total, guests, lines }
 }
 
+/** What each person on a bill pays by their own link: the lines given to
+ *  them, and an equal part of the lines given to nobody, to the last franc.
+ *  Null when one person pays the whole bill. */
+export interface BillShare { payerId: string; name: string; amount: number; lines: { name: string; price: number; quantity: number }[] }
+export function billShares(d: Doc): BillShare[] | null {
+  const payers = (Array.isArray(d.payers) ? d.payers : []) as Doc[], lines = (Array.isArray(d.lines) ? d.lines : []) as Doc[]
+  if (payers.length < 2) return null
+  const out: BillShare[] = payers.map((p) => ({ payerId: String(p.id), name: String(p.name || ''), amount: 0, lines: [] }))
+  const give = (s: BillShare, name: string, price: number, quantity: number) => { if (price * quantity > 0) { s.lines.push({ name, price, quantity }); s.amount += price * quantity } }
+  let extra = 0 // whoever is next in turn takes the odd franc
+  for (const l of lines) {
+    const price = num(l.unitPrice), qty = Math.max(1, num(l.qty)), name = String(l.description || ''), who = l.payerId ? out.find((s) => s.payerId === l.payerId) : null
+    if (who) { give(who, name, price, qty); continue }
+    const whole = price * qty, part = Math.floor(whole / out.length), odd = whole - part * out.length
+    out.forEach((s, i) => give(s, `${qty > 1 ? `${qty} × ` : ''}${name} (1/${out.length})`, part + ((i - extra + out.length) % out.length < odd ? 1 : 0), 1))
+    extra = (extra + odd) % out.length
+  }
+  return out.filter((s) => s.amount > 0)
+}
+
 /** Free cancellation, in the words the guest agrees to. */
 export function refundTerms(tier: string | null | undefined, fr: boolean): string {
   const h = ({ flexible: 24, moderate: 48, strict: 72, firm: 120, week: 168, two_weeks: 336, month: 720 } as Record<string, number>)[String(tier)]

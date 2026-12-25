@@ -20,12 +20,12 @@ const TONE: Record<BillStatus, 'neutral' | 'gold' | 'green' | 'alert'> = { draft
 const STR = {
   en: { status: { draft: 'Draft', sent: 'Sent', part_paid: 'Partly paid', paid: 'Paid', cancelled: 'Cancelled' } as Record<BillStatus, string>,
     loading: 'Loading…', titlePh: 'Bill title, for example New Year stay, 21 guests', from: 'From', to: 'To', payBy: 'Pay by', who: 'Who pays', name: 'Name', addPerson: '+ Add a person',
-    lines: 'Lines', desc: 'Description', price: 'Price', qty: 'Quantity', anyone: 'Anyone', addLine: '+ Add a line', send: 'Send bill', link: 'Payment link', inApp: 'Send in the app', sending: 'Sending…', save: 'Save draft', saving: 'Saving…', cancel: 'Cancel',
+    lines: 'Lines', desc: 'Description', price: 'Price', qty: 'Quantity', anyone: 'Anyone', addLine: '+ Add a line', send: 'Send bill', link: 'Payment link', links: 'Payment links', inApp: 'Send in the app', sending: 'Sending…', save: 'Save draft', saving: 'Saving…', cancel: 'Cancel',
     later: 'Sending opens with the next app update.', none: 'No bills yet', count: (n: number) => `${n} bill${n > 1 ? 's' : ''}`, newBill: 'New bill', paying: 'paying', paid: 'paid', edit: 'Edit', sendShort: 'Send',
     cancelBill: 'Cancel bill', cancelling: 'Cancelling…', attach: 'Attach the PDF', attaching: 'Adding…', pdf: 'PDF', removePdf: 'Remove PDF', remove: 'Remove' },
   fr: { status: { draft: 'Brouillon', sent: 'Envoyée', part_paid: 'Payée en partie', paid: 'Payée', cancelled: 'Annulée' } as Record<BillStatus, string>,
     loading: 'Chargement…', titlePh: 'Titre de la facture, ex. Séjour du Nouvel An, 21 personnes', from: 'Du', to: 'Au', payBy: 'À payer avant le', who: 'Qui paie', name: 'Nom', addPerson: '+ Ajouter une personne',
-    lines: 'Lignes', desc: 'Description', price: 'Prix', qty: 'Quantité', anyone: 'Tout le monde', addLine: '+ Ajouter une ligne', send: 'Envoyer la facture', link: 'Lien de paiement', inApp: 'Envoyer dans l’app', sending: 'Envoi…', save: 'Enregistrer le brouillon', saving: 'Enregistrement…', cancel: 'Annuler',
+    lines: 'Lignes', desc: 'Description', price: 'Prix', qty: 'Quantité', anyone: 'Tout le monde', addLine: '+ Ajouter une ligne', send: 'Envoyer la facture', link: 'Lien de paiement', links: 'Liens de paiement', inApp: 'Envoyer dans l’app', sending: 'Envoi…', save: 'Enregistrer le brouillon', saving: 'Enregistrement…', cancel: 'Annuler',
     later: 'L’envoi ouvrira avec la prochaine mise à jour de l’app.', none: 'Aucune facture', count: (n: number) => `${n} facture${n > 1 ? 's' : ''}`, newBill: 'Nouvelle facture', paying: 'payeurs', paid: 'payé', edit: 'Modifier', sendShort: 'Envoyer',
     cancelBill: 'Annuler la facture', cancelling: 'Annulation…', attach: 'Joindre le PDF', attaching: 'Ajout…', pdf: 'PDF', removePdf: 'Retirer le PDF', remove: 'Retirer' },
 }
@@ -104,8 +104,8 @@ export default function BillsPanel({ companyId, api = '/api/admin/bills', locale
   // ── Editor ────────────────────────────────────────────────────────────────
   if (draft) {
     // A bill already sent in the app is paid there, and a link is paid in one go.
-    const was = bills.find((b) => b.id === draft.billId)?.status
-    const linkable = webPay && !draft.inst.length && (!was || was === 'draft')
+    const was = bills.find((b) => b.id === draft.billId)
+    const linkable = webPay && !draft.inst.length && (!was || was.status === 'draft')
     const set = (patch: Partial<Draft>) => setDraft({ ...draft, ...patch })
     const setPayer = (i: number, patch: Partial<Payer>) => set({ payers: draft.payers.map((p, k) => (k === i ? { ...p, ...patch } : p)) })
     const setLine = (i: number, patch: Partial<Line>) => set({ lines: draft.lines.map((l, k) => (k === i ? { ...l, ...patch } : l)) })
@@ -185,8 +185,8 @@ export default function BillsPanel({ companyId, api = '/api/admin/bills', locale
         </div>
         {error && <p role="alert" style={{ ...faint, color: 'var(--pf-alert)', margin: '12px 0 0' }}>{error}</p>}
         <div style={{ display: 'flex', gap: '10px', alignItems: 'center', marginTop: '16px', flexWrap: 'wrap' }}>
-          {linkable && <PrimaryButton onClick={() => save('link')} disabled={!!busy}>{busy === 'link' ? '…' : S.link}</PrimaryButton>}
-          {canSend && (linkable ? <GhostButton onClick={() => save('send')} disabled={!!busy}>{busy === 'send' ? S.sending : S.inApp}</GhostButton>
+          {linkable && <PrimaryButton onClick={() => save('link')} disabled={!!busy}>{busy === 'link' ? '…' : draft.payers.filter((p) => p.name.trim()).length > 1 ? S.links : S.link}</PrimaryButton>}
+          {canSend && was?.web?.state !== 'waiting' && (linkable ? <GhostButton onClick={() => save('send')} disabled={!!busy}>{busy === 'send' ? S.sending : S.inApp}</GhostButton>
             : <PrimaryButton onClick={() => save('send')} disabled={!!busy}>{busy === 'send' ? S.sending : S.send}</PrimaryButton>)}
           {canSend || linkable ? <GhostButton onClick={() => save()} disabled={!!busy}>{busy === 'save' ? S.saving : S.save}</GhostButton>
             : <PrimaryButton onClick={() => save()} disabled={!!busy}>{busy === 'save' ? S.saving : S.save}</PrimaryButton>}
@@ -271,7 +271,7 @@ export default function BillsPanel({ companyId, api = '/api/admin/bills', locale
                 ))}
                 <div style={{ display: 'flex', gap: '8px', marginTop: '14px', flexWrap: 'wrap', alignItems: 'center' }}>
                   {b.status === 'draft' && <PrimaryButton onClick={() => { setError(''); setDraft(fromBill(b)) }}>{S.edit}</PrimaryButton>}
-                  {b.status === 'draft' && canSend && <GhostButton onClick={() => act('send', b.id)} disabled={!!busy}>{busy === 'send' + b.id ? S.sending : webPay ? S.inApp : S.sendShort}</GhostButton>}
+                  {b.status === 'draft' && canSend && b.web?.state !== 'waiting' && <GhostButton onClick={() => act('send', b.id)} disabled={!!busy}>{busy === 'send' + b.id ? S.sending : webPay ? S.inApp : S.sendShort}</GhostButton>}
                   {b.status === 'sent' && b.paidTotal === 0 && <GhostButton onClick={() => { setError(''); setDraft(fromBill(b)) }}>{S.edit}</GhostButton>}
                   {(b.status === 'draft' || b.status === 'sent') && b.paidTotal === 0 && <GhostButton tone="alert" onClick={() => act('cancel', b.id)} disabled={!!busy}>{busy === 'cancel' + b.id ? S.cancelling : S.cancelBill}</GhostButton>}
                   {b.pdfUrl && <a href={b.pdfUrl} target="_blank" rel="noreferrer" style={{ ...faint, color: 'var(--pf-gold)', textDecoration: 'none', marginLeft: 'auto' }}>{S.pdf} ↗</a>}
