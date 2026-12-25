@@ -16,6 +16,7 @@ import { useAdmin } from '../AdminContext'
 import { docDate, isRealBooking, startOfMonth, sumField, bucketByPeriod } from '@/lib/analytics'
 import { ScreenHeader, Chip, Skeleton, Money, EmptyState, Disclosure, card, eyebrow, SearchInput, type Tone } from '@/components/partner/ui'
 import { BarChart, RankPills, Donut } from '@/components/charts'
+import MoneyOverview from '@/components/admin/MoneyOverview'
 import { FilterChip, inputStyle, formatDate, glass } from '../ui'
 import type { Booking, BookingStatus, Company, AppProfile, CompanyPayoutProfile } from '@/lib/schema'
 import { Wallet, CalendarDays, Undo2, Users } from 'lucide-react'
@@ -207,14 +208,15 @@ function AdminMoney() {
           {data!.noRate.map((c) => <a key={c.id} href={`/admin/companies/${c.id}?tab=admin`} style={{ fontFamily: 'var(--font-sans)', fontSize: '13px', color: 'var(--pf-text)' }}>{c.name}</a>)}
         </div>
       )}
+      <MoneyOverview bookings={counted} names={coName} />
       {/* The money position — how it actually flows: guests pay the full
           amount into Palmera's Stripe; Palmera keeps its commission; the net
           is owed to partners once the experience is delivered. */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 13rem), 1fr))', gap: '12px' }}>
         <div className="pf-glass pf-glass-gold" style={glass}>
-          <div style={eyebrow}>Collected in Stripe</div>
+          <div style={eyebrow}>Collected · all time</div>
           <div style={{ marginTop: '8px' }}><Money amount={fmt(collectedAll)} size={30} /></div>
-          <div style={{ fontFamily: 'var(--font-sans)', fontSize: '10.5px', color: 'var(--pf-muted)', marginTop: '8px' }}>all paid bookings · delivered + upcoming</div>
+          <div style={{ fontFamily: 'var(--font-sans)', fontSize: '10.5px', color: 'var(--pf-muted)', marginTop: '8px' }}>card and mobile money · delivered + upcoming</div>
         </div>
         <div className="pf-glass pf-glass-gold" style={glass}>
           <div style={eyebrow}>Palmera keeps · delivered</div>
@@ -514,7 +516,7 @@ function AdminMoney() {
           <span style={{ color: 'var(--pf-faint)', fontSize: '11px' }}>→</span>
           <input type="date" value={to} onChange={(e) => setParam('to', e.target.value)} style={{ ...inputStyle, width: 'auto' }} />
           {(status !== 'all' || co !== 'all' || from || to) && (
-            <button onClick={() => router.replace(pathname, { scroll: false })} style={{ background: 'transparent', border: 'none', color: 'var(--pf-gold)', fontFamily: 'var(--font-sans)', fontSize: '11px', cursor: 'pointer', textDecoration: 'underline', padding: 0 }}>Clear</button>
+            <button onClick={() => { const q = new URLSearchParams(searchParams.toString()); for (const k of ['status', 'co', 'from', 'to']) q.delete(k); router.replace(q.size ? `${pathname}?${q}` : pathname, { scroll: false }) }} style={{ background: 'transparent', border: 'none', color: 'var(--pf-gold)', fontFamily: 'var(--font-sans)', fontSize: '11px', cursor: 'pointer', textDecoration: 'underline', padding: 0 }}>Clear</button>
           )}
           <span style={{ marginLeft: 'auto', fontFamily: 'var(--font-sans)', fontSize: '10.5px', color: 'var(--pf-faint)' }}>
             {rows.length} of {bookings.length}{orphans > 0 ? ` · ${orphans} malformed doc(s) hidden` : ''}
