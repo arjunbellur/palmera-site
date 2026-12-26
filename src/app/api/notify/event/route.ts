@@ -30,6 +30,7 @@ import {
   bearerMatches, isRealBooking, isUnpaidCheckoutStub, logIsTerminal,
   memberAddress, memberMailAllowed, partnerAddress, partnerOptedOut, memberLang, partnerLang,
 } from '@/lib/notify'
+import { sweepMobileMoney } from '@/lib/web-pay-server'
 import { alertRefundsDue } from '@/lib/refund-alerts'
 import { refundOutcome } from '@/lib/refunds'
 import { applyCommission } from '@/lib/commission-server'
@@ -131,10 +132,12 @@ export async function POST(req: NextRequest) {
   const attendeeUid = typeof body?.uid === 'string' && /^[A-Za-z0-9_-]{4,128}$/.test(body.uid) ? body.uid : null
   if (event === 'attendee_joined' && !attendeeUid) return NextResponse.json({ ok: false, error: 'bad request: attendee_joined needs { uid }' }, { status: 400 })
 
+  if (!dry) after(() => sweepMobileMoney().catch(() => {})) // a web Wave / Orange Money payment whose call to us was lost
+
   // A refund the processor did not send: tell the admins now. The alert
   // reads the bookings itself, so a replayed or wrong call sends nothing.
   if (event === 'refund_failed') {
-    try {
+  try {
       const refunds = await alertRefundsDue(adminDb(), { dry })
       return NextResponse.json({ ok: true, dry, bookingId, event, refunds })
     } catch (e) {

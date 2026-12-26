@@ -47,13 +47,14 @@ export default function BillsPanel({ companyId, api = '/api/admin/bills', locale
   const [bills, setBills] = useState<BillView[] | null>(null)
   const [canSend, setCanSend] = useState(false)
   const [webPay, setWebPay] = useState(false)
+  const [webMobile, setWebMobile] = useState(false)
   const [draft, setDraft] = useState<Draft | null>(null)
   const [open, setOpen] = useState<string | null>(null)
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
 
-  const load = () => adminApi<{ bills: BillView[]; canSend: boolean; webPay: boolean }>('GET', `${api}?companyId=${encodeURIComponent(companyId)}`)
-    .then((r) => { setBills(r.bills); setCanSend(r.canSend); setWebPay(r.webPay) }).catch((e) => { setBills([]); setError((e as Error).message) })
+  const load = () => adminApi<{ bills: BillView[]; canSend: boolean; webPay: boolean; webMobile: boolean }>('GET', `${api}?companyId=${encodeURIComponent(companyId)}`)
+    .then((r) => { setBills(r.bills); setCanSend(r.canSend); setWebPay(r.webPay); setWebMobile(r.webMobile) }).catch((e) => { setBills([]); setError((e as Error).message) })
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { load() }, [companyId])
 
@@ -224,6 +225,11 @@ export default function BillsPanel({ companyId, api = '/api/admin/bills', locale
       {canSwitch && (
         <label style={{ display: 'flex', alignItems: 'center', gap: '10px', margin: '0 0 14px', fontFamily: 'var(--font-sans)', fontSize: '13px', color: 'var(--pf-muted)' }}>
           <Switch label="Card payments on the website" on={webPay} onChange={async (on) => { try { setWebPay((await adminApi<{ webPay: boolean }>('POST', api, { action: 'web_pay', on })).webPay) } catch (e) { setError((e as Error).message) } }} />Card payments on the website (pay links and events, all businesses)
+        </label>
+      )}
+      {canSwitch && webPay && (
+        <label style={{ display: 'flex', alignItems: 'center', gap: '10px', margin: '0 0 14px', fontFamily: 'var(--font-sans)', fontSize: '13px', color: 'var(--pf-muted)' }}>
+          <Switch label="Wave and Orange Money on the website" on={webMobile} onChange={async (on) => { try { setWebMobile((await adminApi<{ webMobile: boolean }>('POST', api, { action: 'web_mobile', on })).webMobile) } catch (e) { setError((e as Error).message) } }} />Wave and Orange Money on the website (all businesses)
         </label>
       )}
       {canSwitch && <BankForm api={api} />}

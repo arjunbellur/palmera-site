@@ -5,7 +5,7 @@
 //   GET  ?companyId=…                the business's bills, newest first
 //   POST { action: create | update | send | cancel | remove_pdf, … }
 //   POST multipart: billId, file     attach the facture as a PDF
-import { makeBillLink, setWebPayLive, webPayLive } from '@/lib/web-pay-server'
+import { makeBillLink, mobileMoneyLive, setMobileMoneyLive, setWebPayLive, webPayLive } from '@/lib/web-pay-server'
 import { WebPayError } from '@/lib/web-pay'
 import { NextRequest, NextResponse } from 'next/server'
 import { BillError, billCompany, billsLive, setBillsLive, cancelBill, createBill, getBill, listBills, sendBill, setBillPdf, updateBill, getBankDetails, setBankDetails, bankTransferLive, setBankTransferLive } from '@/lib/bills'
@@ -24,8 +24,8 @@ export async function billsGet(req: NextRequest, who: (req: NextRequest) => Prom
     if (!caller) return fail(401, 'unauthorized')
     const companyId = req.nextUrl.searchParams.get('companyId') || ''
     if (!companyId || !(await caller.allowed(companyId))) return fail(403, 'This business is not yours to manage.')
-    const [bills, live, webPay] = await Promise.all([listBills(companyId), billsLive(), webPayLive()])
-    return NextResponse.json({ ok: true, bills, canSend: live, webPay })
+    const [bills, live, webPay, webMobile] = await Promise.all([listBills(companyId), billsLive(), webPayLive(), mobileMoneyLive()])
+    return NextResponse.json({ ok: true, bills, canSend: live, webPay, webMobile })
   } catch (e) { return caught(e, 'GET') }
 }
 
@@ -56,6 +56,10 @@ export async function billsPost(req: NextRequest, who: (req: NextRequest) => Pro
     if (action === 'web_pay') {
       if (!caller.admin) return fail(403, 'Only Palmera can change this.')
       return NextResponse.json({ ok: true, webPay: await setWebPayLive(body.on === true, by) })
+    }
+    if (action === 'web_mobile') {
+      if (!caller.admin) return fail(403, 'Only Palmera can change this.')
+      return NextResponse.json({ ok: true, webMobile: await setMobileMoneyLive(body.on === true, by) })
     }
     if (action === 'web_link') {
       await own(billId)

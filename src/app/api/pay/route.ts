@@ -3,12 +3,12 @@
 //   POST { token, buyer, method?, lang }                         → { url }   a bill
 //   POST { experienceId, items, buyer, ageConfirmed, method?, lang } → { url }   an event
 //   GET  ?payment=<id>                                           → { status, … }
-import { NextRequest, NextResponse } from 'next/server'
+import { NextRequest, NextResponse, after } from 'next/server'
 import { WebPayError } from '@/lib/web-pay'
-import { refreshPayment, startBill, startEvent } from '@/lib/web-pay-server'
+import { refreshPayment, startBill, startEvent, sweepMobileMoney } from '@/lib/web-pay-server'
 
 export const dynamic = 'force-dynamic'
-export const maxDuration = 30
+export const maxDuration = 60
 const answer = (e: unknown, fr: boolean) => {
   if (e instanceof WebPayError) return NextResponse.json({ ok: false, error: fr ? e.fr : e.message }, { status: e.status })
   console.error('pay failed:', e)
@@ -20,6 +20,7 @@ export async function POST(req: NextRequest) {
   try {
     const url = typeof b.token === 'string' ? await startBill(b.token, b.buyer, lang, b.method)
       : await startEvent({ experienceId: String(b.experienceId ?? ''), items: b.items, buyer: b.buyer, ageConfirmed: b.ageConfirmed, method: b.method, lang })
+    after(() => sweepMobileMoney().catch(() => {}))
     return NextResponse.json({ ok: true, url })
   } catch (e) { return answer(e, lang === 'fr') }
 }

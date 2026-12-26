@@ -21,6 +21,8 @@ function Checkout({ locale, total, business, mobile, request, ready = true }: { 
   const [method, setMethod] = useState<PayMethod>('card')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  // Coming back from the payment page with the back button.
+  useEffect(() => { const f = (e: PageTransitionEvent) => { if (e.persisted) setBusy(false) }; window.addEventListener('pageshow', f); return () => window.removeEventListener('pageshow', f) }, [])
   const input = (k: keyof typeof b, label: string, more: React.InputHTMLAttributes<HTMLInputElement>) => (
     <label style={{ ...text, fontSize: '0.875rem', display: 'grid', gap: '0.3125rem' }}>{label}<input required style={field} value={b[k]} onChange={(e) => setB({ ...b, [k]: e.target.value })} {...more} /></label>
   )
@@ -112,7 +114,7 @@ export function WaitForPayment({ id, label }: { id: string; label: string }) {
   useEffect(() => {
     let n = 0
     const t = setInterval(async () => {
-      if (++n > 40) return clearInterval(t)
+      if (++n > 100) return clearInterval(t)
       const r = await fetch(`/api/pay?payment=${id}`, { cache: 'no-store' }).then((x) => x.json()).catch(() => null) as { status?: string } | null
       if (r?.status && r.status !== 'open') window.location.reload()
     }, 3000)

@@ -32,6 +32,11 @@ export async function setWebPayLive(on: boolean, by: string): Promise<boolean> {
 }
 /** Wave and Orange Money on the web. On, unless `config/features.webMobileMoney` is false. */
 export async function mobileMoneyLive(): Promise<boolean> { return !!process.env.NOTIFY_SECRET && (await adminDb().collection('config').doc('features').get()).data()?.webMobileMoney !== false }
+export async function setMobileMoneyLive(on: boolean, by: string): Promise<boolean> {
+  await adminDb().collection('config').doc('features').set({ webMobileMoney: on }, { merge: true })
+  await adminDb().collection('admin_actions').add({ kind: 'web_mobile_money_set', by, on, at: new Date() })
+  return mobileMoneyLive()
+}
 const needLive = async () => { if (!(await webPayLive())) throw new WebPayError('Paying on the web is not open yet.', 409, 'Le paiement en ligne n’est pas encore ouvert.') }
 
 // ── A bill's pay links ──────────────────────────────────────────────────────
@@ -152,7 +157,7 @@ async function openMobile(ref: FirebaseFirestore.DocumentReference, id: string, 
   try {
     const r = await fetch(MOBILE_URL, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${process.env.NOTIFY_SECRET}` }, body: JSON.stringify({ paymentId: id, channel, phone }), signal: AbortSignal.timeout(25_000) })
     const j = await r.json().catch(() => null) as { ok?: boolean; payUrl?: string; amountXof?: number } | null
-    if (r.ok && j?.payUrl && /^https:\/\//.test(j.payUrl)) return j.payUrl
+    if (r.ok && j?.payUrl && /^https:\/\//.test(j.payUrl)) { await ref.update({ payUrl: j.payUrl }).catch(() => {}); return j.payUrl }
     rejected = r.status >= 400 && r.status < 500
     throw new Error(`HTTP ${r.status}`)
   } catch (e) {
@@ -207,11 +212,13 @@ export async function startBill(token: string, rawBuyer: unknown, lang: 'fr' | '
     if (st === 'cancelled') throw new WebPayError('This bill was cancelled.', 410, 'Cette facture a été annulée.')
     if (st === 'paid' || d.status !== 'draft') throw new WebPayError('This bill is already paid.', 409, 'Cette facture est déjà payée.')
     if (st !== 'waiting') throw new WebPayError('This link has expired. Ask for a new one.', 410, 'Ce lien a expiré. Demandez-en un nouveau.')
-    if ((w.startingAt?.toMillis?.() ?? 0) > Date.now() - 20_000) throw new WebPayError('A payment is already starting. Wait a few seconds.', 409, 'Un paiement est déjà en cours. Patientez quelques secondes.')
+    if ((w.startingAt?.toMillis?.() ?? 0) > Date.now() - 40_000) throw new WebPayError('A payment is already starting. Wait a few seconds.', 409, 'Un paiement est déjà en cours. Patientez quelques secondes.')
     tx.update(ref, { [`${path}.startingAt`]: new Date() })
     return (w.paymentId as string | undefined) ?? null
   })
   try {
+    const same = prev ? await reopen(prev, method, buyer) : null
+    if (same) return same
     if (prev && (await closePayment(prev)) === 'paid') throw new WebPayError('This bill is already paid.', 409, 'Cette facture est déjà payée.')
     // Read again after closing: the bill may have been edited meanwhile.
     const { d, s } = await adminDb().runTransaction(async (tx) => {
@@ -230,15 +237,20 @@ export async function startBill(token: string, rawBuyer: unknown, lang: 'fr' | '
 export async function startEvent(input: { experienceId: string; items: unknown; buyer: unknown; ageConfirmed?: unknown; method?: unknown; lang: 'fr' | 'en' }): Promise<string> {
   await needLive()
   const buyer = cleanBuyer(input.buyer), method = await methodFor(input.method, buyer)
+  // A burst of attempts from one phone would hold every seat.
+  const mine = await adminDb().collection(PAY).where('buyer.phone', '==', buyer.phone).get()
+  const recent = mine.docs.filter((d) => d.data().status === 'open' && (d.data().createdAt?.toMillis?.() ?? 0) > Date.now() - HOLD_MS)
+  if (recent.length >= 6) throw new WebPayError('Too many attempts. Try again in half an hour.', 429, 'Trop d’essais. Réessayez dans une demi-heure.')
+  // Their own earlier attempt first: it must not hold the last table against them.
+  for (const d of recent) if (d.data().experienceId === input.experienceId) {
+    const same = cartKey(d.data().lines) === cartKey(input.items) ? await reopen(d.id, method, buyer) : null
+    if (same) return same
+    await closePayment(d.id)
+  }
   const { e, options, sold, now } = await eventNow(input.experienceId)
   const cart = priceCart(e, options, input.items, sold, now)
   const minAge = Number(e.minAge) > 0 ? Number(e.minAge) : null
   if (minAge && input.ageConfirmed !== true) throw new WebPayError(`Confirm that everyone is ${minAge} or older.`, 400, `Confirmez que tout le monde a au moins ${minAge} ans.`)
-  // A burst of attempts from one phone would hold every seat.
-  const mine = await adminDb().collection(PAY).where('buyer.phone', '==', buyer.phone).get()
-  const recent = mine.docs.filter((d) => d.data().status === 'open' && (d.data().createdAt?.toMillis?.() ?? 0) > now - HOLD_MS)
-  for (const d of recent) if (d.data().experienceId === input.experienceId) await closePayment(d.id)
-  if (recent.length >= 6) throw new WebPayError('Too many attempts. Try again in half an hour.', 429, 'Trop d’essais. Réessayez dans une demi-heure.')
   return openPayment({ kind: 'event', experienceId: input.experienceId, companyId: String(e.companyId), providerId: String(e.providerId), title: String(e.title), business: String(e.provider || ''), lines: cart.lines, guests: cart.guests, totalXof: cart.total, ageConfirmed: minAge, back: `/events/${input.experienceId}` }, buyer, input.lang, newId(), method)
 }
 
@@ -255,6 +267,17 @@ export async function refreshPayment(id: string): Promise<Doc | null> {
   return (await ref.get()).data() ?? null
 }
 const isMobile = (p: Doc) => p.method === 'wave' || p.method === 'orange'
+/** How long a Wave or Orange Money page can still take money (15 minutes at
+ *  pawaPay, and some margin). We cannot close it, so until then nothing else
+ *  may be paid in its place: that is how a guest would pay twice. */
+const MOBILE_OPEN_MS = 17 * 60_000
+export const mobileMsLeft = (p: Doc, now = Date.now()): number => (isMobile(p) && p.status === 'open' ? Math.max(0, (p.createdAt?.toMillis?.() ?? 0) + MOBILE_OPEN_MS - now) : 0)
+const cartKey = (v: unknown) => (Array.isArray(v) ? v as Doc[] : []).filter((x) => Number(x?.quantity) > 0).map((x) => `${x.optionId}:${Number(x.quantity)}`).sort().join('|')
+/** The same guest trying again the same way gets the page they already have. */
+async function reopen(id: string, method: PayMethod, buyer: Buyer): Promise<string | null> {
+  const p = await refreshPayment(id)
+  return p && p.method === method && p.payUrl && mobileMsLeft(p) > 60_000 && p.buyer?.phone === buyer.phone && p.buyer?.email === buyer.email ? String(p.payUrl) : null
+}
 /** Settle a Wave or Orange Money payment from what the app's server wrote.
  *  Their page cannot be closed from here, so money may still arrive on a
  *  payment we gave up on: it is booked if the places are free, else reviewed. */
@@ -284,6 +307,8 @@ async function closePayment(id: string): Promise<'closed' | 'paid'> {
   const p = await refreshPayment(id)
   if (!p) return 'closed'
   if (p.status === 'paid' || p.status === 'review') return 'paid'
+  const left = Math.ceil(mobileMsLeft(p) / 60_000), name = p.method === 'wave' ? 'Wave' : 'Orange Money'
+  if (left) throw new WebPayError(`A payment with ${name} is already open. Finish it, or try again in ${left} min.`, 409, `Un paiement avec ${name} est déjà ouvert. Terminez-le, ou réessayez dans ${left} min.`)
   if (p.status === 'open' && p.sessionId) {
     try { await stripeClient().checkout.sessions.expire(p.sessionId) }
     catch { const again = await refreshPayment(id); if (again?.status === 'paid' || again?.status === 'review') return 'paid' }

@@ -69,6 +69,10 @@ day) is the backstop keyed on missing `notified.*` stamps, and sends the
 time-based mails (12h partner reminder, member day-before reminder).
 
 ## Rules sync log
+- 2026-12-26 **Web Wave and Orange Money: no paying twice (Arjun).** No rules change.
+  - While a Wave or Orange Money page may still take money (17 minutes from the start), the same bill link or event cart cannot open another payment. The same guest gets their existing page back (`web_payments.payUrl`). So please write `mobileMoney.status: "failed"` **as soon as** the guest cancels, it fails or it expires: that is what lets them pay another way at once.
+  - `config/features.webMobileMoney` now has a switch in Admin > Bills. Off stops new payments; ones already open still book.
+  - **Please confirm:** (1) the web checkout expires after 15 minutes; (2) you call `/api/pay/mobile-money` again when it answers 5xx; (3) refunds work on these bookings while `customerId` is null.
 - 2026-12-26 ⚠ **Wave and Orange Money on the web, and notifications in both languages (Arjun, answering Samson 12-26).** No rules change.
   - **`POST /api/pay/mobile-money`** exists (same bearer, `{ paymentId, status }`). We settle from `web_payments/{id}.mobileMoney`, not from the body. Answers 200 when settled, 404 unknown payment, **503 when told `paid` before `mobileMoney.status` is `paid`: please write the record first, and retry on any 5xx**. Safe to repeat. A scheduled job also picks up any paid one we missed.
   - `web_payments.method` = `card | wave | orange`. The booking's `payment` = `{ provider: "pawapay", method, checkoutId, depositId, mmProvider, payerPhone, amountXof, currency: "XOF", status: "completed" }`.
