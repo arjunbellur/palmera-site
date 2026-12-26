@@ -1,7 +1,7 @@
 // Web payments, for anyone holding a link (no account). The rules are in
 // src/lib/web-pay-server.ts; this only carries the request and the answer.
-//   POST { token, buyer, lang }                                  → { url }   a bill
-//   POST { experienceId, items, buyer, ageConfirmed, lang }      → { url }   an event
+//   POST { token, buyer, method?, lang }                         → { url }   a bill
+//   POST { experienceId, items, buyer, ageConfirmed, method?, lang } → { url }   an event
 //   GET  ?payment=<id>                                           → { status, … }
 import { NextRequest, NextResponse } from 'next/server'
 import { WebPayError } from '@/lib/web-pay'
@@ -18,8 +18,8 @@ export async function POST(req: NextRequest) {
   const b = await req.json().catch(() => ({})) as Record<string, unknown>
   const lang = b.lang === 'en' ? 'en' : 'fr'
   try {
-    const url = typeof b.token === 'string' ? await startBill(b.token, b.buyer, lang)
-      : await startEvent({ experienceId: String(b.experienceId ?? ''), items: b.items, buyer: b.buyer, ageConfirmed: b.ageConfirmed, lang })
+    const url = typeof b.token === 'string' ? await startBill(b.token, b.buyer, lang, b.method)
+      : await startEvent({ experienceId: String(b.experienceId ?? ''), items: b.items, buyer: b.buyer, ageConfirmed: b.ageConfirmed, method: b.method, lang })
     return NextResponse.json({ ok: true, url })
   } catch (e) { return answer(e, lang === 'fr') }
 }

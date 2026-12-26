@@ -42,6 +42,7 @@ import {
   memberAddress, memberMailAllowed, partnerAddress, partnerOptedOut,
   memberLang, partnerLang,
 } from '@/lib/notify'
+import { sweepMobileMoney } from '@/lib/web-pay-server'
 import { alertRefundsDue } from '@/lib/refund-alerts'
 import { whatsappBackstop } from '@/lib/whatsapp'
 import { retireDemoListings } from '@/lib/demo-listings'
@@ -248,6 +249,8 @@ export async function POST(req: NextRequest) {
       console.error('refund alert pass failed', e)
       return { due: 0, totalXof: 0, sent: false, fresh: [], failed: (e instanceof Error ? e.message : String(e)).slice(0, 200) }
     })
+    // Wave / Orange Money paid on the website whose confirmation never reached us.
+    const webMobileMoney = await sweepMobileMoney(dry).catch((e) => { console.error('mobile money sweep failed', e); return -1 })
     // ── pass 7: the right commission on any booking whose event was missed ──
     const commission = { fixed: 0, noRate: 0, failed: 0 }
     for (const { id, b } of bookings) {
@@ -256,7 +259,7 @@ export async function POST(req: NextRequest) {
     }
     // ── pass 6: demo listings leave the app by themselves (Dec 21 #61) ──
     const demos = await retireDemoListings(db, { dry, now }).catch((e) => { console.error('demo pass failed', e); return { seen: 0, unpublished: [] as string[], failed: true } })
-    return NextResponse.json({ ok: true, dry, demos, commission, checked: bookings.length, checkedTomorrow: tomorrow.length, sent, reminders, memberReminders, whatsapp, refunds })
+    return NextResponse.json({ ok: true, dry, demos, commission, checked: bookings.length, checkedTomorrow: tomorrow.length, sent, reminders, memberReminders, whatsapp, refunds, webMobileMoney })
   } catch (e) {
     console.error('notify/bookings failed:', e)
     // The reason (no payload, no addresses) so the Actions log says WHY.

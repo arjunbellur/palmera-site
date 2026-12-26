@@ -45,8 +45,11 @@ export default function PushPanel({ api, companyId = '', cities = [], events = [
   const [guests, setGuests] = useState<number | null>(null)
   const [followers, setFollowers] = useState<number | null>(null)
   const [followerList, setFollowerList] = useState<FollowerView[]>([])
-  const [title, setTitle] = useState('')
-  const [body, setBody] = useState('')
+  // One text per language; each member gets the one their app is set to.
+  const [words, setWords] = useState({ fr: { title: '', body: '' }, en: { title: '', body: '' } })
+  const LANGS = locale === 'fr' ? (['fr', 'en'] as const) : (['en', 'fr'] as const)
+  const full = (l: 'fr' | 'en') => !!words[l].title.trim() && !!words[l].body.trim(), empty = (l: 'fr' | 'en') => !words[l].title.trim() && !words[l].body.trim()
+  const wordsOk = (full('fr') || full('en')) && LANGS.every((l) => full(l) || empty(l))
   const [audience, setAudience] = useState(companyId ? 'guests' : 'all')
   const [busy, setBusy] = useState(false)
   // Scheduling and per-event messages: shown once the app's server sends them.
@@ -63,8 +66,8 @@ export default function PushPanel({ api, companyId = '', cities = [], events = [
   const send = async () => {
     setBusy(true); setError('')
     try {
-      const r = await adminApi<{ push: PushView }>('POST', api, { companyId, audience, title, body, ...(audience === 'event' ? { experienceId: eventId } : {}), ...(sendAt ? { sendAt: new Date(sendAt).toISOString() } : {}) })
-      setPushes((p) => [r.push, ...(p || [])]); setTitle(''); setBody(''); setSendAt('')
+      const r = await adminApi<{ push: PushView }>('POST', api, { companyId, audience, titleEn: words.en.title, bodyEn: words.en.body, titleFr: words.fr.title, bodyFr: words.fr.body, ...(audience === 'event' ? { experienceId: eventId } : {}), ...(sendAt ? { sendAt: new Date(sendAt).toISOString() } : {}) })
+      setPushes((p) => [r.push, ...(p || [])]); setWords({ fr: { title: '', body: '' }, en: { title: '', body: '' } }); setSendAt('')
     } catch (e) { setError((e as Error).message) }
     setBusy(false)
   }
@@ -76,10 +79,10 @@ export default function PushPanel({ api, companyId = '', cities = [], events = [
 
   // Palmera's campaign starters by type of place. The text stays editable;
   // the time is only suggested (evening for nightlife, morning for brunch).
-  const [tplLang, setTplLang] = useState<'fr' | 'en'>('fr')
   const applyTemplate = (t: Template) => {
     const place = companyName || "Palmera"
-    setTitle(t[tplLang].title.replace('{place}', place).slice(0, 50)); setBody(t[tplLang].body.replace('{place}', place).slice(0, 150))
+    const fill = (l: 'fr' | 'en') => ({ title: t[l].title.replace('{place}', place).slice(0, 50), body: t[l].body.replace('{place}', place).slice(0, 150) })
+    setWords({ fr: fill('fr'), en: fill('en') })
     if (scheduling) {
       const d = new Date(); d.setHours(t.hour, 0, 0, 0)
       if (d.getTime() < Date.now() + 5 * 60_000) d.setDate(d.getDate() + 1)
@@ -107,13 +110,17 @@ export default function PushPanel({ api, companyId = '', cities = [], events = [
               <button key={t.id} type="button" onClick={() => applyTemplate(t)}
                 style={{ ...faint, padding: '5px 10px', borderRadius: '999px', border: '1px solid var(--pf-border)', background: 'transparent', cursor: 'pointer', color: 'var(--pf-text)' }}>{t.emoji} {t.label}</button>
             ))}
-            <button type="button" onClick={() => setTplLang(tplLang === 'fr' ? 'en' : 'fr')} aria-label="Template language"
-              style={{ ...faint, marginLeft: 'auto', padding: '5px 10px', borderRadius: '999px', border: '1px solid var(--pf-border)', background: 'transparent', cursor: 'pointer' }}>{tplLang.toUpperCase()}</button>
           </div>
         )}
         {/* The message as the phone shows it: the title, then one or two lines. */}
-        <input aria-label={S.title} placeholder={S.title} maxLength={50} value={title} onChange={(e) => setTitle(e.target.value)} style={{ ...f, fontFamily: 'var(--font-display)', fontWeight: 600, fontSize: '15px' }} />
-        <textarea aria-label={S.body} placeholder={S.body} maxLength={150} value={body} onChange={(e) => setBody(e.target.value)} style={{ ...f, marginTop: '8px', height: '72px', resize: 'none' }} />
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 16rem), 1fr))', gap: '14px' }}>
+          {LANGS.map((l) => { const name = l === 'fr' ? 'Français' : 'English', w = words[l], set = (p: Partial<typeof w>) => setWords((c) => ({ ...c, [l]: { ...c[l], ...p } })); return (
+            <div key={l}>
+              <div style={{ ...faint, display: 'flex', justifyContent: 'space-between', marginBottom: '6px' }}><span>{name}</span><span>{w.body.length}/150</span></div>
+              <input aria-label={`${S.title} · ${name}`} lang={l} placeholder={S.title} maxLength={50} value={w.title} onChange={(e) => set({ title: e.target.value })} style={{ ...f, fontFamily: 'var(--font-display)', fontWeight: 600, fontSize: '15px' }} />
+              <textarea aria-label={`${S.body} · ${name}`} lang={l} placeholder={S.body} maxLength={150} value={w.body} onChange={(e) => set({ body: e.target.value })} style={{ ...f, marginTop: '8px', height: '88px', resize: 'none' }} />
+            </div>) })}
+        </div>
         <div style={{ display: 'flex', gap: '10px', alignItems: 'center', marginTop: '12px', flexWrap: 'wrap' }}>
           <span style={faint}>{S.to}</span>
           <select aria-label={S.to} value={audience} onChange={(e) => setAudience(e.target.value)} style={{ ...f, width: 'auto', flex: '1 1 12rem' }}>
@@ -131,8 +138,7 @@ export default function PushPanel({ api, companyId = '', cities = [], events = [
               <input type="datetime-local" value={sendAt} onChange={(e) => setSendAt(e.target.value)} style={{ ...f, width: 'auto', colorScheme: 'dark' }} />
             </label>
           )}
-          <span style={faint}>{body.length}/150</span>
-          <PrimaryButton onClick={send} disabled={busy || !title.trim() || !body.trim() || (audience === 'event' && !eventId)}>{busy ? S.sending : sendAt ? S.schedule : S.send}</PrimaryButton>
+          <PrimaryButton onClick={send} disabled={busy || !wordsOk || (audience === 'event' && !eventId)}>{busy ? S.sending : sendAt ? S.schedule : S.send}</PrimaryButton>
         </div>
         {error && <p role="alert" style={{ ...faint, color: 'var(--pf-alert)', margin: '12px 0 0' }}>{error}</p>}
       </div>
@@ -164,6 +170,7 @@ export default function PushPanel({ api, companyId = '', cities = [], events = [
           <div style={{ flex: 1, minWidth: 0 }}>
             <div style={{ fontFamily: 'var(--font-display)', fontSize: '14px', fontWeight: 600, color: 'var(--pf-text)' }}>{p.title}</div>
             <div style={{ fontFamily: 'var(--font-sans)', fontSize: '12.5px', color: 'var(--pf-muted)', margin: '2px 0 4px' }}>{p.body}</div>
+            {p.en && <div style={{ fontFamily: 'var(--font-sans)', fontSize: '12.5px', color: 'var(--pf-muted)', margin: '2px 0 4px' }}><strong style={{ fontWeight: 600 }}>{p.en.title}</strong> · {p.en.body}</div>}
             <div style={faint}>{audienceLabel(p.audience)}{p.createdAt ? ` · ${new Date(p.createdAt).toLocaleDateString(locale === 'fr' ? 'fr-FR' : 'en-GB', { day: 'numeric', month: 'short' })}` : ''}{p.experienceTitle ? ` · ${p.experienceTitle}` : ''}{p.sendAt && p.status === 'scheduled' ? ` · ${new Date(p.sendAt).toLocaleString(locale === 'fr' ? 'fr-FR' : 'en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}` : ''}{p.sentCount != null ? ` · ${S.reached(p.sentCount)}` : ''}</div>
           </div>
           <Chip tone={TONE[p.status]}>{S.status[p.status]}</Chip>

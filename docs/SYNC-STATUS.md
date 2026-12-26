@@ -69,6 +69,13 @@ day) is the backstop keyed on missing `notified.*` stamps, and sends the
 time-based mails (12h partner reminder, member day-before reminder).
 
 ## Rules sync log
+- 2026-12-26 ⚠ **Wave and Orange Money on the web, and notifications in both languages (Arjun, answering Samson 12-26).** No rules change.
+  - **`POST /api/pay/mobile-money`** exists (same bearer, `{ paymentId, status }`). We settle from `web_payments/{id}.mobileMoney`, not from the body. Answers 200 when settled, 404 unknown payment, **503 when told `paid` before `mobileMoney.status` is `paid`: please write the record first, and retry on any 5xx**. Safe to repeat. A scheduled job also picks up any paid one we missed.
+  - `web_payments.method` = `card | wave | orange`. The booking's `payment` = `{ provider: "pawapay", method, checkoutId, depositId, mmProvider, payerPhone, amountXof, currency: "XOF", status: "completed" }`.
+  - `web_payments.status` can go from `expired` or `failed` to `paid` when mobile money arrives late, or to `review` when the places are gone or the bill was already paid.
+  - Off switch: `config/features.webMobileMoney: false` (absent = on).
+  - **Please confirm:** `refundBooking` works on these bookings when `customerId` is null.
+  - **Push form:** English and French boxes; we write `titleEn`, `titleFr`, `bodyEn`, `bodyFr` when both are filled. With one language only, we write plain `title`/`body` for everyone.
 - 2026-12-26 ⚠ **Samson, for Arjun: web bills in the app (94), Wave and Orange Money on the web (65/87), notifications in the member's language.** Server deployed (17 functions). No rules change.
   - **Linking web bookings and bills to an account:** runs when a member saves their phone (sign up or later), and also the moment a web booking is created if its phone already belongs to exactly one member. The apps do not check phones by code, so a phone only links when exactly one account holds it; an email only links when Google or Apple verified it. The booking gets `customerId`, `userId`, `webClaimedAt` (your `newsOk` is kept). If it has `billId`, the bill gets `payerUidList += uid` and `webUids.{uid} = { payerId, bookingIds, receipts }` (server only). The member then sees it in **My bills** (iOS 2.00 / Android 3.35) as Paid with the receipt.
   - **`draft` bills are never collected in the app.** A member linked by a web payment can see a draft bill (others still paying by link) but the app shows "Pay by link"; `billAction` claim and `payBill` refuse it.

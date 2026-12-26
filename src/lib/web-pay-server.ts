@@ -4,6 +4,8 @@
 //   3. only when Stripe says it is paid is the booking written, once, in the
 //      shape the app's server expects from the web (`source: "web"`, no
 //      `customerId`), so alerts, commission, door and refunds work as usual.
+// Wave and Orange Money: the app's server runs the pawaPay page and writes
+// `mobileMoney` on the payment once pawaPay confirms; we settle from that.
 // Money that arrives and cannot be booked is never dropped: it is marked
 // "review" and Palmera is told. No client rule on these collections.
 import { randomBytes } from 'crypto'
@@ -13,7 +15,7 @@ import { adminDb } from '@/lib/firebase-admin'
 import { stripeClient } from '@/lib/marketplace-server'
 import { rateFor } from '@/lib/commission'
 import { DEFAULT_COMMISSION_RATE } from '@/lib/money'
-import { MIN_XOF, WebPayError, billShares, cleanBuyer, priceCart, usdMinor, webGroups, type Buyer, type PricedLine, type WebGroup } from '@/lib/web-pay'
+import { MIN_XOF, WebPayError, billShares, cleanBuyer, cleanMethod, type PayMethod, priceCart, usdMinor, webGroups, type Buyer, type PricedLine, type WebGroup } from '@/lib/web-pay'
 import { toWebEvent } from '@/lib/web-events'
 
 type Doc = FirebaseFirestore.DocumentData
@@ -28,6 +30,8 @@ export async function setWebPayLive(on: boolean, by: string): Promise<boolean> {
   await adminDb().collection('admin_actions').add({ kind: 'web_pay_set', by, on, at: new Date() })
   return on
 }
+/** Wave and Orange Money on the web. On, unless `config/features.webMobileMoney` is false. */
+export async function mobileMoneyLive(): Promise<boolean> { return !!process.env.NOTIFY_SECRET && (await adminDb().collection('config').doc('features').get()).data()?.webMobileMoney !== false }
 const needLive = async () => { if (!(await webPayLive())) throw new WebPayError('Paying on the web is not open yet.', 409, 'Le paiement en ligne n’est pas encore ouvert.') }
 
 // ── A bill's pay links ──────────────────────────────────────────────────────
@@ -141,11 +145,32 @@ export async function eventCheckout(experienceId: string): Promise<EventPage | n
 
 // ── Starting a payment ──────────────────────────────────────────────────────
 interface NewPayment { kind: 'bill' | 'event'; billId?: string; /** Whose share of the bill. Null = all of it. */ payerId?: string | null; experienceId: string | null; companyId: string; providerId: string; title: string; business: string; lines: PricedLine[]; guests: number; totalXof: number; back: string; ageConfirmed?: number | null }
-async function openPayment(p: NewPayment, buyer: Buyer, lang: 'fr' | 'en', id: string): Promise<string> {
+const MOBILE_URL = 'https://us-central1-palmera-platform.cloudfunctions.net/webMobileMoney'
+/** The page where the guest approves a Wave or Orange Money payment. */
+async function openMobile(ref: FirebaseFirestore.DocumentReference, id: string, channel: 'wave' | 'orange', phone: string): Promise<string> {
+  let rejected = false
+  try {
+    const r = await fetch(MOBILE_URL, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${process.env.NOTIFY_SECRET}` }, body: JSON.stringify({ paymentId: id, channel, phone }), signal: AbortSignal.timeout(25_000) })
+    const j = await r.json().catch(() => null) as { ok?: boolean; payUrl?: string; amountXof?: number } | null
+    if (r.ok && j?.payUrl && /^https:\/\//.test(j.payUrl)) return j.payUrl
+    rejected = r.status >= 400 && r.status < 500
+    throw new Error(`HTTP ${r.status}`)
+  } catch (e) {
+    // No clear answer: a page may exist, so the record stays able to receive money.
+    await ref.update({ status: rejected ? 'failed' : 'expired' }).catch(() => {})
+    console.error('web pay mobile money start failed', id, (e as Error).message)
+    throw new WebPayError('Wave and Orange Money are not answering. Try again, or pay by card.', 502, 'Wave et Orange Money ne répondent pas. Réessayez, ou payez par carte.')
+  }
+}
+async function openPayment(p: NewPayment, buyer: Buyer, lang: 'fr' | 'en', id: string, method: PayMethod): Promise<string> {
   if (p.totalXof < MIN_XOF) throw new WebPayError(`A card payment needs at least ${MIN_XOF} XOF.`, 400, `Un paiement par carte est possible à partir de ${MIN_XOF} FCFA.`)
-  const stripe = stripeClient(), ref = adminDb().collection(PAY).doc(id), unitAmount = usdMinor(p.totalXof)
-  const { back, ...rec } = p
-  await ref.set({ ...rec, buyer, lang, unitAmount, currency: 'usd', status: 'open', sessionId: null, createdAt: new Date() })
+  const ref = adminDb().collection(PAY).doc(id), unitAmount = usdMinor(p.totalXof), { back } = p
+  if (method !== 'card') {
+    await ref.set({ ...p, buyer, lang, method, currency: 'XOF', status: 'open', sessionId: null, createdAt: new Date() })
+    return openMobile(ref, id, method, buyer.phone)
+  }
+  const stripe = stripeClient()
+  await ref.set({ ...p, buyer, lang, method, unitAmount, currency: 'usd', status: 'open', sessionId: null, createdAt: new Date() })
   try {
     const s = await stripe.checkout.sessions.create({
       mode: 'payment', payment_method_types: ['card'], locale: lang,
@@ -163,11 +188,16 @@ async function openPayment(p: NewPayment, buyer: Buyer, lang: 'fr' | 'en', id: s
     throw new WebPayError('The payment page could not open. Please try again.', 502, 'La page de paiement n’a pas pu s’ouvrir. Réessayez.')
   }
 }
+async function methodFor(raw: unknown, buyer: Buyer): Promise<PayMethod> {
+  const method = cleanMethod(raw, buyer.phone)
+  if (method !== 'card' && !(await mobileMoneyLive())) throw new WebPayError('Pay by card for now.', 409, 'Payez par carte pour le moment.')
+  return method
+}
 const newId = () => randomBytes(18).toString('base64url')
 
-export async function startBill(token: string, rawBuyer: unknown, lang: 'fr' | 'en'): Promise<string> {
+export async function startBill(token: string, rawBuyer: unknown, lang: 'fr' | 'en', rawMethod?: unknown): Promise<string> {
   await needLive()
-  const buyer = cleanBuyer(rawBuyer)
+  const buyer = cleanBuyer(rawBuyer), method = await methodFor(rawMethod, buyer)
   const { id: billId, ref, slot: { path } } = await billByToken(token)
   const paymentId = newId()
   const mine = (d: Doc) => { const s = billSlots(d).find((x) => x.w.token === token); if (!s) throw new WebPayError('This link has changed. Refresh the page.', 409, 'Ce lien a changé. Actualisez la page.'); return s }
@@ -190,16 +220,16 @@ export async function startBill(token: string, rawBuyer: unknown, lang: 'fr' | '
       tx.update(ref, { [`${path}.paymentId`]: paymentId })
       return { d, s }
     })
-    return await openPayment({ kind: 'bill', billId, payerId: s.payerId, experienceId: d.experienceId || null, companyId: String(d.companyId), providerId: String(d.providerId), title: String(d.title), business: String(d.companyName || ''), guests: s.payerId ? 1 : Math.max(1, Number(d.guests) || 1), totalXof: s.amount, lines: s.lines, back: `/pay/${token}` }, buyer, lang, paymentId)
+    return await openPayment({ kind: 'bill', billId, payerId: s.payerId, experienceId: d.experienceId || null, companyId: String(d.companyId), providerId: String(d.providerId), title: String(d.title), business: String(d.companyName || ''), guests: s.payerId ? 1 : Math.max(1, Number(d.guests) || 1), totalXof: s.amount, lines: s.lines, back: `/pay/${token}` }, buyer, lang, paymentId, method)
   } finally {
     // Never bring back a link that an edit has just removed.
     await adminDb().runTransaction(async (tx) => { const d = (await tx.get(ref)).data(); if (d && billSlots(d).some((x) => x.w.token === token)) tx.update(ref, { [`${path}.startingAt`]: null }) }).catch(() => {})
   }
 }
 
-export async function startEvent(input: { experienceId: string; items: unknown; buyer: unknown; ageConfirmed?: unknown; lang: 'fr' | 'en' }): Promise<string> {
+export async function startEvent(input: { experienceId: string; items: unknown; buyer: unknown; ageConfirmed?: unknown; method?: unknown; lang: 'fr' | 'en' }): Promise<string> {
   await needLive()
-  const buyer = cleanBuyer(input.buyer)
+  const buyer = cleanBuyer(input.buyer), method = await methodFor(input.method, buyer)
   const { e, options, sold, now } = await eventNow(input.experienceId)
   const cart = priceCart(e, options, input.items, sold, now)
   const minAge = Number(e.minAge) > 0 ? Number(e.minAge) : null
@@ -209,7 +239,7 @@ export async function startEvent(input: { experienceId: string; items: unknown; 
   const recent = mine.docs.filter((d) => d.data().status === 'open' && (d.data().createdAt?.toMillis?.() ?? 0) > now - HOLD_MS)
   for (const d of recent) if (d.data().experienceId === input.experienceId) await closePayment(d.id)
   if (recent.length >= 6) throw new WebPayError('Too many attempts. Try again in half an hour.', 429, 'Trop d’essais. Réessayez dans une demi-heure.')
-  return openPayment({ kind: 'event', experienceId: input.experienceId, companyId: String(e.companyId), providerId: String(e.providerId), title: String(e.title), business: String(e.provider || ''), lines: cart.lines, guests: cart.guests, totalXof: cart.total, ageConfirmed: minAge, back: `/events/${input.experienceId}` }, buyer, input.lang, newId())
+  return openPayment({ kind: 'event', experienceId: input.experienceId, companyId: String(e.companyId), providerId: String(e.providerId), title: String(e.title), business: String(e.provider || ''), lines: cart.lines, guests: cart.guests, totalXof: cart.total, ageConfirmed: minAge, back: `/events/${input.experienceId}` }, buyer, input.lang, newId(), method)
 }
 
 // ── Settling ────────────────────────────────────────────────────────────────
@@ -220,8 +250,34 @@ export async function refreshPayment(id: string): Promise<Doc | null> {
   const ref = adminDb().collection(PAY).doc(id)
   const p = (await ref.get()).data()
   if (!p) return null
-  if (p.status === 'open' && p.sessionId) await settle(id, await stripeClient().checkout.sessions.retrieve(p.sessionId))
+  if (isMobile(p)) await settleMobile(id, p)
+  else if (p.status === 'open' && p.sessionId) await settle(id, await stripeClient().checkout.sessions.retrieve(p.sessionId))
   return (await ref.get()).data() ?? null
+}
+const isMobile = (p: Doc) => p.method === 'wave' || p.method === 'orange'
+/** Settle a Wave or Orange Money payment from what the app's server wrote.
+ *  Their page cannot be closed from here, so money may still arrive on a
+ *  payment we gave up on: it is booked if the places are free, else reviewed. */
+async function settleMobile(id: string, p: Doc): Promise<void> {
+  if (p.status === 'paid' || p.status === 'review') return
+  const m = p.mobileMoney as Doc | undefined
+  if (m?.status === 'failed' && p.status === 'open') { await adminDb().runTransaction(async (tx) => { const r = adminDb().collection(PAY).doc(id); if ((await tx.get(r)).data()?.status === 'open') tx.update(r, { status: 'failed' }) }); return }
+  if (m?.status !== 'paid') return
+  let why = Number(m.amountXof) !== p.totalXof ? 'amount does not match' : ''
+  const late = p.status !== 'open' || (p.createdAt?.toMillis?.() ?? 0) <= Date.now() - HOLD_MS
+  if (!why && late && p.kind === 'event') {
+    try { const { e, options, sold, now } = await eventNow(p.experienceId); priceCart(e, options, p.lines, sold, now) }
+    catch (e) { if (!(e instanceof WebPayError)) throw e; why = `paid late, and the places are gone (${e.message})` }
+  }
+  await book(id, why, { provider: 'pawapay', method: p.method, checkoutId: String(m.checkoutId || ''), depositId: String(m.depositId || ''), mmProvider: String(m.mmProvider || (p.method === 'wave' ? 'WAVE_SEN' : 'ORANGE_SEN')), payerPhone: String(m.payerPhone || ''), amountXof: p.totalXof, currency: 'XOF' })
+}
+/** Money that arrived with nobody watching (their call to us was lost): the
+ *  scheduled job finds it. */
+export async function sweepMobileMoney(dry = false): Promise<number> {
+  const col = adminDb().collection(PAY)
+  const found = (await Promise.all(['open', 'expired', 'failed'].map((st) => col.where('mobileMoney.status', '==', 'paid').where('status', '==', st).limit(20).get()))).flatMap((s) => s.docs)
+  if (!dry) for (const d of found) await settleMobile(d.id, d.data()).catch((e) => console.error('web pay sweep failed', d.id, e))
+  return found.length
 }
 /** Close an unpaid payment page. 'paid' when the money beat us to it. */
 async function closePayment(id: string): Promise<'closed' | 'paid'> {
@@ -242,22 +298,29 @@ export async function settle(id: string, s: Pick<Stripe.Checkout.Session, 'id' |
     if (s.status === 'expired') await db.runTransaction(async (tx) => { if ((await tx.get(ref)).data()?.status === 'open') tx.update(ref, { status: 'expired' }) })
     return s.status === 'expired' ? 'expired' : 'open'
   }
-  const first = (await ref.get()).data()
-  if (!first) { console.error('web pay: paid but unknown', id, s.id); return 'review' }
+  const p = (await ref.get()).data()
+  if (!p) { console.error('web pay: paid but unknown', id, s.id); return 'review' }
+  const pi = typeof s.payment_intent === 'string' ? s.payment_intent : s.payment_intent?.id ?? null
+  const why = s.id !== p.sessionId ? 'another payment page' : s.amount_total !== p.unitAmount || s.currency !== 'usd' ? 'amount does not match' : ''
+  return book(id, why, { provider: 'stripe', method: 'card', sessionId: s.id, ...(pi ? { paymentIntentId: pi } : {}), amountMinor: p.unitAmount, currency: 'usd' })
+}
+
+/** The money is in: write the booking, once. `wrong` = why it cannot be one. */
+async function book(id: string, wrong: string, receipt: Doc): Promise<Status> {
+  const db = adminDb(), ref = db.collection(PAY).doc(id), first = (await ref.get()).data()!
   const [co, admin, ex] = await Promise.all([db.collection('companies').doc(first.companyId).get(), db.collection('companies').doc(first.companyId).collection('private').doc('admin').get(), first.experienceId ? db.collection('experiences').doc(first.experienceId).get() : null])
   const out = await db.runTransaction(async (tx): Promise<{ status: Status; fresh: boolean; why?: string }> => {
     const p = (await tx.get(ref)).data()!
     if (p.status === 'paid' || p.status === 'review') return { status: p.status, fresh: false }
     const bill = p.kind === 'bill' ? db.collection('bills').doc(p.billId) : null
     const b = bill ? (await tx.get(bill)).data() : null
-    const pi = typeof s.payment_intent === 'string' ? s.payment_intent : s.payment_intent?.id ?? null
     const slot = b ? billSlots(b).find((x) => x.payerId === (p.payerId ?? null)) : null
-    const why = s.id !== p.sessionId ? 'another payment page' : s.amount_total !== p.unitAmount || s.currency !== 'usd' ? 'amount does not match'
+    const why = wrong ? wrong
       : p.kind === 'bill' && (!b || b.status !== 'draft' || slot?.w.paidAt) ? 'the bill was already paid, cancelled or sent' : p.kind === 'bill' && slot?.amount !== p.totalXof ? 'the bill changed' : ''
-    if (why) { tx.update(ref, { status: 'review', why, paymentIntentId: pi, paidAt: new Date() }); return { status: 'review', fresh: true, why } }
+    if (why) { tx.update(ref, { status: 'review', why, ...(receipt.paymentIntentId ? { paymentIntentId: receipt.paymentIntentId } : {}), paidAt: new Date() }); return { status: 'review', fresh: true, why } }
     const bookingId = `bk-${randomBytes(5).toString('hex').toUpperCase()}`
-    tx.create(db.collection('bookings').doc(bookingId), webBooking({ ...p, id }, { bill: b, listing: ex?.data() ?? null, company: co.data() ?? {}, settings: admin.data() ?? null, sessionId: s.id, paymentIntentId: pi, now: new Date() }))
-    tx.update(ref, { status: 'paid', paymentIntentId: pi, bookingId, paidAt: new Date() })
+    tx.create(db.collection('bookings').doc(bookingId), webBooking({ ...p, id }, { bill: b, listing: ex?.data() ?? null, company: co.data() ?? {}, settings: admin.data() ?? null, receipt, now: new Date() }))
+    tx.update(ref, { status: 'paid', ...(receipt.paymentIntentId ? { paymentIntentId: receipt.paymentIntentId } : {}), bookingId, paidAt: new Date() })
     if (bill) {
       const paidTotal = (Number(b!.paidTotal) || 0) + p.totalXof
       tx.update(bill, { ...(paidTotal >= Number(b!.total) ? { status: 'paid' } : {}), paidTotal, bookingId, bookingIds: FieldValue.arrayUnion(bookingId), [`${slot!.path}.paidAt`]: new Date(), [`${slot!.path}.paymentId`]: id, [`${slot!.path}.guest`]: { name: `${p.buyer.firstName} ${p.buyer.lastName}`, phone: p.buyer.phone, email: p.buyer.email }, updatedAt: FieldValue.serverTimestamp() })
@@ -269,7 +332,7 @@ export async function settle(id: string, s: Pick<Stripe.Checkout.Session, 'id' |
 }
 
 /** The booking a web payment becomes. */
-export function webBooking(p: Doc, x: { bill: Doc | null | undefined; listing: Doc | null; company: Doc; settings: Doc | null; sessionId: string; paymentIntentId: string | null; now: Date }): Doc {
+export function webBooking(p: Doc, x: { bill: Doc | null | undefined; listing: Doc | null; company: Doc; settings: Doc | null; receipt: Doc; now: Date }): Doc {
   const set = rateFor(x.settings, String(p.experienceId || '')) ?? { rate: DEFAULT_COMMISSION_RATE, source: 'default' }
   const commissionAmount = Math.round(p.totalXof * set.rate)
   const from = x.bill?.startDate as string | undefined, to = x.bill?.endDate as string | undefined
@@ -284,7 +347,7 @@ export function webBooking(p: Doc, x: { bill: Doc | null | undefined; listing: D
     cancellationPolicy: { tier: x.listing?.cancellationPolicy?.tier || 'non_refundable', customNotes: x.listing?.cancellationPolicy?.customNotes ?? null, policyVersion: 'v1' },
     selections: p.lines, bookingTotal: p.totalXof, commissionRate: set.rate, commissionAmount, payoutAmount: p.totalXof - commissionAmount, commissionSet: { rate: set.rate, source: set.source, at: x.now },
     ...(p.ageConfirmed ? { ageConfirmed: p.ageConfirmed } : {}), payersCount: 1, paidCount: 1, paymentStatus: 'paid',
-    payment: { provider: 'stripe', method: 'card', sessionId: x.sessionId, ...(x.paymentIntentId ? { paymentIntentId: x.paymentIntentId } : {}), status: 'completed', amountMinor: p.unitAmount, currency: 'usd', updatedAt: x.now },
+    payment: { ...x.receipt, status: 'completed', updatedAt: x.now },
     status: 'confirmed', createdAt: x.now, updatedAt: x.now, confirmedAt: x.now, cancelledAt: null,
   }
 }
@@ -295,7 +358,7 @@ async function tell(id: string, status: Status, why?: string) {
   const db = adminDb(), ref = db.collection(PAY).doc(id), p = (await ref.get()).data()!
   if (status === 'review') {
     await db.collection('admin_actions').add({ kind: 'web_payment_review', paymentId: id, why, at: new Date() })
-    for (const to of ADMIN_EMAILS) await sendEmail({ to, subject: `Web payment to check: ${p.totalXof} XOF`, html: `<p>A card payment arrived that could not be turned into a booking: ${why}.</p><p>Refund it in Stripe or contact the guest. Payment ${id}.</p>` })
+    for (const to of ADMIN_EMAILS) await sendEmail({ to, subject: `Web payment to check: ${p.totalXof} XOF`, html: `<p>A ${isMobile(p) ? 'Wave or Orange Money' : 'card'} payment arrived that could not be turned into a booking: ${why}.</p><p>Refund it in ${isMobile(p) ? 'pawaPay' : 'Stripe'} or contact the guest. Payment ${id}.</p>` })
     return
   }
   const { webReceipt } = await import('@/lib/email-templates')

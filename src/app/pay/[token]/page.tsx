@@ -6,7 +6,7 @@ import { notFound } from 'next/navigation'
 import PayShell, { payLocale } from '@/components/pay/PayShell'
 import { BillCheckout } from '@/components/pay/PayUi'
 import { fcfa } from '@/components/pay/money'
-import { billPage } from '@/lib/web-pay-server'
+import { billPage, mobileMoneyLive } from '@/lib/web-pay-server'
 import { WebPayError, refundTerms } from '@/lib/web-pay'
 
 export const dynamic = 'force-dynamic'
@@ -15,7 +15,7 @@ const T = { fr: { paid: 'Cette facture est payée.', see: 'Voir le reçu', expir
 
 export default async function PayBill({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params
-  const [b, locale] = await Promise.all([billPage(token).catch((e) => { if (e instanceof WebPayError) return null; throw e }), payLocale()])
+  const [b, locale, mobile] = await Promise.all([billPage(token).catch((e) => { if (e instanceof WebPayError) return null; throw e }), payLocale(), mobileMoneyLive()])
   if (!b) notFound()
   const s = T[locale], day = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString(locale === 'fr' ? 'fr-FR' : 'en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })
   return (
@@ -35,7 +35,7 @@ export default async function PayBill({ params }: { params: Promise<{ token: str
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', borderTop: '2px solid #14244C', paddingTop: '0.75rem' }}><span>{s.total}</span><strong style={{ fontSize: '1.5rem', fontVariantNumeric: 'tabular-nums' }}>{fcfa(b.total)}</strong></div>
         {b.state === 'waiting' && <p style={{ margin: '0.375rem 0 0', fontSize: '0.875rem' }}>{refundTerms(b.tier, locale === 'fr')}</p>}
       </div>
-      {b.state === 'waiting' ? <BillCheckout token={token} total={b.total} business={b.business} locale={locale} />
+      {b.state === 'waiting' ? <BillCheckout mobile={mobile} token={token} total={b.total} business={b.business} locale={locale} />
         : <p role="status" style={{ margin: 0, fontWeight: 600 }}>{s[b.state]} {b.state === 'paid' && b.paymentId ? <Link href={`/pay/done/${b.paymentId}`} style={{ color: '#14244C' }}>{s.see}</Link> : null}</p>}
     </PayShell>
   )

@@ -32,6 +32,14 @@ export function cleanBuyer(v: unknown): Buyer {
   return { firstName, lastName, email, phone, newsOk: b.newsOk === true }
 }
 
+export type PayMethod = 'card' | 'wave' | 'orange'
+/** Mobile money is approved on a Senegal phone; a card can be from anywhere. */
+export function cleanMethod(v: unknown, phone: string): PayMethod {
+  if (v !== 'wave' && v !== 'orange') return 'card'
+  if (!/^\+2217\d{8}$/.test(phone)) throw new WebPayError('Wave and Orange Money need a Senegal mobile number.', 400, 'Wave et Orange Money demandent un numéro mobile sénégalais.')
+  return v
+}
+
 const ms = (v: unknown): number | null => { const t = v as { toMillis?: () => number } | null; return typeof t?.toMillis === 'function' ? t.toMillis() : v instanceof Date ? v.getTime() : typeof v === 'string' && v ? (Number.isNaN(Date.parse(v)) ? null : Date.parse(v)) : null }
 const num = (v: unknown) => Math.max(0, Math.round(Number(v) || 0))
 /** `null` = not on the website at all; else whether it is sold out right now. */

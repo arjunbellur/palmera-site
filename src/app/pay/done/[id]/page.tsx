@@ -10,8 +10,8 @@ import { refreshPayment } from '@/lib/web-pay-server'
 export const dynamic = 'force-dynamic'
 export const metadata: Metadata = { title: 'Palmera', robots: { index: false, follow: false }, referrer: 'no-referrer' }
 const T = {
-  fr: { ok: 'C’est payé. Merci !', wait: 'Nous attendons la confirmation de votre banque…', review: 'Votre paiement est arrivé, mais nous devons vérifier la réservation. Palmera vous contacte très vite.', off: 'Ce paiement n’a pas abouti. Rien n’a été débité.', show: 'Montrez ce code à l’entrée.', ref: 'Référence', mail: 'Le reçu part aussi par e-mail.', why: 'Avec l’app Palmera', p: ['Retrouvez vos réservations et vos billets au même endroit.', 'Partagez l’addition avec vos amis.', 'Gagnez des points à chaque sortie.'] },
-  en: { ok: 'Paid. Thank you!', wait: 'Waiting for your bank to confirm…', review: 'Your payment arrived, but we need to check the booking. Palmera will contact you shortly.', off: 'This payment did not go through. Nothing was charged.', show: 'Show this code at the door.', ref: 'Reference', mail: 'The receipt is on its way by email too.', why: 'With the Palmera app', p: ['Your bookings and tickets in one place.', 'Split the bill with friends.', 'Earn points every time you go out.'] },
+  fr: { ok: 'C’est payé. Merci !', wait: 'Nous attendons la confirmation du paiement…', again: 'Réessayer', review: 'Votre paiement est arrivé, mais nous devons vérifier la réservation. Palmera vous contacte très vite.', off: 'Ce paiement n’a pas abouti. Rien n’a été débité.', show: 'Montrez ce code à l’entrée.', ref: 'Référence', mail: 'Le reçu part aussi par e-mail.', why: 'Avec l’app Palmera', p: ['Retrouvez vos réservations et vos billets au même endroit.', 'Partagez l’addition avec vos amis.', 'Gagnez des points à chaque sortie.'] },
+  en: { ok: 'Paid. Thank you!', wait: 'Waiting for the payment to be confirmed…', again: 'Try again', review: 'Your payment arrived, but we need to check the booking. Palmera will contact you shortly.', off: 'This payment did not go through. Nothing was charged.', show: 'Show this code at the door.', ref: 'Reference', mail: 'The receipt is on its way by email too.', why: 'With the Palmera app', p: ['Your bookings and tickets in one place.', 'Split the bill with friends.', 'Earn points every time you go out.'] },
 }
 export default async function PayDone({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
@@ -27,7 +27,7 @@ export default async function PayDone({ params }: { params: Promise<{ id: string
       <h1 style={{ fontFamily: 'var(--font-serif)', fontSize: 'clamp(1.5rem, 6vw, 2rem)', fontWeight: 500, lineHeight: 1.15, margin: 0 }}>{p.status === 'paid' ? (cancelled ? (locale === 'fr' ? 'Réservation annulée' : 'Booking cancelled') : s.ok) : p.title}</h1>
       {p.status === 'open' && <WaitForPayment id={id} label={s.wait} />}
       {p.status === 'review' && <p style={{ margin: 0 }}>{s.review}</p>}
-      {(p.status === 'expired' || p.status === 'failed') && <p style={{ margin: 0 }}>{s.off}</p>}
+      {(p.status === 'expired' || p.status === 'failed') && <p style={{ margin: 0 }}>{s.off}{p.back ? <> <a href={p.back} style={{ color: '#14244C' }}>{s.again}</a></> : null}</p>}
       {b && (<>
         {/* eslint-disable-next-line @next/next/no-img-element */}
         {qr && <div style={{ textAlign: 'center' }}><img src={qr} alt={p.bookingId} style={{ width: 'min(100%, 16rem)', borderRadius: '0.75rem' }} /><p style={{ margin: '0.5rem 0 0' }}>{s.show}</p></div>}
