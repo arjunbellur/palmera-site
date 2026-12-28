@@ -104,9 +104,11 @@ body {
      no breakpoint needed. The single breakpoint the site uses is 760px
      (phones); custom properties cannot be used inside @media, so it is
      written out where needed. */
-  --site-max: 75rem;                                   /* content column */
-  --site-gutter: clamp(1.5rem, 4.5vw, 2.5rem);          /* side padding   */
-  --section-y: clamp(4.5rem, 9vw, 9rem);                /* section rhythm */
+  --site-max: 90rem;                                   /* content column */
+  --site-gutter: clamp(1.5rem, 4.5vw, 4rem);            /* side padding   */
+  --ink-quiet: rgba(10,19,40,0.74);                    /* small text on cream */
+  --cream-quiet: rgba(245,232,210,0.78);               /* small text on navy  */
+  --section-y: clamp(5.5rem, 9vw, 9rem);                /* section rhythm */
   --space-lg: clamp(2rem, 4vw, 3.5rem);                 /* heading → body */
   --space-md: clamp(1.25rem, 2.5vw, 2rem);
   --radius-tile: clamp(0.5rem, 1vw, 0.75rem);
@@ -123,8 +125,8 @@ body {
    ============================================ */
 .label {
   font-family: var(--font-mono);
-  font-size: 0.6875rem;
-  line-height: 1.33;
+  font-size: 0.75rem;
+  line-height: 1.5;
   letter-spacing: 0.1em;
   text-transform: uppercase;
 }
@@ -164,6 +166,7 @@ body {
   width: max-content;
   animation: marquee-slow 60s linear infinite;
 }
+@media (prefers-reduced-motion: reduce) { .marquee-track, .marquee-track-footer { animation: none; } }
 
 /* ============================================
    Dashboard theme tokens — dark (default)

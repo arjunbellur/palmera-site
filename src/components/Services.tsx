@@ -57,35 +57,41 @@ export default function Services() {
     <section id="skills" ref={rootRef} data-in={revealed ? '' : undefined} style={{ background: 'transparent', padding: 'var(--section-y) 0', position: 'relative', zIndex: 1 }}>
       <div className="site-container">
         <div className="cat-head" style={{ marginBottom: 'var(--space-lg)', display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-          <p className="label" style={{ color: 'var(--accent-3)', margin: 0 }}>{t('label')}</p>
-          <h2 style={{ fontFamily: 'var(--font-serif)', fontSize: 'var(--text-section)', fontWeight: 400, letterSpacing: '-0.125rem', lineHeight: 1, color: 'var(--color-dark)', margin: 0, textWrap: 'balance', maxWidth: '16ch' }}>{t('heading')}</h2>
+          <p className="label" style={{ color: 'var(--accent-1)', margin: 0 }}>{t('label')}</p>
+          <h2 style={{ fontFamily: 'var(--font-serif)', fontSize: 'var(--text-section)', fontWeight: 400, letterSpacing: '-0.02em', lineHeight: 1.08, color: 'var(--color-dark)', margin: 0, textWrap: 'balance', maxWidth: '16ch' }}>{t('heading')}</h2>
         </div>
-        {/* Full container width (same edge as the heading); 16:10 on desktop,
-            square on phones. The old square was capped at 88svh, which left a
+        {/* Full container width (same edge as the heading); 16:9 on desktop,
+            two columns on phones. The old square was capped at 88svh, which left a
             third of a wide screen empty on both sides. */}
         <div className="cat-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gridTemplateRows: 'repeat(4, minmax(0, 1fr))', gap: 'clamp(0.375rem, 1vw, 0.875rem)', width: '100%' }}>
           {TILES.map((tile, i) => (
-            <a key={tile.key} href="https://apps.apple.com/app/palmera/id6784757513" target="_blank" rel="noopener noreferrer" className="cat-tile" onClick={() => trackStoreClick('apple', `mosaic_${tile.key}`)}
-              style={{ ['--i' as string]: i, position: 'relative', gridArea: tile.area, borderRadius: 'var(--radius-tile)', overflow: 'hidden', display: 'block', textDecoration: 'none', background: '#2a2119' }}>
+            <a key={tile.key} href="https://apps.apple.com/app/palmera/id6784757513" target="_blank" rel="noopener noreferrer" className={`cat-tile cat-${tile.key}`} onClick={() => trackStoreClick('apple', `mosaic_${tile.key}`)}
+              style={{ ['--i' as string]: i, position: 'relative', gridArea: tile.area, borderRadius: 'var(--radius-tile)', overflow: 'hidden', display: 'block', textDecoration: 'none', background: '#0A1328' }}>
               {/* Sized to the tile, not the viewport: a small tile is a quarter of the
                   grid, a big one half — the old 40vw hint fetched ~2× the pixels. */}
               {/* Eager at low priority: the photos download after the above-the-fold
                   work (~270 KB for all seven at these sizes) so they are already decoded
                   when the mosaic scrolls in. Lazy loading fetched them on arrival, which
                   with smooth scrolling meant dark tiles for a second or two. */}
-              <Image src={tile.src} alt="" fill quality={72} loading="eager" fetchPriority="low" sizes={tile.big ? '(max-width: 760px) 50vw, (max-width: 1280px) 46vw, 600px' : '(max-width: 760px) 25vw, (max-width: 1280px) 23vw, 300px'} className="cat-img" style={{ objectFit: 'cover' }} />
-              <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(to top, rgba(42,33,25,0.8) 0%, rgba(42,33,25,0.1) 55%, rgba(42,33,25,0) 100%)' }} />
+              <Image src={tile.src} alt="" fill quality={72} loading="eager" fetchPriority="low" sizes={tile.big ? '(max-width: 760px) 92vw, (max-width: 1440px) 46vw, 660px' : '(max-width: 760px) 46vw, (max-width: 1440px) 23vw, 330px'} className="cat-img" style={{ objectFit: 'cover' }} />
+              <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(to top, rgba(10,19,40,0.88) 0%, rgba(10,19,40,0.62) 28%, rgba(10,19,40,0) 68%)' }} />
               <div style={{ position: 'absolute', left: 'clamp(0.625rem, 1.5vw, 1.25rem)', right: 'clamp(0.625rem, 1.5vw, 1.25rem)', bottom: 'clamp(0.5rem, 1.25vw, 1.125rem)', display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
-                <span style={{ fontFamily: 'var(--font-serif)', fontSize: tile.big ? 'clamp(1rem, 2.4vw, 1.875rem)' : 'clamp(0.8125rem, 1.6vw, 1.375rem)', letterSpacing: '-0.02em', lineHeight: 1.1, color: '#F5E8D2' }}>{t(`${tile.key}`)}</span>
-                <span className="cat-sub" style={{ fontFamily: 'var(--font-mono)', fontSize: '0.625rem', letterSpacing: '0.14em', textTransform: 'uppercase', color: 'hsla(36.84,47.11%,76.27%,1)' }}>{t(`${tile.key}Sub`)}</span>
+                <span style={{ fontFamily: 'var(--font-serif)', fontSize: tile.big ? 'clamp(1.375rem, 2.4vw, 2rem)' : 'clamp(1.125rem, 1.6vw, 1.5rem)', letterSpacing: '-0.01em', lineHeight: 1.15, color: '#F5E8D2' }}>{t(`${tile.key}`)}</span>
+                <span className="cat-sub" style={{ fontFamily: 'var(--font-mono)', fontSize: '0.6875rem', letterSpacing: '0.08em', textTransform: 'uppercase', color: 'var(--color-tan)' }}>{t(`${tile.key}Sub`)}</span>
               </div>
             </a>
           ))}
         </div>
       </div>
       <style>{`
-        .cat-grid { aspect-ratio: 16 / 10; }
-        @media (max-width: 760px) { .cat-grid { aspect-ratio: 1 / 1; } .cat-sub { display: none; } }
+        .cat-grid { aspect-ratio: 16 / 9; }
+        /* Phones and tablets: two columns, so every name can be read. */
+        @media (max-width: 900px) {
+          .cat-grid { aspect-ratio: auto; grid-template-columns: repeat(2, minmax(0, 1fr)) !important; grid-template-rows: none !important; grid-auto-rows: clamp(9.5rem, 26vw, 14rem); grid-auto-flow: dense; gap: 0.625rem !important; }
+          .cat-tile { grid-area: auto !important; }
+          .cat-lifestyle, .cat-yachts, .cat-nightlife { grid-column: span 2 !important; }
+          .cat-sub { display: none; }
+        }
         /* Reveal: heading and tiles sit in place, slightly low and transparent,
            and settle once the section is near the viewport (data-in). */
         .cat-head > *, .cat-tile { opacity: 0; transform: translate3d(0, 22px, 0); transition: opacity 0.7s cubic-bezier(0.22,1,0.36,1), transform 0.7s cubic-bezier(0.22,1,0.36,1); transition-delay: calc(var(--i, 0) * 60ms); }

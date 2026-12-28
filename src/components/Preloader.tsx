@@ -75,10 +75,10 @@ export default function Preloader() {
       {/* Subtle tagline */}
       <p style={{
         fontFamily: 'var(--font-mono)',
-        fontSize: '0.625rem',
-        letterSpacing: '0.25em',
+        fontSize: '0.75rem',
+        letterSpacing: '0.12em',
         textTransform: 'uppercase',
-        color: 'rgba(223,201,166,0.35)',
+        color: 'rgba(245,232,210,0.7)',
         margin: 0,
         animation: 'palmeraFadeIn 0.8s ease 0.7s both',
       }}>

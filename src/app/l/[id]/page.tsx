@@ -80,14 +80,14 @@ export default function ListingLink() {
     }
   }
 
-  const btn: React.CSSProperties = { display: 'block', textAlign: 'center', padding: '14px 18px', borderRadius: 999, fontWeight: 600, textDecoration: 'none', fontSize: 15 }
+  const btn: React.CSSProperties = { display: 'block', textAlign: 'center', padding: '14px 18px', borderRadius: 10, fontWeight: 600, fontFamily: 'var(--font-sans)', textDecoration: 'none', fontSize: 15 }
   return (
-    <main style={{ minHeight: '100vh', background: '#0E1A2B', color: '#F5F1EA', display: 'flex', justifyContent: 'center', padding: 24 }}>
+    <main style={{ minHeight: '100vh', background: '#14244C', color: '#F5E8D2', display: 'flex', justifyContent: 'center', padding: 24 }}>
       <div style={{ width: '100%', maxWidth: 420 }}>
-        <p style={{ fontFamily: 'var(--font-mono), monospace', letterSpacing: '0.18em', fontSize: 12, color: '#C9A24B', margin: '12px 0 18px' }}>PALMERA</p>
+        <p style={{ fontFamily: 'var(--font-mono), monospace', letterSpacing: '0.18em', fontSize: 12, color: '#BB9332', margin: '12px 0 18px' }}>PALMERA</p>
         {listing?.image && (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={listing.image} alt="" style={{ width: '100%', aspectRatio: '4 / 3', objectFit: 'cover', borderRadius: 20 }} />
+          <img src={listing.image} alt="" style={{ width: '100%', aspectRatio: '4 / 3', objectFit: 'cover', borderRadius: 12 }} />
         )}
         <h1 style={{ fontSize: 28, lineHeight: 1.2, margin: '18px 0 6px', fontFamily: 'var(--font-serif), serif' }}>
           {missing ? (fr ? 'Annonce introuvable' : 'Listing not found') : (listing?.title || '…')}
@@ -95,20 +95,20 @@ export default function ListingLink() {
         {(listing?.womenOnly || listing?.minAge) && (
           <p style={{ display: 'flex', gap: 8, margin: '0 0 10px' }}>
             {listing?.womenOnly && <span style={{ background: '#520F0F', color: '#F5E8D2', fontFamily: 'var(--font-mono), monospace', fontSize: 11, letterSpacing: '0.1em', padding: '4px 9px', borderRadius: 6 }}>{fr ? 'RÉSERVÉ AUX FEMMES' : 'WOMEN ONLY'}</span>}
-            {listing?.minAge && <span style={{ border: '1px solid rgba(245,241,234,0.5)', fontFamily: 'var(--font-mono), monospace', fontSize: 11, letterSpacing: '0.1em', padding: '3px 8px', borderRadius: 6 }}>{listing.minAge}+</span>}
+            {listing?.minAge && <span style={{ border: '1px solid rgba(245,232,210,0.5)', fontFamily: 'var(--font-mono), monospace', fontSize: 11, letterSpacing: '0.1em', padding: '3px 8px', borderRadius: 6 }}>{listing.minAge}+</span>}
           </p>
         )}
         {(listing?.location || listing?.city) && (
-          <p style={{ opacity: 0.7, margin: 0 }}>{listing?.location || listing?.city}</p>
+          <p style={{ fontFamily: 'var(--font-sans)', color: 'var(--cream-quiet)', margin: 0 }}>{listing?.location || listing?.city}</p>
         )}
         <div style={{ display: 'grid', gap: 10, marginTop: 26 }}>
           {!missing && (
-            <button onClick={openApp} style={{ ...btn, border: 'none', background: '#C9A24B', color: '#0E1A2B', cursor: 'pointer' }}>
+            <button onClick={openApp} style={{ ...btn, border: 'none', background: '#BB9332', color: '#0A1328', cursor: 'pointer' }}>
               {fr ? "Ouvrir dans l'app Palmera" : 'Open in the Palmera app'}
             </button>
           )}
-          <a href={APP_STORE} style={{ ...btn, border: '1px solid rgba(201,162,75,0.6)', color: '#F5F1EA' }}>App Store</a>
-          <a href={PLAY} style={{ ...btn, border: '1px solid rgba(201,162,75,0.6)', color: '#F5F1EA' }}>Google Play</a>
+          <a href={APP_STORE} style={{ ...btn, border: '1px solid rgba(245,232,210,0.4)', color: '#F5E8D2' }}>App Store</a>
+          <a href={PLAY} style={{ ...btn, border: '1px solid rgba(245,232,210,0.4)', color: '#F5E8D2' }}>Google Play</a>
         </div>
       </div>
     </main>

@@ -53,14 +53,14 @@ export default function CookieBanner() {
     }}>
       <style>{`@keyframes pfCookieIn{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}@media (prefers-reduced-motion: reduce){[aria-label="${t.aria}"]{animation:none}}`}</style>
       <p style={{ fontFamily: 'var(--font-mono)', fontSize: '0.625rem', letterSpacing: '0.16em', textTransform: 'uppercase', color: '#DACAB3', margin: '0 0 8px' }}>{t.eyebrow}</p>
-      <p style={{ fontFamily: 'var(--font-serif)', fontSize: '1.0625rem', lineHeight: 1.25, margin: '0 0 8px', color: '#f4ecdb' }}>{t.title}</p>
-      <p style={{ fontFamily: 'var(--font-serif)', fontSize: '0.875rem', lineHeight: 1.5, margin: '0 0 14px', color: 'rgba(245,232,210,0.82)' }}>
+      <p style={{ fontFamily: 'var(--font-serif)', fontSize: '1.0625rem', lineHeight: 1.25, margin: '0 0 8px', color: '#F5E8D2' }}>{t.title}</p>
+      <p style={{ fontFamily: 'var(--font-sans)', fontSize: '0.875rem', lineHeight: 1.5, margin: '0 0 14px', color: 'rgba(245,232,210,0.82)' }}>
         {t.body}{' '}
         <Link href="/legal/cookies" style={{ color: '#DACAB3', textDecoration: 'underline', textUnderlineOffset: 3 }}>{t.policy}</Link>
       </p>
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-        <button type="button" onClick={() => choose('granted')} style={{ flex: '1 1 auto', padding: '10px 16px', borderRadius: 999, border: '1px solid transparent', background: '#F5E8D2', color: '#0A1328', fontFamily: 'var(--font-mono)', fontSize: '0.75rem', letterSpacing: '0.06em', cursor: 'pointer' }}>{t.accept}</button>
-        <button type="button" onClick={() => choose('denied')} style={{ flex: '1 1 auto', padding: '10px 16px', borderRadius: 999, border: '1px solid rgba(245,232,210,0.4)', background: 'transparent', color: '#F5E8D2', fontFamily: 'var(--font-mono)', fontSize: '0.75rem', letterSpacing: '0.06em', cursor: 'pointer' }}>{t.essential}</button>
+        <button type="button" onClick={() => choose('granted')} style={{ flex: '1 1 auto', padding: '13px 16px', borderRadius: 10, border: '1px solid transparent', background: '#F5E8D2', color: '#0A1328', fontFamily: 'var(--font-mono)', fontSize: '0.75rem', letterSpacing: '0.06em', cursor: 'pointer' }}>{t.accept}</button>
+        <button type="button" onClick={() => choose('denied')} style={{ flex: '1 1 auto', padding: '13px 16px', borderRadius: 10, border: '1px solid rgba(245,232,210,0.4)', background: 'transparent', color: '#F5E8D2', fontFamily: 'var(--font-mono)', fontSize: '0.75rem', letterSpacing: '0.06em', cursor: 'pointer' }}>{t.essential}</button>
       </div>
     </div>
   )

@@ -3,12 +3,11 @@ import { useState, useEffect } from 'react'
 import { trackStoreClick } from '@/lib/ga'
 import Link from 'next/link'
 import LanguageToggle from './LanguageToggle'
+import { APP_STORE_URL } from './AppStoreBadge'
 import { onScrollFrame } from '@/lib/scroll-bus'
 
 export default function Navbar({ messages }: { messages: Record<string, string> }) {
-  const [isMobile, setIsMobile] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
-  const [isLight, setIsLight] = useState(false)
   const [activeSection, setActiveSection] = useState('')
 
   const LINKS = [
@@ -20,30 +19,16 @@ export default function Navbar({ messages }: { messages: Record<string, string> 
   ]
 
   useEffect(() => {
-    const checkWidth = () => setIsMobile(window.innerWidth < 768)
-    checkWidth()
-    window.addEventListener('resize', checkWidth)
-
     // Cache refs once — avoids repeated DOM walks on every scroll tick
-    const lightIds = ['base', 'skills']
     const sectionIds = ['events', 'base', 'makes', 'skills', 'story']
     let els: Record<string, Element | null> = {}
     const cacheEls = () => {
       sectionIds.forEach(id => { els[id] = document.getElementById(id) })
-      els._footer = document.querySelector('footer')
     }
     cacheEls()
     window.addEventListener('resize', cacheEls)
 
     const update = () => {
-      let light = false
-      for (const id of lightIds) {
-        const el = els[id]
-        if (el) { const r = el.getBoundingClientRect(); if (r.top < 64 && r.bottom > 0) { light = true; break } }
-      }
-      if (els._footer) { const r = els._footer.getBoundingClientRect(); if (r.top < 64) light = true }
-      setIsLight(light)
-
       let current = ''
       for (const id of sectionIds) {
         const el = els[id]
@@ -55,135 +40,54 @@ export default function Navbar({ messages }: { messages: Record<string, string> 
     const unsub = onScrollFrame(update)
     update()
     return () => {
-      window.removeEventListener('resize', checkWidth)
       window.removeEventListener('resize', cacheEls)
       unsub()
     }
   }, [])
 
-  const tan = 'hsla(36.84, 47.11%, 76.27%, 1)'
-
   const isActive = (section: string) => !!(section && activeSection === section)
-
-  // Single consistent dark-frosted style — readable on any background.
-  // Avoids the mid-section invisible state caused by flipping between
-  // near-transparent dark and near-transparent light pills.
-  const PILL_BASE   = 'rgba(20,36,76,0.62)'
-  const PILL_ACTIVE = 'rgba(20,36,76,0.82)'
-  const navBg       = (section: string) => isActive(section) ? PILL_ACTIVE : PILL_BASE
-  const textCol     = (section: string) => isActive(section) ? '#0A1328' : 'rgba(245,232,210,0.62)'
-  const highlightBg = 'rgba(255,255,255,1)'
-
-  const pill: React.CSSProperties = {
-    padding: '8px 18px',
-    borderRadius: '4px',
-    backdropFilter: 'blur(20px)',
-    WebkitBackdropFilter: 'blur(20px)',
-    textDecoration: 'none',
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    cursor: 'pointer',
-    whiteSpace: 'nowrap',
-    transition: 'background 0.3s ease',
-    border: 'none',
-    position: 'relative',
-    overflow: 'hidden',
-  }
-
-  const mono: React.CSSProperties = {
-    fontFamily: 'var(--font-mono)',
-    fontSize: '0.8125rem',
-    letterSpacing: '0.1rem',
-    textTransform: 'uppercase',
-    lineHeight: 1.33,
-    fontWeight: 400,
-    position: 'relative',
-    zIndex: 1,
-    transition: 'color 0.3s ease',
-  }
-
-  const brandBg    = 'rgba(20,36,76,0.94)'
-  const ctaBg      = tan
-  const ctaText    = '#0A1328'
-  const partnersBg = 'rgba(20,36,76,0.94)'
-
-  if (isMobile) {
-    return (
-      <nav style={{ position: 'fixed', top: 0, left: 0, right: 0, zIndex: 100, padding: '1rem 1.5rem' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem' }}>
-          <Link href="/" style={{ ...pill, background: brandBg, textDecoration: 'none' }}>
-            <span style={{ ...mono, color: tan }}>Palmera</span>
-          </Link>
-          <LanguageToggle light={isLight} />
-          <button
-            onClick={() => setMenuOpen(o => !o)}
-            style={{ ...pill, background: navBg(''), flexDirection: 'column', padding: '10px 14px' } as React.CSSProperties}
-          >
-            {[0, 1, 2].map(i => (
-              <span key={i} style={{
-                display: 'block', width: '18px', height: '1.5px',
-                background: isLight ? '#0A1328' : tan,
-                margin: '3px 0', transition: 'all 0.25s ease',
-                transform: menuOpen && i === 0 ? 'rotate(45deg) translateY(7px)'
-                  : menuOpen && i === 2 ? 'rotate(-45deg) translateY(-7px)' : 'none',
-                opacity: menuOpen && i === 1 ? 0 : 1,
-              }} />
-            ))}
-          </button>
-        </div>
-        {menuOpen && (
-          <div style={{ marginTop: '0.5rem', display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-            {LINKS.map(l => {
-              const isPartners = l.href === '/dashboard'
-              return (
-                <Link key={l.label} href={l.href} onClick={() => setMenuOpen(false)}
-                  style={{ ...pill, background: isPartners ? partnersBg : navBg(l.section), textDecoration: 'none' }}>
-                  <span style={{ ...mono, color: isPartners ? tan : textCol(l.section) }}>{l.label}</span>
-                </Link>
-              )
-            })}
-            <a href="https://apps.apple.com/app/palmera/id6784757513" target="_blank" rel="noopener noreferrer"
-              onClick={() => { trackStoreClick('apple', 'nav_menu'); setMenuOpen(false) }}
-              style={{ ...pill, background: ctaBg, textDecoration: 'none' }}>
-              <span style={{ ...mono, color: ctaText }}>{messages.earlyAccess}</span>
-            </a>
-          </div>
-        )}
-      </nav>
-    )
-  }
+  const linkProps = (l: { href: string; section: string }) => ({ href: l.href, 'data-on': isActive(l.section) ? '' : undefined, 'aria-current': isActive(l.section) ? ('true' as const) : undefined })
 
   return (
-    <nav style={{ position: 'fixed', top: 0, left: 0, right: 0, zIndex: 100, padding: '1rem 24px' }}>
-      <div style={{ display: 'flex', gap: '8px', alignItems: 'center', width: '100%' }}>
-        <Link href="/" style={{ ...pill, background: brandBg, flexShrink: 0, textDecoration: 'none', minWidth: '110px' }}>
-          <span style={{ ...mono, color: tan }}>Palmera</span>
-        </Link>
-        {LINKS.map(l => {
-          const isPartners = l.href === '/dashboard'
-          return (
-            <Link key={l.label} href={l.href}
-              style={{ ...pill, background: isPartners ? partnersBg : navBg(l.section), flex: 1, textDecoration: 'none' }}>
-              {!isPartners && (
-                <div style={{
-                  position: 'absolute', inset: 0,
-                  background: highlightBg,
-                  width: isActive(l.section) ? '100%' : '0%',
-                  transition: 'width 0.4s ease',
-                  borderRadius: '4px',
-                }} />
-              )}
-              <span style={{ ...mono, color: isPartners ? tan : textCol(l.section) }}>{l.label}</span>
-            </Link>
-          )
-        })}
-        <a href="https://apps.apple.com/app/palmera/id6784757513" target="_blank" rel="noopener noreferrer" onClick={() => trackStoreClick('apple', 'nav')}
-          style={{ ...pill, background: ctaBg, flexShrink: 0, textDecoration: 'none', minWidth: '120px' }}>
-          <span style={{ ...mono, color: ctaText }}>{messages.earlyAccess}</span>
-        </a>
-        <LanguageToggle light={isLight} />
+    <nav className="nv" aria-label="Palmera" onKeyDown={(e) => { if (e.key === 'Escape') setMenuOpen(false) }}>
+      <div className="site-container nv-bar">
+        <Link href="/" className="nv-pill nv-brand">Palmera</Link>
+        <div className="nv-links">
+          {LINKS.map((l) => <Link key={l.label} {...linkProps(l)} className="nv-pill nv-link">{l.label}</Link>)}
+          <a href={APP_STORE_URL} target="_blank" rel="noopener noreferrer" onClick={() => trackStoreClick('apple', 'nav')} className="nv-pill nv-cta">{messages.earlyAccess}</a>
+        </div>
+        <LanguageToggle />
+        <button type="button" className="nv-pill nv-burger" aria-label="Menu" aria-expanded={menuOpen} aria-controls="nv-menu" onClick={() => setMenuOpen((o) => !o)}><span /><span /><span /></button>
       </div>
+      {menuOpen && (
+        <div className="site-container nv-drop"><div id="nv-menu" className="nv-menu">
+          {LINKS.map((l) => <Link key={l.label} {...linkProps(l)} onClick={() => setMenuOpen(false)}>{l.label}</Link>)}
+          <a href={APP_STORE_URL} target="_blank" rel="noopener noreferrer" className="nv-cta" onClick={() => { trackStoreClick('apple', 'nav_menu'); setMenuOpen(false) }}>{messages.earlyAccess}</a>
+        </div></div>
+      )}
+      <style>{`
+        .nv { position: fixed; top: 0; left: 0; right: 0; z-index: 100; padding: 1rem 0; pointer-events: none; }
+        .nv-bar { display: flex; gap: 0.5rem; align-items: stretch; }
+        .nv-bar > *, .nv-menu { pointer-events: auto; }
+        .nv-links { flex: 1; display: flex; gap: 0.5rem; min-width: 0; }
+        .nv-pill { display: flex; align-items: center; justify-content: center; min-height: 2.25rem; padding: 0 0.875rem; border-radius: 0.375rem; border: 1px solid rgba(245,232,210,0.18); background: rgba(20,36,76,0.94); color: #F5E8D2; font-family: var(--font-mono); font-size: 0.75rem; letter-spacing: 0.06em; text-transform: uppercase; text-decoration: none; white-space: nowrap; transition: background 0.2s ease, color 0.2s ease; }
+        .nv-link { flex: 1 1 auto; }
+        .nv-pill[data-on] { background: #F5E8D2; color: #0A1328; border-color: rgba(10,19,40,0.22); }
+        .nv-cta, .nv-menu .nv-cta { background: var(--color-tan); color: #0A1328; border-color: rgba(10,19,40,0.12); }
+        .nv-burger { display: none; flex-direction: column; gap: 5px; width: 2.75rem; padding: 0; cursor: pointer; }
+        .nv-burger span { display: block; width: 18px; height: 1.5px; background: currentColor; transition: transform 0.2s ease, opacity 0.2s ease; }
+        .nv-burger[aria-expanded="true"] span:nth-child(1) { transform: translateY(6.5px) rotate(45deg); }
+        .nv-burger[aria-expanded="true"] span:nth-child(2) { opacity: 0; }
+        .nv-burger[aria-expanded="true"] span:nth-child(3) { transform: translateY(-6.5px) rotate(-45deg); }
+        .nv-drop { display: none; }
+        .nv-menu { margin-top: 0.5rem; padding: 0.5rem; border-radius: 0.75rem; background: #14244C; border: 1px solid rgba(245,232,210,0.18); box-shadow: 0 1.5rem 3rem rgba(4,10,24,0.35); display: grid; gap: 0.25rem; }
+        .nv-menu a { display: flex; align-items: center; min-height: 3rem; padding: 0 0.875rem; border-radius: 0.375rem; color: #F5E8D2; font-family: var(--font-mono); font-size: 0.8125rem; letter-spacing: 0.06em; text-transform: uppercase; text-decoration: none; }
+        .nv-menu a[data-on] { background: rgba(245,232,210,0.12); }
+        .nv a:focus-visible, .nv button:focus-visible { outline: 2px solid #BB9332; outline-offset: 2px; }
+        @media (hover: hover) { .nv-link:not([data-on]):hover { background: #0A1328; } .nv-menu a:not(.nv-cta):hover { background: rgba(245,232,210,0.08); } }
+        @media (max-width: 1100px) { .nv-links { display: none; } .nv-brand { margin-right: auto; } .nv-burger { display: flex; } .nv-drop { display: block; } .nv-pill { min-height: 2.5rem; } }
+        @media (prefers-reduced-motion: reduce) { .nv * { transition: none !important; } }
+      `}</style>
     </nav>
   )
 }

@@ -1,10 +1,20 @@
 'use client'
-import{useState,useEffect}from 'react'
-export default function LanguageToggle({light=false}:{light?:boolean}){
-const[locale,setLocale]=useState('fr')
-useEffect(()=>{const m=document.cookie.match(/(?:^|;\s*)locale=([^;]+)/);setLocale(m?m[1]:'fr')},[])
-const toggle=(lang:string)=>{document.cookie=`locale=${lang};path=/;max-age=${60*60*24*365}`;document.cookie=`lang_chosen=1;path=/;max-age=${60*60*24*365}`;setLocale(lang);window.location.reload()}
-const tc=light?'#2a2119':'#DACAB3',ab=light?'rgba(42,33,25,0.12)':'rgba(190,154,86,0.18)',ac=light?'#2a2119':'#BB9332'
-return(<div style={{display:'flex',alignItems:'center',gap:'0.125rem',background:light?'rgba(42,33,25,0.07)':'rgba(255,255,255,0.06)',borderRadius:'0.25rem',padding:'0.125rem',flexShrink:0}}>
-{(['fr','en']as const).map(lang=>(<button key={lang} onClick={()=>toggle(lang)} style={{background:locale===lang?ab:'transparent',border:'none',color:locale===lang?ac:tc+'80',fontFamily:'var(--font-mono)',fontSize:'0.6875rem',letterSpacing:'0.08em',textTransform:'uppercase',padding:'0.3125rem 0.5rem',borderRadius:'0.1875rem',cursor:'pointer',transition:'all 0.2s',fontWeight:locale===lang?600:400}}>{lang.toUpperCase()}</button>))}
-</div>)}
+import { useEffect, useState } from 'react'
+
+/** FR / EN. The same navy pill as the menu, so it reads on any background. */
+export default function LanguageToggle() {
+  const [locale, setLocale] = useState('fr')
+  useEffect(() => { const m = document.cookie.match(/(?:^|;\s*)locale=([^;]+)/); setLocale(m ? m[1] : 'fr') }, [])
+  const choose = (lang: string) => {
+    document.cookie = `locale=${lang};path=/;max-age=${60 * 60 * 24 * 365}`
+    document.cookie = `lang_chosen=1;path=/;max-age=${60 * 60 * 24 * 365}`
+    setLocale(lang); window.location.reload()
+  }
+  return (
+    <div role="group" aria-label="Langue / Language" style={{ display: 'flex', alignItems: 'center', gap: '0.125rem', background: 'rgba(20,36,76,0.94)', border: '1px solid rgba(245,232,210,0.18)', borderRadius: '0.375rem', padding: '0.1875rem', flexShrink: 0 }}>
+      {(['fr', 'en'] as const).map((lang) => { const on = locale === lang; return (
+        <button key={lang} type="button" onClick={() => choose(lang)} aria-pressed={on} style={{ minWidth: '2rem', minHeight: '1.75rem', padding: '0 0.4375rem', background: on ? '#F5E8D2' : 'transparent', color: on ? '#0A1328' : '#F5E8D2', border: 'none', borderRadius: '0.25rem', fontFamily: 'var(--font-mono)', fontSize: '0.75rem', letterSpacing: '0.04em', cursor: 'pointer' }}>{lang.toUpperCase()}</button>
+      ) })}
+    </div>
+  )
+}

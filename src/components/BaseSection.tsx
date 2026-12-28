@@ -14,8 +14,8 @@ import { ScrollTrigger } from 'gsap/ScrollTrigger'
 type Photo = { src: string; beat: number; top: string; left?: string; right?: string; w: string; h: string; speed: number; mTop?: string; mW?: string; mH?: string }
 const PHOTOS: Photo[] = [
   // Beat 0 — Discover
-  { src: '/images/listings/yacht.webp',  beat: 0, top: '30vh', left: '3vw',   w: 'clamp(140px,26vw,420px)', h: 'clamp(110px,18vw,300px)', speed: 0.10, mTop: '10vh', mW: '40vw', mH: '27vw' },
-  { src: '/images/listings/yuma.webp',   beat: 0, top: '24vh', right: '3vw',  w: 'clamp(110px,17vw,270px)', h: 'clamp(120px,19vw,300px)', speed: 0.14, mTop: '68vh', mW: '30vw', mH: '34vw' },
+  { src: '/images/listings/yacht.webp',  beat: 0, top: '30vh', left: '3vw',   w: 'clamp(140px,26vw,420px)', h: 'clamp(110px,18vw,300px)', speed: 0.10, mTop: '22vh', mW: '40vw', mH: '27vw' },
+  { src: '/images/listings/yuma.webp',   beat: 0, top: '30vh', right: '3vw',  w: 'clamp(110px,17vw,270px)', h: 'clamp(120px,19vw,300px)', speed: 0.14, mTop: '68vh', mW: '30vw', mH: '34vw' },
   { src: '/images/listings/ngor.webp',   beat: 0, top: '70vh', left: '18vw',  w: 'clamp(80px,11vw,170px)',  h: 'clamp(60px,8vw,120px)',   speed: 0.06, mTop: '80vh', mW: '24vw', mH: '16vw' },
   // Beat 1 — Gather
   { src: '/images/listings/club.webp',   beat: 1, top: '26vh', left: '2vw',   w: 'clamp(130px,24vw,380px)', h: 'clamp(90px,14vw,230px)',  speed: 0.12, mTop: '12vh', mW: '40vw', mH: '24vw' },
@@ -68,7 +68,7 @@ export default function BaseSection() {
       })
 
       // Beats: intro fades, then statements + photo groups swap.
-      const tl = gsap.timeline({ scrollTrigger: { trigger: outer, start: 'top top', end: 'bottom bottom', scrub: reduced ? false : 0.8 } })
+      const tl = gsap.timeline({ scrollTrigger: { trigger: outer, start: 'top top', end: 'bottom bottom', scrub: reduced ? true : 0.8 } })
       if (introRef.current) tl.to(introRef.current, { opacity: 0, y: -10, duration: 0.35, ease: 'power1.in' }, 0.15)
       for (let b = 1; b < BEATS; b++) {
         const at = b
@@ -91,29 +91,29 @@ export default function BaseSection() {
       <div style={{ position: 'sticky', top: 0, height: '100svh', overflow: 'hidden', width: '100%' }}>
         {PHOTOS.map((p, i) => (
           <div key={p.src + i} ref={el => { photoRefs.current[i] = el }} className="pf-photo"
-            style={{ position: 'absolute', top: p.top, ...(p.left ? { left: p.left } : {}), ...(p.right ? { right: p.right } : {}), width: p.w, height: p.h, borderRadius: '0.5rem', overflow: 'hidden', willChange: 'transform, opacity', zIndex: 1, boxShadow: '0 1rem 2.5rem rgba(42,33,25,0.18)',
+            style={{ position: 'absolute', top: p.top, ...(p.left ? { left: p.left } : {}), ...(p.right ? { right: p.right } : {}), width: p.w, height: p.h, borderRadius: '0.5rem', overflow: 'hidden', willChange: 'transform, opacity', zIndex: 1, boxShadow: '0 1rem 2.5rem rgba(10,19,40,0.16)',
               ['--m-top' as string]: p.mTop, ['--m-w' as string]: p.mW, ['--m-h' as string]: p.mH } as React.CSSProperties}>
-            <Image src={p.src} alt="" fill sizes="(max-width: 900px) 40vw, 26vw" style={{ objectFit: 'cover' }} />
+            <Image src={p.src} alt="" fill loading="eager" sizes="(max-width: 900px) 40vw, 26vw" style={{ objectFit: 'cover' }} />
           </div>
         ))}
 
-        <div ref={introRef} className="pf-intro" style={{ position: 'absolute', top: 'clamp(4rem,5.5vw,5.5rem)', left: 'var(--site-gutter)', right: 'var(--site-gutter)', zIndex: 5, display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'clamp(0.75rem,3.8vw,3rem)' }}>
-          <p style={{ fontFamily: 'var(--font-mono)', fontSize: '0.6875rem', letterSpacing: '0.1em', textTransform: 'uppercase', color: 'rgba(42,33,25,0.72)', lineHeight: 1.7, margin: 0, maxWidth: '24rem' }}>{t('intro1')}</p>
-          <p className="pf-intro2" style={{ fontFamily: 'var(--font-serif)', fontSize: 'clamp(1rem,1.6vw,1.25rem)', lineHeight: 1.6, color: 'rgba(42,33,25,0.82)', margin: 0, maxWidth: '32rem', justifySelf: 'end' }}>{t('intro2')}</p>
+        <div ref={introRef} className="pf-intro site-container" style={{ position: 'absolute', top: '6.5rem', left: 0, right: 0, zIndex: 5, display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'clamp(0.75rem,3.8vw,3rem)' }}>
+          <p className="label" style={{ color: 'var(--ink-quiet)', lineHeight: 1.7, margin: 0, maxWidth: '26rem', textWrap: 'balance' }}>{t('intro1')}</p>
+          <p className="pf-intro2" style={{ fontFamily: 'var(--font-sans)', fontSize: 'var(--text-body)', lineHeight: 1.55, color: 'var(--color-dark)', margin: 0, maxWidth: '34rem', justifySelf: 'end', textWrap: 'pretty' }}>{t('intro2')}</p>
         </div>
 
         <div style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', zIndex: 4, pointerEvents: 'none', gap: '1rem' }}>
           <div style={{ position: 'relative', height: '1.5rem', width: '100%', textAlign: 'center' }}>
             {PILLARS.map((p, i) => (
               <div key={p.label} ref={el => { labelRefs.current[i] = el }} style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                <span style={{ fontFamily: 'var(--font-mono)', fontSize: '0.6875rem', letterSpacing: '0.18em', textTransform: 'uppercase', color: '#BB9332' }}>{p.label}</span>
+                <span className="label" style={{ color: 'var(--accent-1)' }}>{p.label}</span>
               </div>
             ))}
           </div>
           <div style={{ position: 'relative', width: '100%', textAlign: 'center', minHeight: 'clamp(5.5rem,9vw,7.5rem)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
             {PILLARS.map((p, i) => (
               <div key={p.text} ref={el => { headingRefs.current[i] = el }} style={{ position: i === 0 ? 'relative' : 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', willChange: 'opacity, transform' }}>
-                <h2 className="pf-h" style={{ fontFamily: 'var(--font-serif)', fontSize: 'clamp(1.875rem,5vw,4.25rem)', fontWeight: 400, letterSpacing: '-0.09375rem', lineHeight: 1.12, color: 'var(--color-dark)', margin: 0, padding: '0 var(--site-gutter)', textAlign: 'center', textWrap: 'balance', maxWidth: '18ch' }}>{p.text}</h2>
+                <h2 className="pf-h" style={{ fontFamily: 'var(--font-serif)', fontSize: 'clamp(1.875rem,5vw,4.25rem)', fontWeight: 400, letterSpacing: '-0.02em', lineHeight: 1.12, color: 'var(--color-dark)', margin: 0, padding: '0 var(--site-gutter)', textAlign: 'center', textWrap: 'balance', maxWidth: '18ch' }}>{p.text}</h2>
               </div>
             ))}
           </div>
@@ -122,10 +122,10 @@ export default function BaseSection() {
       <style>{`
         @media (max-width: 760px) {
           .pf-field { height: 360vh !important; }
-          .pf-intro { grid-template-columns: 1fr !important; }
+          .pf-intro { grid-template-columns: 1fr !important; top: 5.25rem !important; }
           .pf-intro2 { display: none; }
           .pf-photo { top: var(--m-top) !important; width: var(--m-w) !important; height: var(--m-h) !important; }
-          .pf-h { text-shadow: 0 0 20px rgba(240,236,226,0.9), 0 0 40px rgba(240,236,226,0.6); }
+          .pf-h { text-shadow: 0 0 20px rgba(245,232,210,0.9), 0 0 40px rgba(245,232,210,0.6); }
         }
       `}</style>
     </section>

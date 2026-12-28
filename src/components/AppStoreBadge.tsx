@@ -12,7 +12,7 @@ type Variant = 'dark' | 'light' | 'glass'
 //   light — cream pill on the dark bands
 //   glass — frosted, for sitting on photography/video without covering it
 const styles = (variant: Variant): React.CSSProperties => ({
-  display: 'inline-flex', alignItems: 'center', gap: '0.625rem', padding: '0.75rem 1.25rem', borderRadius: '0.625rem', textDecoration: 'none', whiteSpace: 'nowrap',
+  display: 'inline-flex', alignItems: 'center', gap: '0.75rem', padding: '0.75rem 1.125rem', minWidth: '11.5rem', borderRadius: '0.625rem', textDecoration: 'none', whiteSpace: 'nowrap',
   transition: 'background 0.35s ease, border-color 0.35s ease',
   ...(variant === 'dark' ? { background: 'var(--color-dark)', color: '#F5E8D2', border: '1px solid transparent' }
     : variant === 'light' ? { background: '#F5E8D2', color: '#0A1328', border: '1px solid transparent' }
@@ -22,8 +22,8 @@ const styles = (variant: Variant): React.CSSProperties => ({
 function Label({ top, name }: { top: string; name: string }) {
   return (
     <span style={{ display: 'grid', lineHeight: 1.15, textAlign: 'left' }}>
-      <span style={{ fontFamily: 'var(--font-mono)', fontSize: '0.5625rem', letterSpacing: '0.1em', textTransform: 'uppercase', opacity: 0.72 }}>{top}</span>
-      <span style={{ fontFamily: 'var(--font-sans)', fontSize: '0.9375rem', fontWeight: 600, letterSpacing: '0.04em', textTransform: 'uppercase' }}>{name}</span>
+      <span style={{ fontFamily: 'var(--font-mono)', fontSize: '0.625rem', letterSpacing: '0.04em', textTransform: 'uppercase', opacity: 0.85 }}>{top}</span>
+      <span style={{ fontFamily: 'var(--font-sans)', fontSize: '0.9375rem', fontWeight: 600, letterSpacing: '0.01em' }}>{name}</span>
     </span>
   )
 }

@@ -18,7 +18,7 @@ const PLACES = [
   { id: 'goree',    name: 'Gorée',    src: '/images/listings/goree.webp',     pos: 'center' },
   { id: 'lac-rose', name: 'Lac Rose', src: '/images/listings/lacrose.webp',   pos: 'center' },
 ] as const
-const TAN = 'hsla(36.84,47.11%,76.27%,1)'
+const TAN = 'var(--color-tan)'
 const APP_STORE_URL = 'https://apps.apple.com/app/palmera/id6784757513'
 
 export default function Destinations({ counts }: { counts: Record<string, number> }) {
@@ -48,27 +48,27 @@ export default function Destinations({ counts }: { counts: Record<string, number
       const imgs = imgRefs.current.filter(Boolean) as HTMLDivElement[]
       const ticks = tickRefs.current.filter(Boolean) as HTMLSpanElement[]
 
-      gsap.set(names.slice(1), { opacity: 0.32 })
+      gsap.set(names.slice(1), { opacity: 0.42 })
       gsap.set(lines.slice(1), { opacity: 0, y: 10 })
       gsap.set(imgs.slice(1), { opacity: 0, scale: 1.03 })
-      gsap.set(ticks, { scaleX: 0.35, opacity: 0.35 })
-      gsap.set(ticks[0], { scaleX: 1, opacity: 1 })
+      gsap.set(ticks, { opacity: 0.35 })
+      gsap.set(ticks[0], { opacity: 1 })
 
       if (!reduced) gsap.from('.dc-frame', { y: 60, opacity: 0, duration: 1.2, ease: 'power3.out',
         scrollTrigger: { trigger: section, start: 'top 75%', once: true } })
 
       const tl = gsap.timeline({
-        scrollTrigger: { trigger: section, start: 'top top', end: `+=${PLACES.length * 80}%`, pin: true, scrub: reduced ? false : 0.8, anticipatePin: 1 },
+        scrollTrigger: { trigger: section, start: 'top top', end: `+=${PLACES.length * 80}%`, pin: true, scrub: reduced ? true : 0.8, anticipatePin: 1 },
       })
       for (let i = 1; i < PLACES.length; i++) {
-        tl.to(names[i - 1], { opacity: 0.32, duration: 0.4, ease: 'power1.inOut' }, i - 0.2)
+        tl.to(names[i - 1], { opacity: 0.42, duration: 0.4, ease: 'power1.inOut' }, i - 0.2)
           .to(names[i], { opacity: 1, duration: 0.4, ease: 'power1.inOut' }, i - 0.2)
           .to(lines[i - 1], { opacity: 0, y: -8, duration: 0.3, ease: 'power2.in' }, i - 0.25)
           .to(lines[i], { opacity: 1, y: 0, duration: 0.45, ease: 'power2.out' }, i + 0.05)
           .to(imgs[i - 1], { opacity: 0, duration: 0.35, ease: 'power1.in' }, i - 0.18)
           .to(imgs[i], { opacity: 1, scale: 1, duration: 0.5, ease: 'power2.out' }, i - 0.1)
-          .to(ticks[i - 1], { scaleX: 0.35, opacity: 0.35, duration: 0.3 }, i)
-          .to(ticks[i], { scaleX: 1, opacity: 1, duration: 0.3 }, i)
+          .to(ticks[i - 1], { opacity: 0.35, duration: 0.3 }, i)
+          .to(ticks[i], { opacity: 1, duration: 0.3 }, i)
       }
       tl.to({}, { duration: 0.7 })
     }, section)
@@ -77,22 +77,22 @@ export default function Destinations({ counts }: { counts: Record<string, number
 
   return (
     <section id="makes" ref={sectionRef} style={{ position: 'relative', height: '100svh', minHeight: '40rem', background: '#14244C', overflow: 'hidden' }}>
-      <div className="dc-grid" style={{ height: '100%', maxWidth: '84rem', margin: '0 auto', padding: 'clamp(4.5rem,7vh,6rem) clamp(1.25rem,4.5vw,2.5rem) clamp(1.25rem,3vh,2.5rem)', boxSizing: 'border-box' }}>
+      <div className="dc-grid" style={{ height: '100%', maxWidth: 'var(--site-max)', margin: '0 auto', padding: 'clamp(5rem,9vh,6.5rem) var(--site-gutter) clamp(1.5rem,4vh,3rem)', boxSizing: 'border-box' }}>
         {/* Copy + index */}
         <div className="dc-copy" style={{ display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: 'clamp(1.25rem,3vh,2.25rem)', minWidth: 0 }}>
           <div className="dc-head" style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
-            <p style={{ fontFamily: 'var(--font-mono)', fontSize: '0.6875rem', letterSpacing: '0.18em', textTransform: 'uppercase', color: TAN, margin: 0 }}>{t('label')}</p>
-            <h2 style={{ fontFamily: 'var(--font-serif)', fontSize: 'clamp(1.625rem,3vw,2.875rem)', fontWeight: 400, letterSpacing: '-0.03em', lineHeight: 1.04, color: '#F5E8D2', margin: 0, textWrap: 'balance' }}>{t('heading')}</h2>
+            <p className="label" style={{ color: TAN, margin: 0 }}>{t('label')}</p>
+            <h2 style={{ fontFamily: 'var(--font-serif)', fontSize: 'var(--text-subsection)', fontWeight: 400, letterSpacing: '-0.015em', lineHeight: 1.15, color: '#F5E8D2', margin: 0, textWrap: 'balance' }}>{t('heading')}</h2>
           </div>
           <ol className="dc-names" style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: 'clamp(0.125rem,0.8vh,0.5rem)' }}>
             {PLACES.map((p, i) => (
-              <li key={p.id} ref={(el) => { nameRefs.current[i] = el }} style={{ fontFamily: 'var(--font-serif)', fontSize: 'clamp(2.25rem,5.2vw,4.75rem)', fontWeight: 400, letterSpacing: '-0.04em', lineHeight: 1.02, color: '#F5E8D2', willChange: 'opacity' }}>{p.name}</li>
+              <li key={p.id} ref={(el) => { nameRefs.current[i] = el }} style={{ fontFamily: 'var(--font-serif)', fontSize: 'clamp(2.25rem,5.2vw,4.75rem)', fontWeight: 400, letterSpacing: '-0.02em', lineHeight: 1.1, color: '#F5E8D2', willChange: 'opacity' }}>{p.name}</li>
             ))}
           </ol>
           {/* Lines stack in one cell; the timeline swaps them */}
           <div className="dc-lines" style={{ display: 'grid', minHeight: '3.25rem' }}>
             {PLACES.map((p, i) => (
-              <p key={p.id} ref={(el) => { lineRefs.current[i] = el }} style={{ gridArea: '1 / 1', fontFamily: 'var(--font-mono)', fontSize: '0.75rem', letterSpacing: '0.08em', textTransform: 'uppercase', lineHeight: 1.6, color: TAN, margin: 0, maxWidth: '30rem', willChange: 'opacity, transform' }}>
+              <p key={p.id} ref={(el) => { lineRefs.current[i] = el }} style={{ gridArea: '1 / 1', fontFamily: 'var(--font-mono)', fontSize: '0.75rem', letterSpacing: '0.06em', textTransform: 'uppercase', lineHeight: 1.6, color: TAN, margin: 0, maxWidth: '30rem', willChange: 'opacity, transform' }}>
                 <span className="dc-mname" style={{ display: 'none' }}>{p.name}</span>{line(p.id)}
               </p>
             ))}
@@ -101,14 +101,14 @@ export default function Destinations({ counts }: { counts: Record<string, number
             <div style={{ display: 'flex', gap: '0.375rem' }}>
               {PLACES.map((p, i) => <span key={p.id} ref={(el) => { tickRefs.current[i] = el }} style={{ display: 'block', width: '1.5rem', height: '2px', background: TAN, transformOrigin: 'left center' }} />)}
             </div>
-            <span className="dc-soon" style={{ fontFamily: 'var(--font-mono)', fontSize: '0.625rem', letterSpacing: '0.12em', textTransform: 'uppercase', color: 'rgba(245,232,210,0.45)' }}>{t('soon')}</span>
+            <span className="dc-soon" style={{ fontFamily: 'var(--font-sans)', fontSize: '0.875rem', color: 'var(--cream-quiet)' }}>{t('soon')}</span>
           </div>
         </div>
 
         {/* One framed photo — framed, not full-bleed, so every real photo stays sharp */}
         <div className="dc-stage" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minWidth: 0 }}>
           <a href={APP_STORE_URL} target="_blank" rel="noopener noreferrer" aria-label="App Store" className="dc-frame" onClick={() => trackStoreClick('apple', 'destinations')}
-            style={{ position: 'relative', display: 'block', width: '100%', height: 'min(72svh, 46rem)', borderRadius: '0.75rem', overflow: 'hidden', background: '#1d1711', boxShadow: '0 2.5rem 5rem rgba(0,0,0,0.45)' }}>
+            style={{ position: 'relative', display: 'block', width: '100%', height: 'min(72svh, 46rem)', borderRadius: '0.75rem', overflow: 'hidden', background: '#0A1328', boxShadow: '0 1.5rem 3.5rem rgba(4,10,24,0.4)' }}>
             {PLACES.map((p, i) => (
               <div key={p.id} ref={(el) => { imgRefs.current[i] = el }} style={{ position: 'absolute', inset: 0, willChange: 'opacity, transform' }}>
                 <Image src={p.src} alt={p.name} fill sizes="(max-width: 760px) 100vw, 55vw" priority={i === 0} style={{ objectFit: 'cover', objectPosition: p.pos }} />
@@ -127,7 +127,7 @@ export default function Destinations({ counts }: { counts: Record<string, number
           .dc-frame { height: 100% !important; max-height: 58svh; }
           .dc-copy { justify-content: flex-end; gap: 0.75rem; }
           .dc-head h2, .dc-names, .dc-soon { display: none !important; }
-          .dc-mname { display: block !important; font-family: var(--font-serif); font-size: 2.5rem; letter-spacing: -0.04em; line-height: 1.05; text-transform: none; color: #F5E8D2; margin-bottom: 0.375rem; }
+          .dc-mname { display: block !important; font-family: var(--font-serif); font-size: 2.5rem; letter-spacing: -0.02em; line-height: 1.15; text-transform: none; color: #F5E8D2; margin-bottom: 0.375rem; }
           .dc-lines { min-height: 7rem; align-items: end; }
         }
       `}</style>
