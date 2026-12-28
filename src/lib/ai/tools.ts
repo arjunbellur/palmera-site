@@ -14,6 +14,7 @@ import { MAIN_CATEGORIES, MAIN_CATEGORY_IDS, subcategoriesFor, takesMenu, catego
 import { buildListing, inputFromExisting, publishBlockers, DAYS, LISTING_LANGUAGES, SET_TYPES, TIERS, type ListingInput, type ListingRefs } from './listing'
 import { logAudit, type AiKeyCtx, type AiScope } from './keys'
 import { BUSINESS_TOOLS } from './business'
+import { ADMIN_TOOLS } from './admin-tools'
 import { IntakeError, createIntakeLink, intakeForCompany } from '@/lib/partner-intake'
 import { MediaError, importMenu, importPhoto, isOwnMedia, photosOnPage } from '@/lib/media-import'
 import { findPlace, resolveMapsLink } from '@/lib/maps-resolve'
@@ -25,7 +26,7 @@ import { makeBillLink } from '@/lib/web-pay-server'
 import { contractState, saveContract, resetContract } from '@/lib/partner-contract'
 import { ContractError, standardContract, type ContractPair } from '@/lib/contract-shape'
 import { RewardsError, getRewardsPartners, saveRewardsPartners } from '@/lib/rewards-partners'
-import { PushError, PUSH_BODY_MAX, PUSH_TITLE_MAX, PUSH_WEEKLY_LIMIT, cancelPush, listPushes, requestPush } from '@/lib/push-requests'
+import { PushError, PUSH_BODY_MAX, PUSH_TITLE_MAX, cancelPush, listPushes, requestPush } from '@/lib/push-requests'
 import { CurationError, getHandpickedPicks, saveHandpickedPicks, setHandpicked, removeHandpicked, getOrdering, saveOrdering } from '@/lib/curation'
 import { UploadError, createUploadLink, uploadsById, UPLOAD_LINK_HOURS, UPLOAD_MAX_FILES } from '@/lib/upload-links'
 import { PartnerError, addCompany, createPartner, deleteListing, partnerByEmail, setCompanyMedia, updateCompanyProfile, COMPANY_FIELDS, COMPANY_GALLERY_MAX } from '@/lib/admin-partners'
@@ -310,11 +311,11 @@ export const TOOLS: ToolDef[] = [
   },
   {
     name: 'create_company', title: 'Set up a business', scope: 'write',
-    description: 'Set up a new business on Palmera on the partner\'s behalf. It starts inactive with no listings, so members see nothing until a listing is published. Give the contact person (contactName, and contactEmail if known: they will sign in with it) to create a new partner account, or sameOwnerAsCompanyId to add another business under a partner who already exists. Logo and photos are added in the dashboard, and the partner signs the agreement themselves. Set dryRun to true to validate without saving.',
+    description: 'Set up a new business on Palmera on the partner\'s behalf. It starts inactive with no listings, so members see nothing until a listing is published. Give the contact person (contactName, and contactEmail if known: they will sign in with it) to create a new partner account, or sameOwnerAsCompanyId to add another business under a partner who already exists. Add the logo and photos with set_company_media, and the partner signs the agreement themselves. Set dryRun to true to validate without saving.',
     inputSchema: { type: 'object', additionalProperties: false, required: ['name'], properties: {
       ...COMPANY_PROPS,
       contactName: { type: 'string', maxLength: 120, description: 'The owner or manager who will hold the account. Required for a new partner.' },
-      contactEmail: { type: 'string', description: 'Their login email. Optional: it can be added later in the dashboard. If this email already has a partner account, the business is added under that partner.' },
+      contactEmail: { type: 'string', description: 'Their login email. Optional: it can be added later with set_contact_person. If this email already has a partner account, the business is added under that partner.' },
       contactPhone: { type: 'string', maxLength: 40 },
       contactRole: { type: 'string', maxLength: 120, description: 'e.g. Owner, Manager.' },
       sameOwnerAsCompanyId: { type: 'string', description: 'Add this business under the same partner account as an existing business (an id from list_companies). Do not combine with the contact fields.' },
@@ -355,7 +356,7 @@ export const TOOLS: ToolDef[] = [
   },
   {
     name: 'update_company', title: 'Edit a business profile', scope: 'write',
-    description: 'Change profile fields on a business. Send only the fields to change; everything else is kept. If the business has LIVE listings, members see the change at once: first show the user what will change and get their yes in the chat, then send confirmLive: true (the connection also needs "Allow live changes" switched on at /admin/ai). Logo and photos, the contact person, payout details and commission are changed in the dashboard, not here.',
+    description: 'Change profile fields on a business. Send only the fields to change; everything else is kept. If the business has LIVE listings, members see the change at once: first show the user what will change and get their yes in the chat, then send confirmLive: true (the connection also needs "Allow live changes" switched on at /admin/ai). For the rest use set_company_media (logo and photos), set_contact_person (contact and login), set_commission and set_payout_details.',
     inputSchema: { type: 'object', additionalProperties: false, required: ['companyId'], properties: { companyId: { type: 'string', description: 'From list_companies.' }, ...COMPANY_PROPS, dryRun: { type: 'boolean' }, confirmLive: CONFIRM_LIVE } },
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true },
     run: async (a, key) => {
@@ -540,7 +541,7 @@ export const TOOLS: ToolDef[] = [
     run: async (a) => {
       const id = idArg(a.listingId, 'listingId')
       const { e, options } = await loadListing(id)
-      return { ...listingRow(id, e), fields: inputFromExisting(e as Partial<Experience>, options), photos: { main: e.img || null, gallery: Array.isArray(e.gallery) ? e.gallery : [] }, menu: e.menuUrl ? { url: String(e.menuUrl), type: e.menuType === 'pdf' ? 'pdf' : 'image' } : null, canHaveMenu: takesMenu(e), updatedAt: iso(e.updatedAt), createdVia: e.createdVia ?? 'dashboard' }
+      return { ...listingRow(id, e), fields: inputFromExisting(e as Partial<Experience>, options), photos: { main: e.img || null, gallery: Array.isArray(e.gallery) ? e.gallery : [] }, menu: e.menuUrl ? { url: String(e.menuUrl), type: e.menuType === 'pdf' ? 'pdf' : 'image' } : null, canHaveMenu: takesMenu(e), onWebsite: e.webCheckout === true, updatedAt: iso(e.updatedAt), createdVia: e.createdVia ?? 'dashboard' }
     },
   },
   {
@@ -920,12 +921,12 @@ export const TOOLS: ToolDef[] = [
   },
   {
     name: 'send_push', title: 'Send or schedule a push message', scope: 'publish',
-    description: `Send a push notification to members' phones, now or at a set time. This reaches real people and cannot be taken back once sent: show the user the exact title, message, audience and time, and get their yes first. Write it in BOTH languages (titleEn, bodyEn, titleFr, bodyFr): each member gets the one their app is set to. title and body alone go to everyone as written. Titles up to ${PUSH_TITLE_MAX} characters, bodies up to ${PUSH_BODY_MAX}. audience: "all" (every member), "city:<market id>", "event" (everyone with a booking on the listing in listingId), or with companyId "guests" / "followers" of that business. sendAt: an ISO time (with time zone) to schedule it, between a minute and 60 days ahead; left out = as soon as possible. listingId also makes the push open that listing. A business is limited to ${PUSH_WEEKLY_LIMIT} messages a week. A scheduled message can be cancelled with cancel_push until it goes out.`,
+    description: `Send a push notification to members' phones, now or at a set time. This reaches real people and cannot be taken back once sent: show the user the exact title, message, audience and time, and get their yes first. Write it in BOTH languages (titleEn, bodyEn, titleFr, bodyFr): each member gets the one their app is set to. title and body alone go to everyone as written. Titles up to ${PUSH_TITLE_MAX} characters, bodies up to ${PUSH_BODY_MAX}. audience: "all" (every member), "city:<market id>", "event" (everyone with a booking on the listing in listingId), or with companyId "guests" / "followers" of that business. sendAt: an ISO time (with time zone) to schedule it, between a minute and 60 days ahead; left out = as soon as possible. listingId also makes the push open that listing. A scheduled message can be cancelled with cancel_push until it goes out.`,
     inputSchema: { type: 'object', additionalProperties: false, required: ['audience'], properties: { audience: { type: 'string' }, titleEn: { type: 'string' }, bodyEn: { type: 'string' }, titleFr: { type: 'string' }, bodyFr: { type: 'string' }, title: { type: 'string', description: 'Only when it is the same text for everyone.' }, body: { type: 'string' }, companyId: { type: 'string' }, listingId: { type: 'string' }, sendAt: { type: 'string' } } },
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false },
     run: async (a, key) => {
       try {
-        const push = await requestPush({ by: `ai-connector:${key.name}`, companyId: a.companyId ? idArg(a.companyId, 'companyId') : null, audience: a.audience, title: a.title, body: a.body, titleEn: a.titleEn, titleFr: a.titleFr, bodyEn: a.bodyEn, bodyFr: a.bodyFr, experienceId: a.listingId, sendAt: a.sendAt })
+        const push = await requestPush({ by: `ai-connector:${key.name}`, companyId: a.companyId ? idArg(a.companyId, 'companyId') : null, audience: a.audience, title: a.title, body: a.body, titleEn: a.titleEn, titleFr: a.titleFr, bodyEn: a.bodyEn, bodyFr: a.bodyFr, experienceId: a.listingId, sendAt: a.sendAt, admin: true })
         await logAudit(key, 'send_push', { audience: a.audience, companyId: a.companyId, listingId: a.listingId, sendAt: a.sendAt }, { ok: true, summary: `Push "${push.title}" to ${push.audience}${push.sendAt ? ` at ${push.sendAt}` : ''}`, targetId: push.id })
         return push
       } catch (e) { if (e instanceof PushError) throw new ToolError(e.message); throw e }
@@ -1100,6 +1101,7 @@ export const TOOLS: ToolDef[] = [
       return { count: rows.length, bookings: rows }
     },
   },
+  ...ADMIN_TOOLS,
 ]
 
 export const toolsFor = (key: AiKeyCtx) => TOOLS.filter((t) => key.scopes.includes(t.scope) && (key.companyId ? BUSINESS_TOOLS.has(t.name) : !t.businessOnly))

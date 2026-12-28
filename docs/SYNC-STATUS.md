@@ -69,6 +69,7 @@ day) is the backstop keyed on missing `notified.*` stamps, and sends the
 time-based mails (12h partner reminder, member day-before reminder).
 
 ## Rules sync log
+- 2026-12-28 **Claude connector: the rest of the admin (Arjun, for Jordan).** No rules change, no new fields. Palmera's own connection can now set `experiences.webCheckout`, `companies/{id}/private/admin` (`commissionRate`, `experienceRates`), `companies/{id}/private/payout`, the contact person and login, and delete a business that has nothing live, booked or billed.
 - 2026-12-26 **Web Wave and Orange Money: no paying twice (Arjun).** No rules change.
   - While a Wave or Orange Money page may still take money (17 minutes from the start), the same bill link or event cart cannot open another payment. The same guest gets their existing page back (`web_payments.payUrl`). So please write `mobileMoney.status: "failed"` **as soon as** the guest cancels, it fails or it expires: that is what lets them pay another way at once.
   - `config/features.webMobileMoney` now has a switch in Admin > Bills. Off stops new payments; ones already open still book.

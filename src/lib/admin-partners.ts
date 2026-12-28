@@ -296,6 +296,35 @@ export async function deleteListing(args: { listingId: string; by: string; dryRu
   return { deleted: true, listingId: id, title }
 }
 
+// ── delete a business ───────────────────────────────────────────────────────
+// Stricter than the dashboard's own button: nothing live, and nothing that
+// was ever booked or billed, because those records point at the business.
+export async function deleteCompany(args: { companyId: string; by: string; dryRun?: boolean; /** Must match, so the wrong id is never deleted. */ name?: string }) {
+  const db = adminDb()
+  const id = partnerId(args.companyId, 'companyId')
+  const ref = db.collection('companies').doc(id)
+  const snap = await ref.get()
+  if (!snap.exists) throw new PartnerError('that business no longer exists', 404)
+  const name = String(snap.data()?.name || 'Unnamed business')
+  const [exps, booked, billed] = await Promise.all([
+    db.collection('experiences').where('companyId', '==', id).get(),
+    db.collection('bookings').where('companyId', '==', id).limit(1).get(),
+    db.collection('bills').where('companyId', '==', id).limit(1).get(),
+  ])
+  const live = exps.docs.filter((d) => d.data().status === 'published' || d.data().active === true)
+  if (live.length) throw new PartnerError(`"${name}" has ${live.length} live listing(s). Unpublish them first. Nothing was deleted.`)
+  if (!booked.empty || !billed.empty) throw new PartnerError(`"${name}" has ${booked.empty ? 'bills' : 'bookings'}, so it cannot be deleted. With its listings unpublished, members no longer see it.`)
+  const listings = exps.docs.map((d) => String(d.data().title || 'Untitled'))
+  if (args.dryRun) return { deleted: false, name, listings }
+  if (args.name !== undefined && args.name.trim() !== name.trim()) throw new PartnerError(`The name does not match: this business is "${name}". Nothing was deleted.`)
+  const under = await Promise.all([ref.collection('private').get(), ...exps.docs.map((d) => d.ref.collection('options').get())])
+  const refs = [...under.flatMap((s) => s.docs.map((d) => d.ref)), ...exps.docs.map((d) => d.ref), ref]
+  // The business itself goes last, so a failure half way can be run again.
+  for (let i = 0; i < refs.length; i += 400) { const batch = db.batch(); refs.slice(i, i + 400).forEach((r) => batch.delete(r)); await batch.commit() }
+  await audit('company_deleted', args.by, { companyId: id, name, providerId: snap.data()?.providerId ?? null, listings: exps.docs.map((d) => ({ id: d.id, title: d.data().title ?? null })) })
+  return { deleted: true, name, listings }
+}
+
 // ── edit the contact person, including their login email ────────────────────
 export async function updatePerson(args: { uid: string; patch: Raw; by: string }) {
   const db = adminDb()
