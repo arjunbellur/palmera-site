@@ -37,7 +37,7 @@ function CircleStat({ icon, label, value, tone = 'var(--pf-gold)' }: { icon: Rea
 }
 
 export default function EarningsScreen() {
-  const { uid, role, company, locale, bookings: allBookings } = usePartner()
+  const { uid, role, company, locale, bookings: allBookings, atCashout } = usePartner()
   const L = (k: string) => t(locale, k)
   const [period, setPeriod] = useState<'all' | 'month' | 'last' | '30'>('all')
 
@@ -408,8 +408,8 @@ export default function EarningsScreen() {
                     <td style={{ padding: '10px 14px', color: 'var(--pf-text)', fontFamily: 'var(--font-serif)', fontSize: '13px' }}>{b.title}</td>
                     <td style={{ padding: '10px 14px', color: 'var(--pf-muted)' }}>{b.customerName || '—'}</td>
                     <td style={{ padding: '10px 14px', textAlign: 'right', color: 'var(--pf-text)' }}>{formatAmount(b.bookingTotal)}</td>
-                    <td style={{ padding: '10px 14px', textAlign: 'right', color: 'var(--pf-faint)' }}>−{formatAmount(b.commissionAmount)}{typeof b.commissionRate === 'number' ? ` · ${+(b.commissionRate * 100).toFixed(2)}%` : ''}</td>
-                    <td style={{ padding: '10px 14px', textAlign: 'right', color: isDelivered(b) ? 'var(--pf-success)' : 'var(--pf-gold)', fontWeight: 600 }}>{formatAmount(b.payoutAmount)}</td>
+                    <td style={{ padding: '10px 14px', textAlign: 'right', color: 'var(--pf-faint)' }}>{atCashout ? L('at_cashout') : <>−{formatAmount(b.commissionAmount)}{typeof b.commissionRate === 'number' ? ` · ${+(b.commissionRate * 100).toFixed(2)}%` : ''}</>}</td>
+                    <td style={{ padding: '10px 14px', textAlign: 'right', color: isDelivered(b) ? 'var(--pf-success)' : 'var(--pf-gold)', fontWeight: 600 }}>{formatAmount(atCashout ? b.bookingTotal : b.payoutAmount)}</td>
                     {/* Jordan Dec 22 #93: Held until → Payout due by → Paid. */}
                     <td style={{ padding: '10px 14px', color: 'var(--pf-muted)', whiteSpace: 'nowrap' }}>{(() => {
                       const t = payoutTimeline(b as never, ledger.some(e => e.bookingId === b.id && e.payoutId))

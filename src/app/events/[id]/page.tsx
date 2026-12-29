@@ -9,12 +9,14 @@ import { EventCard } from '@/components/Events'
 import { EventCheckout } from '@/components/pay/PayUi'
 import { refundTerms } from '@/lib/web-pay'
 import { eventCheckout, mobileMoneyLive } from '@/lib/web-pay-server'
-import { findWebEvent, getWebEvents } from '@/lib/web-events'
+import { cache } from 'react'
+import { findWebEvent, readWebEvents } from '@/lib/web-events'
 
+const getWebEvents = cache(readWebEvents) // once per visit
 type Props = { params: Promise<{ id: string }> }
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const e = findWebEvent(await getWebEvents(), decodeURIComponent((await params).id))
-  return e ? { title: `${e.title} · Palmera`, openGraph: { title: e.title, description: [e.business, e.place].filter(Boolean).join(' · '), ...(e.image ? { images: [e.image] } : {}) } } : {}
+  return e ? { title: `${e.title} · Palmera`, openGraph: { title: e.title, description: [e.business, e.place].filter(Boolean).join(' · '), ...(e.photo || e.image ? { images: [e.photo || e.image] } : {}) } } : {}
 }
 export default async function EventPage({ params }: Props) {
   const e = findWebEvent(await getWebEvents(), decodeURIComponent((await params).id))

@@ -20,6 +20,8 @@ export interface PartnerCtx {
    *  their own (halves Firestore reads and listener count). */
   bookings: Booking[]
   bookingsLoaded: boolean
+  /** This business pays its commission once, at cash-out (#101). */
+  atCashout: boolean
   setCompanyId: (id: string) => void
   locale: 'fr' | 'en'
   setLocale: (l: 'fr' | 'en') => void

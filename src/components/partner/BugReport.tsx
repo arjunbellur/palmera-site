@@ -3,6 +3,8 @@
 // screenshot (taken here, pasted, or chosen from the device), send. The
 // report goes to Palmera's admin (src/lib/bug-reports.ts).
 import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
+import { useTheme } from '@/lib/theme'
 import { usePathname } from 'next/navigation'
 import { Bug, Camera, ImagePlus, X, Check } from 'lucide-react'
 import { adminApi } from '@/lib/admin-client'
@@ -29,6 +31,7 @@ const fileToJpeg = (file: Blob) => new Promise<string>((ok, bad) => {
 })
 
 export default function BugReport({ locale, companyId, role, variant }: { locale: 'fr' | 'en'; companyId?: string; role?: string; variant: 'row' | 'icon' }) {
+  const { theme } = useTheme()
   const S = STR[locale]
   const pathname = usePathname()
   const [open, setOpen] = useState(false)
@@ -92,8 +95,9 @@ export default function BugReport({ locale, companyId, role, variant }: { locale
           </button>
         )}
 
-      {open && !hidden && (
-        <div role="dialog" aria-modal="true" aria-label={S.title} onClick={() => { if (!busy) close() }}
+      {/* Outside the header and sidebar: their blur would trap it inside them. */}
+      {open && !hidden && createPortal(
+        <div data-theme={theme} role="dialog" aria-modal="true" aria-label={S.title} onClick={() => { if (!busy) close() }}
           style={{ position: 'fixed', inset: 0, zIndex: 200, background: 'rgba(0,0,0,0.5)', display: 'grid', placeItems: 'center', padding: '16px' }}>
           <div className="pf-glass" onClick={(e) => e.stopPropagation()} onPaste={(e) => { const f = [...e.clipboardData.files].find((x) => x.type.startsWith('image/')); if (f) { e.preventDefault(); void pick(f) } }}
             style={{ width: 'min(480px, 100%)', maxHeight: 'calc(100vh - 32px)', overflowY: 'auto', borderRadius: '18px', padding: '20px', background: 'var(--pf-bg)' }}>
@@ -136,8 +140,7 @@ export default function BugReport({ locale, companyId, role, variant }: { locale
               </>
             )}
           </div>
-        </div>
-      )}
+        </div>, document.body)}
     </>
   )
 }

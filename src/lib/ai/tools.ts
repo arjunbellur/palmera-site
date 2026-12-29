@@ -172,6 +172,7 @@ const LISTING_PROPS: Json = {
         minimumSpend: { type: 'boolean', description: 'Tables: the price is a minimum spend, paid in full up front and credited at the venue.' },
         stock: { type: ['integer', 'null'], minimum: 0, description: 'Tickets and tables: how many can be sold for one night. Leave out for no limit.' },
         soldOutside: { type: ['integer', 'null'], minimum: 0, description: 'Dated events: of that stock, how many the venue sold outside Palmera. Taken off what is left.' },
+        soldOnWebsite: { type: 'boolean', description: 'false = sold in the app only, not on palmeraexp.com. For an event already live, use set_website_tickets instead.' },
         soldOut: { type: 'boolean', description: 'Sold out: taken off sale now. It stays on the listing so it can go back on sale; apps that support it show it greyed.' },
         hidden: { type: 'boolean', description: 'Switched off: not shown in the app, kept on the listing for later (a table type not offered for now).' },
         occupancyPrices: { type: 'array', maxItems: 20, description: 'The option\'s price by number of guests, like a hotel rate card: half board is [{guests:1,price:10000},{guests:2,price:20000}]. A party pays the row for its size, else the next larger row, else the last row. Use this instead of price (price is then set to the smallest party\'s row). Not for tickets, tables or extra_guests sets. With perNight the amounts are per night. The apps do not read this table yet: until they do, every party is charged the first row, so say so when you set it on a live listing.',
@@ -541,7 +542,7 @@ export const TOOLS: ToolDef[] = [
     run: async (a) => {
       const id = idArg(a.listingId, 'listingId')
       const { e, options } = await loadListing(id)
-      return { ...listingRow(id, e), fields: inputFromExisting(e as Partial<Experience>, options), photos: { main: e.img || null, gallery: Array.isArray(e.gallery) ? e.gallery : [] }, menu: e.menuUrl ? { url: String(e.menuUrl), type: e.menuType === 'pdf' ? 'pdf' : 'image' } : null, canHaveMenu: takesMenu(e), onWebsite: e.webCheckout === true, updatedAt: iso(e.updatedAt), createdVia: e.createdVia ?? 'dashboard' }
+      return { ...listingRow(id, e), fields: inputFromExisting(e as Partial<Experience>, options), photos: { main: e.img || null, gallery: Array.isArray(e.gallery) ? e.gallery : [], ...(e.webPhoto || e.webPhotoPhone ? { website: { desktop: e.webPhoto || null, phone: e.webPhotoPhone || null } } : {}) }, menu: e.menuUrl ? { url: String(e.menuUrl), type: e.menuType === 'pdf' ? 'pdf' : 'image' } : null, canHaveMenu: takesMenu(e), onWebsite: e.webCheckout === true, updatedAt: iso(e.updatedAt), createdVia: e.createdVia ?? 'dashboard' }
     },
   },
   {

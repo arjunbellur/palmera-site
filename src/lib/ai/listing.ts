@@ -46,6 +46,8 @@ export interface OptionGroupInput {
     soldOut?: boolean
     /** Switched off: not shown in the app, kept for later. */
     hidden?: boolean
+    /** False = sold in the app only. */
+    soldOnWebsite?: boolean
     /** The option's price by number of guests (a hotel rate card). Replaces `price`. */
     occupancyPrices?: { guests: number; price: number }[]
   }[]
@@ -291,6 +293,7 @@ export function buildListing(input: ListingInput, refs: ListingRefs, existing?: 
             // Sold out is off sale too, so a build that does not read
             // `soldOut` hides it rather than selling it.
             active: !(o?.soldOut === true || o?.hidden === true), soldOut: o?.soldOut === true,
+            ...(typeof o?.soldOnWebsite === 'boolean' ? { soldOnWebsite: o.soldOnWebsite } : {}),
             perNight: o?.perNight === true, availableUntil: until as unknown as Option['availableUntil'],
             ...stockFields({ stockPerNight: stock !== null && !Number.isNaN(stock) ? stock : null, soldOutside: outside !== null && !Number.isNaN(outside) ? outside : null }, counted),
             ...tableFields({ peopleIncluded: pi !== null && !Number.isNaN(pi) ? pi : null, peopleMin: pmin !== null && !Number.isNaN(pmin) ? pmin : null, peopleMax: pmax !== null && !Number.isNaN(pmax) ? pmax : null, minimumSpend: o?.minimumSpend === true }, isTable) }
@@ -411,6 +414,7 @@ export function inputFromExisting(e: Partial<Experience>, options: Option[]): Li
           ...(o.peopleMin && o.peopleMax ? { peopleMin: o.peopleMin, peopleMax: o.peopleMax } : {}), ...(o.minimumSpend ? { minimumSpend: true } : {}),
           ...(o.stockPerNight != null ? { stock: o.stockPerNight, ...(o.soldOutside ? { soldOutside: o.soldOutside } : {}) } : {}),
           ...(o.soldOut ? { soldOut: true } : o.active === false ? { hidden: true } : {}),
+          ...(o.soldOnWebsite === false ? { soldOnWebsite: false } : {}),
           ...(o.occupancyPrices?.length ? { occupancyPrices: o.occupancyPrices.map((r) => ({ guests: r.guests, price: r.price })) } : {}) })),
     })),
   }

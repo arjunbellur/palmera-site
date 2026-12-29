@@ -565,6 +565,10 @@ input:focus-visible, textarea:focus-visible, select:focus-visible {
   position: relative;
   isolation: isolate;
 }
+/* The page is its own layer, so a pop-up opened inside it would sit UNDER the
+   tab bar and hide its Save button (Jordan, Dec 28 #92). While one is open,
+   the whole page goes above the bars. */
+.pf-ambient:has([aria-modal="true"]) { z-index: 120; }
 .pf-ambient::before {
   content: '';
   position: absolute; inset: 0; z-index: -1; pointer-events: none;
@@ -602,5 +606,8 @@ h1, h2, .pf-title-sheen { font-weight: 500; }
 
 /* Events on the website (src/components/Events.tsx) */
 .web-event { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: clamp(1.25rem, 4vw, 3.5rem); align-items: start; }
-.web-event > img { width: 100%; aspect-ratio: 4 / 5; object-fit: cover; border-radius: var(--radius-tile); }
-@media (max-width: 760px) { .web-event { grid-template-columns: minmax(0, 1fr); } .web-event > img { aspect-ratio: 4 / 3; } }
+.web-event img { display: block; width: 100%; aspect-ratio: 4 / 5; object-fit: cover; border-radius: var(--radius-tile); }
+@media (max-width: 760px) { .web-event { grid-template-columns: minmax(0, 1fr); } .web-event img { aspect-ratio: 4 / 3; } }
+/* A photo made for the website is shown whole, never cropped. */
+.web-event .web-own { aspect-ratio: auto; height: auto; }
+@media (max-width: 760px) { .web-event .web-own-phone { aspect-ratio: auto; height: auto; } }

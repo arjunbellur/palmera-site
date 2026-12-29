@@ -245,6 +245,13 @@ export default function AdminCompanyDetailPage({ params }: { params: Promise<{ c
     catch { setExperiences((prev) => prev.map((x) => (x.id === e.id ? { ...x, [field]: !on } : x))); setPublishError(`That did not save on “${e.title}”. Try again.`) }
   }
   /** Women only for the whole business: the company and every listing it has. */
+  const handleCashout = async (on: boolean) => {
+    setPublishError('')
+    try {
+      await updateCompanyAdminFields(companyId, { commissionAtCashout: on })
+      setCompanyAdmin((c) => ({ ...(c as CompanyPrivateAdmin), commissionAtCashout: on }))
+    } catch { setPublishError('Commission at cash-out did not save. Try again.') }
+  }
   const handleWomenOnly = async (on: boolean) => {
     setPublishError('')
     try {
@@ -607,6 +614,9 @@ export default function AdminCompanyDetailPage({ params }: { params: Promise<{ c
             )}
             {companyAdmin?.commissionRate == null && <Chip tone="alert">No rate set</Chip>}
           </div>
+          <label style={{ display: 'flex', alignItems: 'center', gap: '10px', fontFamily: 'var(--font-sans)', fontSize: '13px', color: 'var(--pf-text)', margin: '16px 0' }}>
+            <Switch label="Commission at cash-out" on={!!companyAdmin?.commissionAtCashout} onChange={handleCashout} />Commission at cash-out
+          </label>
           <ExperienceRates companyId={companyId} experiences={experiences} rates={companyAdmin?.experienceRates ?? {}} businessRate={companyAdmin?.commissionRate ?? null} />
           <SectionHeading>Partner payout details</SectionHeading>
           <PayoutEditor companyId={companyId} profile={payoutProfile} onSaved={setPayoutProfile} />

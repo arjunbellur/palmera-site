@@ -46,6 +46,7 @@ export default function ConfirmDialog({
   const busyText = busyLabel || s.busy
   return (
     <div
+      role="dialog" aria-modal="true"
       onClick={() => { if (!busy) onCancel() }}
       style={{ position: 'fixed', inset: 0, zIndex: 200, background: 'var(--db-overlay)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '1.5rem' }}
     >

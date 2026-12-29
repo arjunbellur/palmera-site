@@ -1355,6 +1355,16 @@ export default function ExperienceModal({ providerId, storageUid, companyId, com
           </div>
         )}
       </div>
+      {isOneTime && form.webCheckout && (
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 14rem), 1fr))', gap: '0 1rem' }}>
+          {([['webPhoto', locale === 'fr' ? 'Photo du site, ordinateur' : 'Website photo, desktop'], ['webPhotoPhone', locale === 'fr' ? 'Photo du site, téléphone' : 'Website photo, phone']] as const).map(([k, label]) => (
+            <div key={k}>
+              <PhotoUpload key={form[k] ? 'set' : 'none'} uid={uploadUid} label={label} fieldName={`experience_${experience?.id || 'new'}_${k}`} existingUrl={form[k] || ''} onUploaded={(url) => set(k, url)} />
+              {form[k] && <button type="button" onClick={() => set(k, null)} style={{ background: 'none', border: 'none', padding: '0 0 0.75rem', color: 'var(--db-text-muted)', fontFamily: 'var(--font-sans)', fontSize: '0.75rem', textDecoration: 'underline', cursor: 'pointer' }}>{locale === 'fr' ? 'Retirer' : 'Remove'}</button>}
+            </div>
+          ))}
+        </div>
+      )}
       <div style={{ marginBottom: '1.25rem' }}>
         <label style={labelStyle}>{T.morePhotos}</label>
         <p style={{ ...hintStyle, margin: '0 0 0.5rem' }}>{T.videoHint}</p>
@@ -1771,7 +1781,7 @@ export default function ExperienceModal({ providerId, storageUid, companyId, com
                         )
                       })()}
                     </div>
-                    <OptionExtras o={o} kind={g.kind} locale={locale} experienceId={experience?.id} siblings={siblings} planUrl={form.tablePlanUrl} onChange={(patch) => updateOptionAt(g.id, i, patch)} />
+                    <OptionExtras o={o} kind={g.kind} locale={locale} experienceId={experience?.id} siblings={siblings} planUrl={form.tablePlanUrl} onWebsite={isOneTime && !!form.webCheckout} onChange={(patch) => updateOptionAt(g.id, i, patch)} />
                     {/* Photos are the exception, not the rule (room types yes, drink
                         packages no) — keep them folded until asked for. */}
                     {(o.img || (o.gallery?.length ?? 0) > 0 || photoOpen[optKey]) ? (
@@ -1859,7 +1869,7 @@ export default function ExperienceModal({ providerId, storageUid, companyId, com
   // Each step gates only on ITS OWN required fields.
   const stepValid = (i: number) =>
     i === 0 ? !!form.title && !!form.category && !!form.city
-    : i === 1 ? (!isPaid || !!form.price)
+    : i === 1 ? (!isPaid || !!form.price || priceFromOptions)
     : true
   const canNext = stepValid(step)
 

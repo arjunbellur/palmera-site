@@ -39,7 +39,7 @@ export default function GraduationModal({ companyName, onEnter }: { companyName:
   }
 
   return (
-    <div style={{
+    <div role="dialog" aria-modal="true" style={{
       position: 'fixed', inset: 0, zIndex: 200, display: 'grid', placeItems: 'center', padding: '1.5rem',
       background: 'var(--db-overlay)', backdropFilter: 'blur(6px)',
       opacity: leaving ? 0 : shown ? 1 : 0, transition: 'opacity 0.36s ease',

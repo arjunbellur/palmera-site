@@ -69,6 +69,11 @@ day) is the backstop keyed on missing `notified.*` stamps, and sends the
 time-based mails (12h partner reminder, member day-before reminder).
 
 ## Rules sync log
+- 2026-12-29 ⚠ **Website photo, website-only switch, commission at cash-out (Arjun, Jordan's Dec 24 to 28 list: 95, 101, 102).** No rules change. The apps have nothing to do for the first two.
+  - **NEW `experiences.webPhoto`, `experiences.webPhotoPhone`** (URL or null): photos for palmeraexp.com only. **Please never show them in the apps**; the apps keep `img`.
+  - **NEW `options.soldOnWebsite`** (bool, missing = true): `false` means sold in the app only. The apps ignore it and keep selling the option as today.
+  - **NEW `companies/{id}/private/admin.commissionAtCashout`** (bool). Yes to your cash-out proposal, with one change: the switch lives here, not on `companies/{id}`, because a business can edit its own company document and must not be able to flip this. The owner and a team Admin can read it; only Palmera writes it.
+  - What it changes today: only what the partner dashboard SHOWS (full amount on each booking, commission once on the total). `commissionRate`, `commissionAmount` and `payoutAmount` on bookings do not change. **So a cash-out must pay the sum of `payoutAmount`, or the sum of `bookingTotal` minus commission, never `payoutAmount` minus commission again.** `payout_requests`: yes, please propose its fields.
 - 2026-12-28 **Claude connector: the rest of the admin (Arjun, for Jordan).** No rules change, no new fields. Palmera's own connection can now set `experiences.webCheckout`, `companies/{id}/private/admin` (`commissionRate`, `experienceRates`), `companies/{id}/private/payout`, the contact person and login, and delete a business that has nothing live, booked or billed.
 - 2026-12-26 **Web Wave and Orange Money: no paying twice (Arjun).** No rules change.
   - While a Wave or Orange Money page may still take money (17 minutes from the start), the same bill link or event cart cannot open another payment. The same guest gets their existing page back (`web_payments.payUrl`). So please write `mobileMoney.status: "failed"` **as soon as** the guest cancels, it fails or it expires: that is what lets them pay another way at once.

@@ -7,7 +7,7 @@ import { useRouter, usePathname } from 'next/navigation'
 import { onAuthChange, needsEmailVerification } from '@/lib/auth'
 import VerifyEmailGate from '@/components/dashboard/VerifyEmailGate'
 import { ThemeProvider, useTheme } from '@/lib/theme'
-import { getProvider, ensureGraduated, getCompanies, getCompany, getTeamMemberships, subscribeBookingsByCompany, updateProvider } from '@/lib/firestore'
+import { getProvider, ensureGraduated, getCompanies, getCompany, getTeamMemberships, getCompanyAdmin, subscribeBookingsByCompany, updateProvider } from '@/lib/firestore'
 import Tour from '@/components/partner/Tour'
 import { track } from '@/lib/ga'
 import type { Booking, Company, Provider, TeamRole } from '@/lib/schema'
@@ -182,6 +182,19 @@ function Shell({ children }: { children: React.ReactNode }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loading, unverified, pathname, role, selected?.id])
 
+  // Whether this business pays its commission at cash-out. Read with the
+  // bookings, so an amount never changes under someone's eyes.
+  const [cashout, setCashout] = useState<{ id: string; on: boolean } | null>(null)
+  const cashoutId = selected?.id
+  useEffect(() => {
+    if (loading || !cashoutId) return
+    let live = true
+    const done = (on: boolean) => { if (live) setCashout({ id: cashoutId, on }) }
+    if (role !== 'owner' && role !== 'admin') done(false)
+    else getCompanyAdmin(cashoutId).then((a) => done(a?.commissionAtCashout === true), () => done(false))
+    return () => { live = false }
+  }, [loading, cashoutId, role])
+
   const setCompanyId = (id: string) => {
     setCompanyIdState(id)
     localStorage.setItem(STORE_KEY, id)
@@ -293,7 +306,7 @@ function Shell({ children }: { children: React.ReactNode }) {
   }
 
   return (
-    <PartnerContext.Provider value={{ uid, me, role, email, provider, companies, company, bookings, bookingsLoaded, setCompanyId, locale, setLocale, refresh, startTour }}>
+    <PartnerContext.Provider value={{ uid, me, role, email, provider, companies, company, bookings, bookingsLoaded: bookingsLoaded && cashout?.id === company?.id, atCashout: cashout?.id === company?.id && !!cashout?.on, setCompanyId, locale, setLocale, refresh, startTour }}>
       <div data-theme={theme} style={{ minHeight: '100vh', background: 'var(--pf-bg)', display: 'flex' }}>
         {!isMobile && (
           <aside className="pf-glass-bar" style={{ width: collapsed ? '68px' : '236px', flexShrink: 0, borderRight: '1px solid var(--pf-border)', padding: collapsed ? '22px 10px' : '22px 16px', position: 'sticky', top: 0, height: '100vh', display: 'flex', flexDirection: 'column', gap: '20px', transition: 'width 0.25s cubic-bezier(0.22,1,0.36,1), padding 0.25s ease', overflow: 'hidden', zIndex: 20 }}>

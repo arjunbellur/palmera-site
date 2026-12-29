@@ -175,6 +175,11 @@ export interface CompanyPrivateAdmin {
   /** Dec 21 #78: a listing's own rate, by listing id. Kept here, not on the
    *  listing, because a published listing is public. Absent = commissionRate. */
   experienceRates?: Record<string, number> | null
+  /** Dec 28 #101: the business sees what the client paid on each booking, and
+   *  the commission once, on the total, at cash-out. It changes what is shown,
+   *  never the amounts on the booking. Kept here because only an admin may
+   *  write this document; the business can read it. */
+  commissionAtCashout?: boolean | null
   payoutMethod: string | null     // OPEN vocab (paydunya|paystack|wave|orange_money|bank_transfer|…)
   payoutConfig: Record<string, unknown> | null   // never raw credentials; deferred
   payoutVerification: PayoutVerification | null   // deferred
@@ -315,6 +320,10 @@ export interface Experience {
   palmeraCurated?: boolean | null
   /** Dec 21 #55: a one-off event shown on palmeraexp.com. Admin only. */
   webCheckout?: boolean | null
+  /** Dec 28 #95: photos for palmeraexp.com only; the apps never show them.
+   *  Phone falls back to desktop, desktop to the main photo. */
+  webPhoto?: string | null
+  webPhotoPhone?: string | null
   /** Dec 21 #64: the venue's table plan, an image. */
   tablePlanUrl?: string | null
   /** Dec 21 #69: only these members see the listing (uids). Null = everyone. */
@@ -485,6 +494,8 @@ export interface Option {
   releaseBatch?: number | null
   /** Sales paused by hand: shows as sold out, nothing is lost. */
   salesPaused?: boolean | null
+  /** Dec 28 #102: false = sold in the app only, never on palmeraexp.com. */
+  soldOnWebsite?: boolean | null
   /** A table's bottles: the guest picks from `bottles`, or `bottles` is the
    *  fixed set. `bottlesIncluded` = how many the table includes. */
   bottleMode?: 'guest_picks' | 'set' | null

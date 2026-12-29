@@ -8,6 +8,7 @@
 import { FieldValue } from 'firebase-admin/firestore'
 import { adminDb } from '@/lib/firebase-admin'
 import { basePrice, webGroups } from '@/lib/web-pay'
+import { MediaError, importPhoto } from '@/lib/media-import'
 import { PartnerError, deleteCompany, loginStatus, updatePerson } from '@/lib/admin-partners'
 import { logAudit, type AiKeyCtx } from './keys'
 import { ToolError, type ToolDef } from './tools'
@@ -100,6 +101,60 @@ const websiteTools: ToolDef[] = [
       return { saved: true, ...out, onWebsiteNow: a.on, ...(a.on ? { link: `https://www.palmeraexp.com/events/${listingId}` } : {}) }
     },
   },
+  {
+    name: 'set_website_tickets', title: 'Choose which tickets the website sells', scope: 'publish',
+    description: 'For a one-off event: switch each ticket, table, bottle or extra on or off on palmeraexp.com. Off = sold in the app only; the app never changes. Options you do not name stay as they are. First call without confirm: it returns every option, with where it will be sold.',
+    inputSchema: { type: 'object', additionalProperties: false, required: ['listingId', 'options'], properties: { listingId: { type: 'string', description: 'From list_listings.' }, options: { type: 'array', minItems: 1, maxItems: 60, items: { type: 'object', additionalProperties: false, required: ['name', 'onWebsite'], properties: { name: { type: 'string', maxLength: 80, description: 'The option\'s name, exactly as get_listing gives it.' }, onWebsite: { type: 'boolean' } } } }, confirm: CONFIRM } },
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true },
+    run: async (a, key) => {
+      const listingId = id(a.listingId, 'listingId'), ref = adminDb().collection('experiences').doc(listingId)
+      const [snap, opts] = await Promise.all([ref.get(), ref.collection('options').get()])
+      if (!snap.exists) throw new ToolError(`listing ${listingId} not found (call list_listings)`)
+      const e = snap.data() as Doc, same = (v: unknown) => text(v).toLowerCase()
+      const set = new Map<string, boolean>()
+      for (const w of (Array.isArray(a.options) ? a.options : []) as Doc[]) {
+        if (typeof w?.onWebsite !== 'boolean') throw new ToolError('onWebsite must be true or false for each option')
+        const hit = opts.docs.filter((d) => same(d.data().name) === same(w.name))
+        if (!hit.length) throw new ToolError(`"${e.title}" has no option called "${text(w.name)}". It has: ${opts.docs.map((d) => d.data().name).join(', ')}. Nothing was changed.`)
+        for (const d of hit) set.set(d.id, w.onWebsite)
+      }
+      if (!set.size) throw new ToolError('options is required')
+      const after = opts.docs.map((d) => ({ id: d.id, o: { ...(d.data() as Doc), ...(set.has(d.id) ? { soldOnWebsite: set.get(d.id) } : {}) } as Doc }))
+      const p = websitePrices(e, after, Date.now())
+      const out: Json = { listingId, title: e.title || '', options: after.map(({ o }) => ({ name: o.name, soldIn: o.soldOnWebsite === false ? 'app only' : 'app and website' })), websiteWillSell: p.rows,
+        ...(e.webCheckout === true && !p.rows.some((r) => !r.soldOut) ? { warning: 'The website would have nothing left to sell for this event. Point this out to the user.' } : {}) }
+      if (a.confirm !== true) return { saved: false, ...out, next: ASK }
+      const batch = adminDb().batch()
+      for (const [oid, on] of set) batch.update(ref.collection('options').doc(oid), { soldOnWebsite: on })
+      batch.update(ref, { updatedAt: FieldValue.serverTimestamp() })
+      await batch.commit()
+      await logAudit(key, 'set_website_tickets', a, { ok: true, summary: `Website tickets of "${e.title}" changed`, targetId: listingId })
+      return { saved: true, ...out }
+    },
+  },
+  {
+    name: 'set_website_photo', title: 'Set an event\'s website photos', scope: 'publish',
+    description: 'The photo palmeraexp.com shows for an event, instead of the app\'s photo. Two optional slots: desktop and phone. An empty phone slot uses the desktop one, an empty desktop slot uses the app\'s main photo. The app never shows these. Give a link (copied into Palmera\'s storage) or null to clear a slot; leave a slot out to keep it. First call without confirm.',
+    inputSchema: { type: 'object', additionalProperties: false, required: ['listingId'], properties: { listingId: { type: 'string', description: 'From list_listings.' }, desktopUrl: { type: ['string', 'null'], description: 'JPEG, PNG or WebP, up to 15 MB. A wide photo works best.' }, phoneUrl: { type: ['string', 'null'] }, confirm: CONFIRM } },
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true },
+    run: async (a, key) => {
+      const listingId = id(a.listingId, 'listingId'), ref = adminDb().collection('experiences').doc(listingId)
+      const snap = await ref.get()
+      if (!snap.exists) throw new ToolError(`listing ${listingId} not found (call list_listings)`)
+      const e = snap.data() as Doc
+      const slots = ([['webPhoto', a.desktopUrl], ['webPhotoPhone', a.phoneUrl]] as [string, unknown][]).filter(([, v]) => v !== undefined)
+      if (!slots.length) throw new ToolError('send desktopUrl, phoneUrl or both')
+      if (slots.some(([, v]) => v !== null && !/^https:\/\//.test(text(v, 2000)))) throw new ToolError('each photo must be an https link, or null to clear it')
+      const next = { webPhoto: e.webPhoto || null, webPhotoPhone: e.webPhotoPhone || null, ...Object.fromEntries(slots.map(([k, v]) => [k, v === null ? null : text(v, 2000)])) } as { webPhoto: string | null; webPhotoPhone: string | null }
+      const shows = (n: typeof next) => ({ websiteDesktop: n.webPhoto || e.img || null, websitePhone: n.webPhotoPhone || n.webPhoto || e.img || null, app: e.img || null })
+      if (a.confirm !== true) return { saved: false, listingId, title: e.title || '', willShow: shows(next), next: ASK }
+      try { for (const [k, v] of slots) if (v !== null) next[k as keyof typeof next] = await importPhoto(text(v, 2000), String(e.providerId || '')) }
+      catch (err) { throw new ToolError(`${err instanceof MediaError ? err.message : 'the photo could not be copied'}. Nothing was changed.`) }
+      await ref.update({ ...next, updatedAt: FieldValue.serverTimestamp() })
+      await logAudit(key, 'set_website_photo', { listingId, slots: slots.map(([k]) => k) }, { ok: true, summary: `Website photo of "${e.title}" changed`, targetId: listingId })
+      return { saved: true, listingId, title: e.title || '', nowShows: shows(next) }
+    },
+  },
 ]
 
 // ── commission, payouts, contact person ─────────────────────────────────────
@@ -120,7 +175,7 @@ const settingsTools: ToolDef[] = [
       ])
       const p = pay.data(), who = person?.data(), own = (adm.data()?.experienceRates ?? {}) as Record<string, number>
       return {
-        name: c.name || '', activated: !!c.activatedAt, commission: pctText(adm.data()?.commissionRate),
+        name: c.name || '', activated: !!c.activatedAt, commission: pctText(adm.data()?.commissionRate), commissionAtCashout: adm.data()?.commissionAtCashout === true,
         listingsWithTheirOwnRate: exps.docs.filter((d) => typeof own[d.id] === 'number').map((d) => ({ listingId: d.id, title: d.data().title || '', commission: pctText(own[d.id]) })),
         payout: p ? { method: p.method, accountName: p.accountName, ...(p.method === 'bank_transfer' ? { bank: p.bankName, account: lastFour(p.accountRef) } : { number: lastFour(p.phone) }) } : null,
         contact: who ? { fullName: who.fullName || '', role: who.role || '', loginEmail: login?.email ?? who.email ?? null, hasSignedIn: !!login?.lastSignIn } : null,
@@ -155,6 +210,22 @@ const settingsTools: ToolDef[] = [
       else await settings.set({ commissionRate: rate, ...(activating ? { payoutMethod: null, payoutConfig: null, payoutVerification: null } : {}) }, { merge: true })
       if (activating) await ref.update({ activatedAt: FieldValue.serverTimestamp(), active: true, updatedAt: FieldValue.serverTimestamp() })
       await logAudit(key, 'set_commission', a, { ok: true, summary: `Commission of "${title || c.name}": ${out.from} → ${out.to}`, targetId: listingId ?? companyId })
+      return { saved: true, ...out }
+    },
+  },
+  {
+    name: 'set_commission_at_cashout', title: 'Show the commission at cash-out', scope: 'publish',
+    description: 'On: each reservation shows the business the full amount the client paid, and the commission shows once, on the total. Off: each reservation shows the commission and what the business earns. It changes what the business sees, never the rate or the amounts. First call without confirm.',
+    inputSchema: { type: 'object', additionalProperties: false, required: ['companyId', 'on'], properties: { companyId: { type: 'string', description: 'From list_companies.' }, on: { type: 'boolean' }, confirm: CONFIRM } },
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true },
+    run: async (a, key) => {
+      const companyId = id(a.companyId, 'companyId'), { ref, c } = await company(companyId)
+      if (typeof a.on !== 'boolean') throw new ToolError('on must be true or false')
+      const settings = ref.collection('private').doc('admin'), had = (await settings.get()).data()
+      const out = { business: c.name || '', commission: pctText(had?.commissionRate), from: had?.commissionAtCashout === true, to: a.on }
+      if (a.confirm !== true) return { saved: false, ...out, next: ASK }
+      await settings.set({ commissionAtCashout: a.on }, { merge: true })
+      await logAudit(key, 'set_commission_at_cashout', a, { ok: true, summary: `Commission at cash-out ${a.on ? 'on' : 'off'} for "${c.name}"`, targetId: companyId })
       return { saved: true, ...out }
     },
   },

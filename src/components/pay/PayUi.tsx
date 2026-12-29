@@ -3,7 +3,7 @@
 // Dec 21 #65, Dec 23 #87). Four fields and one button; the card is entered
 // on Stripe's own page.
 import { useEffect, useState } from 'react'
-import { usdMinor, type PayMethod, type WebGroup } from '@/lib/web-pay'
+import { cheapestPick, usdMinor, type PayMethod, type WebGroup } from '@/lib/web-pay'
 import { fcfa } from './money'
 
 const NAVY = '#14244C', NUIT = '#0A1328', CREAM = '#F5E8D2', SAND = '#DACAB3'
@@ -64,7 +64,7 @@ export const BillCheckout = ({ token, total, business, mobile, locale }: { token
 
 export function EventCheckout({ experienceId, business, groups, base, perPerson, minAge, terms, mobile, locale }: { mobile: boolean; experienceId: string; business: string; groups: WebGroup[]; base: number; perPerson: boolean; minAge: number | null; terms: string; locale: 'fr' | 'en' }) {
   const s = T[locale]
-  const [q, setQ] = useState<Record<string, number>>({})
+  const [q, setQ] = useState<Record<string, number>>(() => cheapestPick(groups, base))
   const [age, setAge] = useState(false)
   const inGroup = (g: WebGroup, from = q) => g.options.reduce((n, o) => n + (from[o.id] || 0), 0)
   const any = groups.some((g) => inGroup(g) > 0)

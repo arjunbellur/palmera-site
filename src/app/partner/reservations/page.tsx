@@ -27,7 +27,7 @@ import { Clock } from 'lucide-react'
 type Filter = 'all' | 'action' | 'upcoming' | 'done' | 'cancelled' | 'noshow'
 
 export default function ReservationsScreen() {
-  const { me, role, email, company, locale, bookings, bookingsLoaded: loaded } = usePartner()
+  const { me, role, email, company, locale, bookings, bookingsLoaded: loaded, atCashout } = usePartner()
   const orders = useEventOrders(company?.id)
   const [ends, setEnds] = useState<ReturnType<typeof eventEnds>>(new Map())
   useEffect(() => { if (!company?.id) return; getPublishedExperiencesByCompany(company.id).then((x) => setEnds(eventEnds(x))).catch(() => {}) }, [company?.id])
@@ -493,7 +493,7 @@ export default function ReservationsScreen() {
           </div>
         )
         return (
-          <div onClick={() => setDetail(null)} style={{ position: 'fixed', inset: 0, background: 'var(--pf-scrim)', zIndex: 80, display: 'flex', alignItems: 'flex-end', justifyContent: 'center' }}>
+          <div role="dialog" aria-modal="true" onClick={() => setDetail(null)} style={{ position: 'fixed', inset: 0, background: 'var(--pf-scrim)', zIndex: 80, display: 'flex', alignItems: 'flex-end', justifyContent: 'center' }}>
             <div onClick={e => e.stopPropagation()} className="pf-in"
               style={{ background: 'var(--pf-sheet)', border: '1px solid var(--pf-border)', borderRadius: '18px 18px 0 0', padding: '20px', width: '100%', maxWidth: '30rem', maxHeight: '85vh', overflowY: 'auto' }}>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', marginBottom: '10px' }}>
@@ -568,8 +568,9 @@ export default function ReservationsScreen() {
               })()}
               {row(L('total'), `${formatAmount(b.bookingTotal)} ${b.currency || 'XOF'}`)}
               {/* A Manager sees the guest's bill, not what the business earns. */}
-              {role !== 'manager' && row(`${L('commission')}${typeof b.commissionRate === 'number' ? ` (${+(b.commissionRate * 100).toFixed(2)}%)` : ''}`, `−${formatAmount(b.commissionAmount)}`)}
-              {role !== 'manager' && <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', padding: '10px 0 0' }}>
+              {role !== 'manager' && atCashout && row(L('commission'), L('comm_at_cashout'))}
+              {role !== 'manager' && !atCashout && row(`${L('commission')}${typeof b.commissionRate === 'number' ? ` (${+(b.commissionRate * 100).toFixed(2)}%)` : ''}`, `−${formatAmount(b.commissionAmount)}`)}
+              {role !== 'manager' && !atCashout && <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', padding: '10px 0 0' }}>
                 <span style={eyebrow}>{L('you_earn')}</span>
                 <Money amount={formatAmount(b.payoutAmount)} size={24} currency={b.currency || 'XOF'} />
               </div>}

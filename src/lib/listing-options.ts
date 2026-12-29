@@ -61,6 +61,7 @@ export function doorFields(o: Partial<Option>, kind: string | null | undefined) 
     guestsMustBeMembers: o.guestsMustBeMembers === true,
     releaseBatch: batch,
     salesPaused: o.salesPaused === true,
+    soldOnWebsite: o.soldOnWebsite !== false,
     bottleMode: mode && bottles.length ? mode : null,
     bottles: mode && bottles.length ? bottles : null,
     bottlesIncluded: mode && bottles.length ? Math.min(20, Math.max(1, Math.floor(Number(o.bottlesIncluded) || (mode === 'set' ? bottles.length : 3)))) : null,
@@ -163,7 +164,7 @@ export function cheapestFirst<T extends { price?: number | null }>(options: T[])
 /** Options replaced from outside the editor (the AI connector) keep what the
  *  sender does not know about: the document (checkout links and printed QR
  *  codes carry its id) and every setting not sent, matched by name. */
-const KEPT = ['wristband', 'entryIncluded', 'requiresTable', 'guestsMustBeMembers', 'releaseBatch', 'salesPaused', 'bottleMode', 'bottles', 'bottlesIncluded', 'addOnOnly', 'color', 'tableNumbers', 'tableSpots', 'soldOutAt', 'withPayingAdult', 'pricesByPlan', 'nameFr', 'descriptionFr'] as const
+const KEPT = ['wristband', 'entryIncluded', 'requiresTable', 'guestsMustBeMembers', 'releaseBatch', 'salesPaused', 'soldOnWebsite', 'bottleMode', 'bottles', 'bottlesIncluded', 'addOnOnly', 'color', 'tableNumbers', 'tableSpots', 'soldOutAt', 'withPayingAdult', 'pricesByPlan', 'nameFr', 'descriptionFr'] as const
 const nameKey = (v: unknown) => String(v ?? '').normalize('NFKC').trim().toLowerCase().replace(/\s+/g, ' ')
 export function keepOptionSettings(existing: Option[], next: Option[]): { id: string | null; data: Record<string, unknown> }[] {
   const left = [...existing]

@@ -9,7 +9,7 @@ export interface Buyer { firstName: string; lastName: string; email: string; pho
 export interface CartItem { optionId: string; quantity: number }
 export interface PricedLine { optionId: string; groupId: string; name: string; price: number; quantity: number }
 /** What the page needs to draw a group of options. */
-export interface WebGroup { id: string; name: string; required: boolean; single: boolean; max: number; options: { id: string; name: string; description: string; price: number; max: number; soldOut: boolean; color: string | null }[] }
+export interface WebGroup { id: string; name: string; kind?: string | null; required: boolean; single: boolean; max: number; options: { id: string; name: string; description: string; price: number; max: number; soldOut: boolean; color: string | null }[] }
 
 // The franc is pegged to the euro. The app charges cards in dollars at this
 // same rate, so a guest pays the same on the web and in the app.
@@ -46,7 +46,7 @@ const num = (v: unknown) => Math.max(0, Math.round(Number(v) || 0))
 function optionState(o: Doc, now: number): 'on' | 'soldOut' | null {
   const until = ms(o.availableUntil), so = ms(o.soldOutAt)
   // Sold as an add-on, or needing something only the app can check: app only.
-  if (o.addOnOnly || o.guestsMustBeMembers === true || o.withPayingAdult === true || o.requiresTable === true || (Array.isArray(o.tableNumbers) && o.tableNumbers.length)) return null
+  if (o.soldOnWebsite === false || o.addOnOnly || o.guestsMustBeMembers === true || o.withPayingAdult === true || o.requiresTable === true || (Array.isArray(o.tableNumbers) && o.tableNumbers.length)) return null
   if (until !== null && until <= now) return null
   if (o.soldOut === true || (so !== null && so <= now)) return 'soldOut'
   return o.active === false || o.salesPaused === true ? null : 'on'
@@ -58,15 +58,31 @@ export const basePerChoice = (e: Doc) => (e.priceUnit === 'per_person' ? 0 : bas
 
 export function webGroups(e: Doc, options: { id: string; o: Doc }[], sold: Record<string, number>, now: number): WebGroup[] {
   const groups = (Array.isArray(e.optionGroups) ? e.optionGroups : []) as Doc[]
+  // A required choice kept entirely in the app: nothing can be bought here,
+  // rather than selling the extras without it.
+  const must = (g: Doc) => g.required === true || num(g.minSelect) > 0
+  if (groups.some((g) => { const own = options.filter(({ o }) => o.groupId === g.id); return must(g) && own.some(({ o }) => o.soldOnWebsite === false) && !own.some(({ o }) => optionState(o, now)) })) return []
   return [...groups].sort((a, b) => num(a.sortOrder) - num(b.sortOrder)).map((g) => {
     const max = num(g.maxSelect) || 99
-    return { id: String(g.id), name: String(g.name || ''), required: g.required === true || num(g.minSelect) > 0, single: max === 1, max,
+    return { id: String(g.id), name: String(g.name || ''), kind: typeof g.kind === 'string' ? g.kind : null, required: must(g), single: max === 1, max,
       options: options.filter(({ o }) => o.groupId === g.id).flatMap(({ id, o }) => {
         const st = optionState(o, now); if (!st) return []
         const left = typeof o.stockPerNight === 'number' ? Math.max(0, o.stockPerNight - num(o.soldOutside) - (sold[id] || 0)) : 99
         return [{ id, name: String(o.name || ''), description: String(o.description || ''), price: num(o.price), max: Math.min(num(o.maxQuantityPerBooking) || 1, left, 50), soldOut: st === 'soldOut' || left === 0, color: typeof o.color === 'string' ? o.color : null }]
       }).sort((a, b) => a.price - b.price) }
   }).filter((g) => g.options.length > 0)
+}
+
+/** What is already picked when the page opens (Dec 28 #94): one of the
+ *  cheapest ticket on sale. The required choice first, then tickets, then
+ *  tables, never a bottle or an extra on its own. */
+export function cheapestPick(groups: WebGroup[], base: number): Record<string, number> {
+  const rank = (g: WebGroup) => (g.required ? 0 : g.kind === 'tickets' ? 1 : g.kind === 'tables' ? 2 : 3)
+  for (const g of groups.filter((x) => rank(x) < 3).sort((a, b) => rank(a) - rank(b))) {
+    const o = g.options.filter((x) => !x.soldOut && x.max > 0 && x.price + base > 0).sort((a, b) => a.price - b.price)[0]
+    if (o) return { [o.id]: 1 }
+  }
+  return {}
 }
 
 /** The price of a cart, checked against what is on sale right now. */

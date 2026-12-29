@@ -10,10 +10,10 @@ import type { Option } from '@/lib/schema'
 
 const S = {
   fr: { wrist: 'Bracelet', none: '—', white: 'Blanc', blue: 'Bleu', gold: 'Or', custom: 'Autre', entry: 'Entrée incluse', table: 'Seulement avec une table',
-        members: 'Chaque invité sur Palmera', batch: 'En vente à la fois', all: 'Tout', paused: 'Ventes en pause', bottles: 'Bouteilles', noBottles: 'Aucune',
+        members: 'Chaque invité sur Palmera', batch: 'En vente à la fois', all: 'Tout', paused: 'Ventes en pause', web: 'En vente sur le site', bottles: 'Bouteilles', noBottles: 'Aucune',
         picks: 'Au choix du client', set: 'Fixes', list: 'Bouteilles, séparées par des virgules', incl: 'Incluses', link: 'Lien de paiement', copy: 'Copier', copied: 'Copié', qr: 'QR code (PNG)', addOn: 'Seulement dans « Ajouter à la réservation »', addOnFor: 'Avec une réservation sur', color: 'Couleur', soldOutAt: 'Épuisé à partir de', adult: 'Avec un adulte payant (2 max)', from: 'Du', to: 'Au', saveFirst: 'Enregistrez pour obtenir le lien' },
   en: { wrist: 'Wristband', none: '—', white: 'White', blue: 'Blue', gold: 'Gold', custom: 'Other', entry: 'Entry included', table: 'Only with a table',
-        members: 'Every guest on Palmera', batch: 'On sale at a time', all: 'All', paused: 'Sales paused', bottles: 'Bottles', noBottles: 'None',
+        members: 'Every guest on Palmera', batch: 'On sale at a time', all: 'All', paused: 'Sales paused', web: 'Sold on the website', bottles: 'Bottles', noBottles: 'None',
         picks: 'Guest picks', set: 'Set bottles', list: 'Bottles, separated by commas', incl: 'Included', link: 'Checkout link', copy: 'Copy', copied: 'Copied', qr: 'QR code (PNG)', addOn: 'Only in “Add to booking”', addOnFor: 'With a booking on', color: 'Colour', soldOutAt: 'Sold out from', adult: 'With a paying adult (2 each)', from: 'From', to: 'To', saveFirst: 'Save to get the link' },
 }
 const PRESET = ['white', 'blue', 'gold']
@@ -36,7 +36,9 @@ export async function downloadQr(url: string, fileName: string) {
   a.click()
 }
 
-export default function OptionExtras({ o, kind, locale, experienceId, onChange, siblings = [], planUrl }: {
+export default function OptionExtras({ o, kind, locale, experienceId, onChange, siblings = [], planUrl, onWebsite }: {
+  /** The listing is on palmeraexp.com. */
+  onWebsite?: boolean
   planUrl?: string | null
   /** The business's other listings: a booking on one can unlock this option. */
   siblings?: { id: string; title: string }[]
@@ -103,6 +105,7 @@ export default function OptionExtras({ o, kind, locale, experienceId, onChange, 
             onChange={(e) => { const n = parseInt(e.target.value.replace(/[^0-9]/g, ''), 10); onChange({ releaseBatch: n > 0 ? Math.min(1000, n) : null }) }} />
         </div>
       )}
+      {onWebsite && check(T.web, o.soldOnWebsite !== false, (v) => onChange({ soldOnWebsite: v }))}
       {counted && check(T.paused, !!o.salesPaused, (v) => onChange({ salesPaused: v }))}
       {kind === 'tables' && (
         <>

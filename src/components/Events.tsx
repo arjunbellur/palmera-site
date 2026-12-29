@@ -18,7 +18,12 @@ export function EventCard({ e, locale, first = false, checkout }: { e: WebEvent;
   return (
     <article id={`event-${e.id}`} className="web-event">
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      {e.image && <img src={e.image} alt="" loading={first ? 'eager' : 'lazy'} />}
+      {(e.photo || e.image) && (
+        <picture>
+          {e.photoPhone && <source media="(max-width: 760px)" srcSet={e.photoPhone} />}
+          <img src={e.photo || e.image} alt="" loading={first ? 'eager' : 'lazy'} className={[e.photo && 'web-own', e.photoPhone && 'web-own-phone'].filter(Boolean).join(' ') || undefined} />
+        </picture>
+      )}
       <div>
         <p style={{ ...mono, color: '#BB9332', margin: 0 }}>{e.business}</p>
         <H style={{ fontFamily: 'var(--font-serif)', fontSize: 'clamp(1.75rem, 3.4vw, 2.75rem)', fontWeight: 500, lineHeight: 1.12, color: '#F5E8D2', margin: '0.5rem 0 0.75rem', textWrap: 'balance' }}>{e.title}</H>

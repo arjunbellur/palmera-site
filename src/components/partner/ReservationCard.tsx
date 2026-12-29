@@ -4,6 +4,7 @@ import { useState } from 'react'
 import type { Booking, BookingStatus } from '@/lib/schema'
 import { formatAmount, formatDate, toDate } from '@/lib/money'
 import { t, type Locale } from '@/app/partner/i18n'
+import { usePartner } from '@/app/partner/PartnerContext'
 import { cardShape, eyebrow, Chip, Money, type Tone } from './ui'
 import { refundSummary, refundKindLabel, refundTone } from '@/lib/refunds'
 
@@ -42,6 +43,9 @@ export default function ReservationCard({
   busy?: boolean
 }) {
   const L = (k: string) => t(locale, k)
+  const { atCashout, role } = usePartner()
+  // A Manager sees the guest's bill, not what the business earns.
+  const full = atCashout || role === 'manager'
   const past = (() => { const d = toDate(b.scheduledFor); return !!d && d.getTime() < Date.now() })()
   // Confirmed + date passed = delivered (interim until auto-completion exists).
   const s = b.status === 'confirmed' && past ? { key: 'f_done_auto', tone: 'neutral' as Tone } : (STATUS[b.status] ?? STATUS.pending)
@@ -104,10 +108,11 @@ export default function ReservationCard({
 
       <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: '12px', flexWrap: 'wrap', marginTop: '12px', paddingTop: '12px', borderTop: '1px solid var(--pf-border)' }}>
         <div>
-          <div style={eyebrow}>{L('you_earn')}</div>
-          <div style={{ marginTop: '4px' }}><Money amount={formatAmount(b.payoutAmount)} size={compact ? 22 : 26} currency={b.currency || 'XOF'} /></div>
+          <div style={eyebrow}>{L(full ? 'client_paid' : 'you_earn')}</div>
+          <div style={{ marginTop: '4px' }}><Money amount={formatAmount(full ? b.bookingTotal : b.payoutAmount)} size={compact ? 22 : 26} currency={b.currency || 'XOF'} /></div>
+          {atCashout && <div style={{ fontFamily: 'var(--font-sans)', fontSize: '11px', color: 'var(--pf-faint)', marginTop: '4px' }}>{L('comm_at_cashout')}</div>}
         </div>
-        {!compact && (
+        {!compact && !full && (
           <div style={{ fontFamily: 'var(--font-sans)', fontSize: '10.5px', color: 'var(--pf-faint)', textAlign: 'right', lineHeight: 1.7 }}>
             <div>{L('total')} {formatAmount(b.bookingTotal)}</div>
             <div>{L('commission')} −{formatAmount(b.commissionAmount)}</div>
