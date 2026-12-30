@@ -8,6 +8,8 @@
 import { FieldValue } from 'firebase-admin/firestore'
 import { adminDb } from '@/lib/firebase-admin'
 import { basePrice, webGroups } from '@/lib/web-pay'
+import { METHOD_LABEL, between, byEvent, byMethod, counts } from '@/lib/event-money'
+import type { Booking } from '@/lib/schema'
 import { MediaError, importPhoto } from '@/lib/media-import'
 import { PartnerError, deleteCompany, loginStatus, updatePerson } from '@/lib/admin-partners'
 import { logAudit, type AiKeyCtx } from './keys'
@@ -60,7 +62,28 @@ export function websitePrices(e: Doc, options: { id: string; o: Doc }[], now: nu
   return { rows, warning: doubled ? `This listing has a base price of ${base} XOF AND priced options, so a guest pays both. If a ticket is meant to cost only its own price, set the listing's price to 0 with update_listing first. Point this out to the user.` : null }
 }
 
+const day = (v: unknown, what: string) => { const s = text(v, 10); if (s && !/^\d{4}-\d\d-\d\d$/.test(s)) throw new ToolError(`${what} must look like 2026-12-31`); return s }
 const websiteTools: ToolDef[] = [
+  {
+    name: 'get_event_money', title: 'Money by event and payment method', scope: 'read',
+    description: 'What clients paid a business, split by event and by payment method (Apple Pay, Wave, Orange Money, card), with the commission, what was paid out and what is still to be paid out. The same numbers as the Earnings page. from and to are the dates of the event, both included.',
+    inputSchema: { type: 'object', additionalProperties: false, required: ['companyId'], properties: { companyId: { type: 'string' }, listingId: { type: 'string' }, from: { type: 'string', description: 'YYYY-MM-DD' }, to: { type: 'string', description: 'YYYY-MM-DD' } } },
+    annotations: { readOnlyHint: true },
+    run: async (a) => {
+      const { c } = await company(id(a.companyId, 'companyId')), companyId = text(a.companyId, 128), only = a.listingId == null ? null : id(a.listingId, 'listingId')
+      const db = adminDb()
+      const [bk, ex, led] = await Promise.all([db.collection('bookings').where('companyId', '==', companyId).get(), db.collection('experiences').where('companyId', '==', companyId).get(), db.collection('ledger').where('companyId', '==', companyId).get()])
+      const demo = new Set(ex.docs.filter((d) => d.data().demo === true).map((d) => d.id))
+      const all = bk.docs.map((d) => ({ ...d.data(), id: d.id }) as Booking).filter((b) => !demo.has(b.experienceId) && (b.payoutAmount || 0) > 0 && counts(b) && (!only || b.experienceId === only))
+      const rows = between(all, day(a.from, 'from'), day(a.to, 'to'))
+      const paid = new Set(led.docs.filter((d) => d.data().payoutId && d.data().bookingId).map((d) => String(d.data().bookingId)))
+      const events = byEvent(rows, new Map(ex.docs.map((d) => [d.id, d.data().optionGroups || []])), paid)
+      const how = (m: ReturnType<typeof byMethod>) => m.map((x) => ({ method: METHOD_LABEL[x.method].en, amount: x.amount, payments: x.count }))
+      const sum = (k: 'gross' | 'commission' | 'net' | 'paidOut' | 'pending') => events.reduce((t, e) => t + e[k], 0)
+      return { business: c.name || '', currency: 'XOF', total: { paidByClients: sum('gross'), commission: sum('commission'), businessReceives: sum('net'), paidOut: sum('paidOut'), toBePaidOut: sum('pending') }, byMethod: how(byMethod(rows)),
+        events: events.map((e) => ({ listingId: e.id, title: e.title, bookings: e.bookings.length, tickets: e.tickets, tables: e.tables, paidByClients: e.gross, commission: e.commission, businessReceives: e.net, paidOut: e.paidOut, toBePaidOut: e.pending, byMethod: how(e.methods) })) }
+    },
+  },
   {
     name: 'get_website_events', title: 'Events on the website', scope: 'read',
     description: 'Which one-off events are switched on for palmeraexp.com, where guests book and pay without the app, with the page link and whether each one shows right now.',

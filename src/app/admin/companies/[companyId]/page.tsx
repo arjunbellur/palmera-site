@@ -37,6 +37,7 @@ import CompanyLocations from '@/components/admin/CompanyLocations'
 import CompanyPhotos from '@/components/admin/CompanyPhotos'
 import CompanyTeam from '@/components/admin/CompanyTeam'
 import StaffContacts from '@/components/partner/StaffContacts'
+import ActivityLog from '@/components/partner/ActivityLog'
 import NewCustomers from '@/components/partner/NewCustomers'
 import CompanyReservations from '@/components/admin/CompanyReservations'
 import PushPanel from '@/components/admin/PushPanel'
@@ -45,7 +46,7 @@ import { DEFAULT_COMMISSION_RATE } from '@/lib/money'
 import { notifyDashboard } from '@/lib/notify-client'
 import type { Company, Provider, CompanyPrivateAdmin, CompanyPayoutProfile, Experience, Option, OptionGroup } from '@/lib/schema'
 
-type Tab = 'overview' | 'reservations' | 'photos' | 'team' | 'push' | 'experiences' | 'bills' | 'form' | 'signoff' | 'admin'
+type Tab = 'overview' | 'reservations' | 'photos' | 'team' | 'activity' | 'push' | 'experiences' | 'bills' | 'form' | 'signoff' | 'admin'
 
 /** 0.118 → "11.8" (no rounding, no trailing zeros). Jordan sets rates like
  *  11.8% — Math.round was showing them as 12%. */
@@ -336,6 +337,7 @@ export default function AdminCompanyDetailPage({ params }: { params: Promise<{ c
     { key: 'reservations', label: 'Reservations' },
     { key: 'photos', label: 'Logo and photos' },
     { key: 'team', label: 'Team' },
+    { key: 'activity', label: 'Activity log' },
     { key: 'push', label: 'Followers and messages' },
     { key: 'experiences', label: `Experiences (${experiences.length})` },
     { key: 'bills', label: 'Bills' },
@@ -444,6 +446,8 @@ export default function AdminCompanyDetailPage({ params }: { params: Promise<{ c
           <SectionHeading>AI access</SectionHeading>
           <BusinessAi companyId={companyId} locale="en" admin /></>
       )}
+
+      {tab === 'activity' && <ActivityLog key={companyId} companyId={companyId} lang="en" />}
 
       {tab === 'push' && <PushPanel key={companyId} api="/api/admin/push" companyId={companyId} events={experiences.filter((e) => e.status === 'published').map((e) => ({ id: e.id!, title: e.title }))} templates companyName={company?.name || ''} />}
 

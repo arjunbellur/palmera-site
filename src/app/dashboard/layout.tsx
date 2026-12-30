@@ -88,7 +88,9 @@ function DashboardInner({ children }: { children: React.ReactNode }) {
       // for door staff.
       if (companies.length === 0) {
         const { getTeamMemberships } = await import('@/lib/firestore')
-        const team = await getTeamMemberships(user)
+        // Could not check: /partner asks again and offers a retry.
+        const team = await getTeamMemberships(user).catch(() => null)
+        if (!team) { router.replace('/partner'); return }
         if (team.some((m) => !['door', 'bartender', 'waiter'].includes(m.role))) { router.replace('/partner'); return }
         if (team.length > 0) { router.replace('/door'); return }
       }

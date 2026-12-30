@@ -11,10 +11,10 @@ export type DashboardMail =
   | { kind: 'agreement_countersigned'; providerId: string }
   | { kind: 'payout_sent'; payoutId: string }
 
-export async function notifyDashboard(body: DashboardMail): Promise<void> {
+export async function notifyDashboard(body: DashboardMail): Promise<boolean> {
   try {
     const token = await auth.currentUser?.getIdToken()
-    if (!token) return
+    if (!token) return false
     const res = await fetch('/api/notify/dashboard', {
       method: 'POST',
       headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
@@ -22,7 +22,9 @@ export async function notifyDashboard(body: DashboardMail): Promise<void> {
       keepalive: true, // survives the page navigating away right after the write
     })
     if (!res.ok) console.warn(`notify/dashboard ${body.kind}: HTTP ${res.status}`)
+    return res.ok
   } catch (e) {
     console.warn(`notify/dashboard ${body.kind} failed:`, e)
+    return false
   }
 }

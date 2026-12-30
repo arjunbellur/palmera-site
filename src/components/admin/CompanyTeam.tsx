@@ -3,7 +3,7 @@
 // own Team tab writes (staff docs); the rules let a Palmera admin manage any
 // business's team.
 import { useEffect, useState } from 'react'
-import { getStaffByCompany, inviteStaff, revokeStaff, setStaffRole } from '@/lib/firestore'
+import { getStaffByCompany, inviteStaff, resendInvite, revokeStaff, setStaffRole } from '@/lib/firestore'
 import type { StaffMember, StaffRole } from '@/lib/schema'
 import { Chip, PrimaryButton, GhostButton, Segmented, fieldStyle } from '@/components/partner/ui'
 
@@ -40,6 +40,9 @@ export default function CompanyTeam({ companyId, providerId, ownerName, ownerEma
     setBusy(false)
   }
 
+  const [sent, setSent] = useState<string[]>([])
+  const again = async (m: StaffMember) => { setErr(''); if (await resendInvite(m)) setSent((v) => [...v, m.id!]); else setErr('Could not send. Try again.') }
+
   const row: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap', padding: '11px 0', borderTop: '1px solid var(--pf-border)' }
   const name: React.CSSProperties = { fontFamily: 'var(--font-serif)', color: 'var(--pf-text)', fontSize: '14px' }
   const sub: React.CSSProperties = { fontFamily: 'var(--font-sans)', color: 'var(--pf-faint)', fontSize: '11.5px' }
@@ -69,6 +72,7 @@ export default function CompanyTeam({ companyId, providerId, ownerName, ownerEma
                 </select>
               )}
               <Chip tone={off ? 'alert' : m.uid ? 'green' : 'neutral'}>{m.status === 'revoked' ? 'Removed' : m.status === 'declined' ? 'Declined' : m.uid ? 'Active' : 'Invited'}</Chip>
+              {!off && !m.uid && m.email && <GhostButton disabled={sent.includes(m.id!)} onClick={() => again(m)}>{sent.includes(m.id!) ? 'Sent' : 'Send again'}</GhostButton>}
               {!off && <GhostButton tone="alert" onClick={() => run(() => revokeStaff(m))}>Remove</GhostButton>}
             </div>
           )

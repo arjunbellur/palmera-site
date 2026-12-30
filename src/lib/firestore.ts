@@ -20,6 +20,8 @@ import { planOptionWrites, optionHasPrice } from './listing-options'
 import { whatsappNumber } from './contact'
 import { arrayUnion, increment, Timestamp } from 'firebase/firestore'
 import { notifyDashboard } from './notify-client'
+import { logActivity } from './activity-client'
+import { snapBooking, snapBusiness, snapListing, snapTeam, tracksBusiness, tracksListing, type Snapshot } from './activity'
 import {
   COLLECTIONS, SUB, CONFIG_DOCS, type FeaturedConfig,
   type Provider, type ProviderPrivateAdmin,
@@ -153,11 +155,13 @@ export const createCompany = async (providerId: string, data: Partial<Company>) 
 }
 
 export const updateCompany = async (companyId: string, data: Partial<Company>) => {
+  const before = tracksBusiness(data) ? await getCompany(companyId).catch(() => null) : null
   await updateDoc(doc(db, COLLECTIONS.companies, companyId), {
     ...data,
     ...(typeof data.name === 'string' ? { nameLower: data.name.trim().toLowerCase() } : {}),
     updatedAt: serverTimestamp(),
   })
+  if (before) logActivity({ kind: 'business', companyId, targetId: companyId, before: snapBusiness({ ...before }) })
 }
 
 /** Copy a company's booking WhatsApp onto each of its listings (the apps read
@@ -233,15 +237,28 @@ export const addExperience = async (data: Partial<Experience>) => {
   })
 }
 
+/** The listing as the activity log compares it, taken before a save. */
+const listingBefore = async (id: string): Promise<{ companyId: string; snap: Snapshot } | null> => {
+  try {
+    const [e, options] = await Promise.all([getExperience(id), getOptions(id)])
+    return e ? { companyId: e.companyId, snap: snapListing({ ...e }, options.map((o) => ({ ...o }))) } : null
+  } catch { return null }
+}
+const logListing = (id: string, was: Awaited<ReturnType<typeof listingBefore>>) => { if (was) logActivity({ kind: 'listing', companyId: was.companyId, targetId: id, before: was.snap }) }
+
 export const updateExperience = async (id: string, data: Partial<Experience>) => {
+  const was = tracksListing(data) ? await listingBefore(id) : null
   await updateDoc(doc(db, COLLECTIONS.experiences, id), { ...data, id, updatedAt: serverTimestamp() })
+  logListing(id, was)
 }
 
 /** Owner-side delete: the experience plus every option under it. */
 export const deleteExperience = async (id: string) => {
+  const was = await listingBefore(id)
   const opts = await getDocs(collection(db, COLLECTIONS.experiences, id, SUB.options))
   await Promise.all(opts.docs.map((o) => deleteDoc(o.ref)))
   await deleteDoc(doc(db, COLLECTIONS.experiences, id))
+  logListing(id, was)
 }
 
 // ── Options (subcollection of an experience) ────────────────────────────────
@@ -446,13 +463,17 @@ export const setProviderStatus = async (uid: string, status: ProviderPrivateAdmi
 
 /** Admin-only: publish/unpublish an experience and set its curation tag. */
 export const setExperienceStatus = async (id: string, status: Experience['status']) => {
+  const was = await listingBefore(id)
   await updateDoc(doc(db, COLLECTIONS.experiences, id), { status, active: status === 'published', updatedAt: serverTimestamp() })
+  logListing(id, was)
 }
 
 /** "Coming soon" from a listing card (Eric, Dec 4): the listing goes out with
  *  the label and booking off. Turning it off leaves the listing published. */
 export const setExperienceComingSoon = async (id: string, on: boolean) => {
+  const was = await listingBefore(id)
   await updateDoc(doc(db, COLLECTIONS.experiences, id), { comingSoon: on, ...(on ? { status: 'published', active: true } : {}), updatedAt: serverTimestamp() })
+  logListing(id, was)
 }
 
 export const setExperienceTag = async (id: string, tag: string | null) => {
@@ -629,14 +650,14 @@ export const checkInBookingGuest = async (id: string, guestId: string | null, fi
  *  that the processor could not do (`refundState: 'manual_review'`) was sent
  *  by hand — close it out on the receipt so partner and member views agree.
  *  Additive fields on `payment`; the app reads only status/refundState. */
-export const markRefundedManually = async (bookingId: string, adminEmail: string, note: string) => {
+export const markRefundedManually = (bookingId: string, adminEmail: string, note: string) => loggedBooking(bookingId, async () => {
   await updateDoc(doc(db, COLLECTIONS.bookings, bookingId), {
     'payment.status': 'refunded', 'payment.refundState': 'refunded',
     'payment.refundedAt': new Date(), 'payment.refundSettledAt': new Date(),
     'payment.refundManual': { by: adminEmail, note: note.slice(0, 200), at: new Date() },
     updatedAt: serverTimestamp(),
   })
-}
+})
 
 /** Split payment came up short (a co-payer was refunded or dropped after the
  *  rest had paid): the app flags the booking and leaves the partner's payout
@@ -663,18 +684,24 @@ export const markCopayRefundedManually = async (bookingId: string, uid: string, 
   })
 }
 
-export const setBookingStatus = async (id: string, status: 'confirmed' | 'declined' | 'no_show' | 'completed') => {
+/** Run a booking change and log it with what the booking was before. */
+const loggedBooking = async (id: string, change: () => Promise<void>) => {
+  const b = await getDoc(doc(db, COLLECTIONS.bookings, id)).then((s) => s.data(), () => null)
+  await change()
+  if (b) logActivity({ kind: 'booking', companyId: b.companyId, targetId: id, before: snapBooking(b) })
+}
+export const setBookingStatus = (id: string, status: 'confirmed' | 'declined' | 'no_show' | 'completed') => loggedBooking(id, async () => {
   await updateDoc(doc(db, COLLECTIONS.bookings, id), {
     status,
     ...(status === 'confirmed' ? { confirmedAt: serverTimestamp() } : {}),
     ...(status === 'completed' ? { checkedInAt: serverTimestamp() } : {}),
     updatedAt: serverTimestamp(),
   })
-}
+})
 
 /** Suggest another time on a pending request. The booking stays pending until
  *  the member accepts (it then moves to this time and confirms) or declines. */
-export const proposeBookingTime = async (id: string, at: Date, note: string, uid: string) => {
+export const proposeBookingTime = (id: string, at: Date, note: string, uid: string) => loggedBooking(id, async () => {
   await updateDoc(doc(db, COLLECTIONS.bookings, id), {
     proposedTime: {
       at: Timestamp.fromDate(at),
@@ -685,7 +712,7 @@ export const proposeBookingTime = async (id: string, at: Date, note: string, uid
     },
     updatedAt: serverTimestamp(),
   })
-}
+})
 
 // ── Partner payout details (companies/{id}/private/payout) ──────────────────
 // Owner-entered in dashboard Settings; owner read/write, admin read (rules).
@@ -701,6 +728,7 @@ export const setPayoutProfile = async (companyId: string, data: Omit<CompanyPayo
     ...data,
     updatedAt: serverTimestamp(),
   })
+  logActivity({ kind: 'payout', companyId, targetId: companyId, before: null })
 }
 
 /** Thrown when a listing was changed (by the partner, an admin or the AI
@@ -775,6 +803,7 @@ export const saveExperienceWithOptions = async (args: {
     if (now != null && now !== loadedUpdatedAt) throw new ListingChangedError()
   }
 
+  const was = existingId ? await listingBefore(existingId) : null
   let id = existingId
   if (!id) { const ref = await addExperience(finalData); id = ref.id }
 
@@ -789,6 +818,8 @@ export const saveExperienceWithOptions = async (args: {
   plan.sets.forEach((s) => batch.set(s.id ? doc(optionsCol, s.id) : doc(optionsCol), s.data))
   plan.deletes.forEach((oid) => batch.delete(doc(optionsCol, oid)))
   await batch.commit()
+  if (existingId) logListing(id, was)
+  else logActivity({ kind: 'listing', companyId: data.companyId, targetId: id, before: null })
   return { id, status: (finalData.status || 'draft') as Experience['status'] }
 }
 
@@ -893,10 +924,11 @@ export const getStaffByCompany = async (providerId: string, companyId: string): 
 
 export const inviteStaff = async (data: Pick<StaffMember, 'companyId' | 'providerId' | 'email' | 'name' | 'role'> & { invitedBy?: string }) => {
   const email = data.email.trim().toLowerCase()
-  await addDoc(collection(db, 'staff'), {
+  const ref = await addDoc(collection(db, 'staff'), {
     ...data, email, uid: null, status: 'active',
     createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
   })
+  logActivity({ kind: 'team', companyId: data.companyId, targetId: ref.id, before: null })
   // Tell the invitee — best-effort, the invite stands even if the mail fails.
   void notifyDashboard({ kind: 'staff_invite', companyId: data.companyId, email, name: data.name, role: data.role })
 }
@@ -906,31 +938,36 @@ export const inviteStaff = async (data: Pick<StaffMember, 'companyId' | 'provide
 export const setStaffRole = async (m: StaffMember, role: StaffMember['role']) => {
   await updateDoc(doc(db, 'staff', m.id!), { role, updatedAt: serverTimestamp() })
   if (m.uid) await updateDoc(doc(db, 'staff_access', `${m.companyId}_${m.uid}`), { role, updatedAt: serverTimestamp() })
+  logActivity({ kind: 'team', companyId: m.companyId, targetId: m.id!, before: snapTeam({ ...m }) })
 }
 
 /**
  * Every business this person is on the team of. Accepts any invite still
  * waiting on their verified email first (accepting = their access doc + uid
- * on the invite), then returns the active memberships.
+ * on the invite), then returns the active memberships. A read that fails is
+ * tried again, then THROWS: an empty list means "on no team", and the
+ * dashboard sends those people away (Jordan, Dec 28 #96).
  */
 export const getTeamMemberships = async (user: { uid: string; email?: string | null; emailVerified?: boolean }): Promise<StaffMember[]> => {
-  try {
-    if (user.email && user.emailVerified) {
-      const pending = await getDocs(query(collection(db, 'staff'), where('email', '==', user.email.toLowerCase())))
-      for (const d of pending.docs) {
-        const x = d.data()
-        if (x.uid || x.status !== 'active') continue
-        try {
-          await setDoc(doc(db, 'staff_access', `${x.companyId}_${user.uid}`), {
-            companyId: x.companyId, uid: user.uid, role: x.role, staffDocId: d.id, createdAt: serverTimestamp(),
-          })
-          await updateDoc(doc(db, 'staff', d.id), { uid: user.uid, updatedAt: serverTimestamp() })
-        } catch (e) { console.error('accept invite failed:', e) }
-      }
+  const read = async (field: 'email' | 'uid', value: string) => {
+    const q = query(collection(db, 'staff'), where(field, '==', value))
+    try { return await getDocs(q) } catch { await new Promise((r) => setTimeout(r, 800)); return getDocs(q) }
+  }
+  if (user.email && user.emailVerified) {
+    const pending = await read('email', user.email.toLowerCase())
+    for (const d of pending.docs) {
+      const x = d.data()
+      if (x.uid || x.status !== 'active') continue
+      try {
+        await setDoc(doc(db, 'staff_access', `${x.companyId}_${user.uid}`), {
+          companyId: x.companyId, uid: user.uid, role: x.role, staffDocId: d.id, createdAt: serverTimestamp(),
+        })
+        await updateDoc(doc(db, 'staff', d.id), { uid: user.uid, updatedAt: serverTimestamp() })
+      } catch (e) { console.error('accept invite failed:', e) }
     }
-    const snap = await getDocs(query(collection(db, 'staff'), where('uid', '==', user.uid)))
-    return snap.docs.map((d) => ({ ...d.data(), id: d.id }) as StaffMember).filter((m) => m.status === 'active')
-  } catch (e) { console.error('getTeamMemberships failed:', e); return [] }
+  }
+  const snap = await read('uid', user.uid)
+  return snap.docs.map((d) => ({ ...d.data(), id: d.id }) as StaffMember).filter((m) => m.status === 'active')
 }
 
 export const setStaffStatus = async (id: string, status: StaffMember['status']) => {
@@ -959,10 +996,15 @@ export const claimStaffByEmail = async (email: string, uid: string): Promise<Sta
   return { id: doc0.id, ...data, uid } as StaffMember
 }
 
+/** Send the invitation again. Someone with no account gets one, with a link
+ *  to choose their password (Jordan, Dec 28 #96). */
+export const resendInvite = (m: StaffMember) => notifyDashboard({ kind: 'staff_invite', companyId: m.companyId, email: m.email!, name: m.name, role: m.role })
+
 /** Revoke = kill the access doc (the actual power) + mark the invite. */
 export const revokeStaff = async (m: StaffMember) => {
   if (m.uid) await deleteDoc(doc(db, 'staff_access', `${m.companyId}_${m.uid}`)).catch(() => {})
   await updateDoc(doc(db, 'staff', m.id!), { status: 'revoked', updatedAt: serverTimestamp() })
+  logActivity({ kind: 'team', companyId: m.companyId, targetId: m.id!, before: snapTeam({ ...m }) })
 }
 
 /** Bookings for a company, for STAFF (no providerId available client-side). */

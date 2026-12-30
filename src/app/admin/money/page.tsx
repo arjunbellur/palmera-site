@@ -16,6 +16,7 @@ import { useAdmin } from '../AdminContext'
 import { docDate, isRealBooking, startOfMonth, sumField, bucketByPeriod } from '@/lib/analytics'
 import { ScreenHeader, Chip, Skeleton, Money, EmptyState, Disclosure, card, eyebrow, SearchInput, type Tone } from '@/components/partner/ui'
 import { BarChart, RankPills, Donut } from '@/components/charts'
+import EventMoney from '@/components/partner/EventMoney'
 import MoneyOverview from '@/components/admin/MoneyOverview'
 import { FilterChip, inputStyle, formatDate, glass } from '../ui'
 import type { Booking, BookingStatus, Company, AppProfile, CompanyPayoutProfile } from '@/lib/schema'
@@ -118,6 +119,7 @@ function AdminMoney() {
 
   if (!loaded) return <MoneySkeleton />
 
+  const eventGroups = new Map(experiences.map((e) => [e.id!, e.optionGroups || []] as const))
   const coName = new Map(companies.map((c) => [c.id, c.name || 'Untitled']))
   const byId = new Map(profiles.map((p) => [p.id, p]))
   const handleOf = (uid: string) => { const p = byId.get(uid); return p?.handle ? `@${p.handle.replace(/^@+/, '')}` : (p?.name || null) }
@@ -236,6 +238,10 @@ function AdminMoney() {
       </div>
 
       <div style={{ height: '6px' }} />
+
+      <Disclosure id="money.events" title="By event and payment method" defaultOpen>
+        <EventMoney bookings={counted.filter((b) => (b.bookingTotal || 0) > 0)} groups={eventGroups} locale="en" businesses={coName} fileName="palmera-money" />
+      </Disclosure>
 
       <Disclosure id="money.commission" title="Commission by month" defaultOpen
         summary={`${fmt(commMonth)} XOF this month · ${fmt(commAll)} all time`}>

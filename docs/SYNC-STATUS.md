@@ -69,6 +69,7 @@ day) is the backstop keyed on missing `notified.*` stamps, and sends the
 time-based mails (12h partner reminder, member day-before reminder).
 
 ## Rules sync log
+- 2026-12-29 **New subcollection `companies/{companyId}/activity` (Arjun, Jordan's Dec 24 to 28 list: 91).** The team activity log. Written and read only by the dashboard's server; no client access, no rules change. The apps have nothing to do.
 - 2026-12-29 ⚠ **Website photo, website-only switch, commission at cash-out (Arjun, Jordan's Dec 24 to 28 list: 95, 101, 102).** No rules change. The apps have nothing to do for the first two.
   - **NEW `experiences.webPhoto`, `experiences.webPhotoPhone`** (URL or null): photos for palmeraexp.com only. **Please never show them in the apps**; the apps keep `img`.
   - **NEW `options.soldOnWebsite`** (bool, missing = true): `false` means sold in the app only. The apps ignore it and keep selling the option as today.

@@ -13,10 +13,10 @@ import { track } from '@/lib/ga'
 import type { Booking, Company, Provider, TeamRole } from '@/lib/schema'
 import { PartnerContext } from './PartnerContext'
 import { t, type Locale } from './i18n'
-import { IconButton, Spinner } from '@/components/partner/ui'
+import { IconButton, PrimaryButton, Spinner } from '@/components/partner/ui'
 import { isAdminEmail } from '@/lib/admin'
 import BugReport from '@/components/partner/BugReport'
-import { House, CalendarDays, Wallet, LayoutGrid, ShoppingBasket, Users, Megaphone, Sparkles, Settings, Moon, Sun, LogOut, PanelLeftClose, PanelLeftOpen } from 'lucide-react'
+import { House, CalendarDays, Wallet, LayoutGrid, ShoppingBasket, Users, Megaphone, Sparkles, Settings, History, Moon, Sun, LogOut, PanelLeftClose, PanelLeftOpen } from 'lucide-react'
 
 const STORE_KEY = 'palmera.partner.companyId'
 
@@ -32,6 +32,8 @@ const NAV = [
   // { href: '/partner/messages', icon: MessageCircle, key: 'nav_msg' },
   { href: '/partner/push', icon: Megaphone, key: 'nav_push' },
   { href: '/partner/team', icon: Users, key: 'nav_team' },
+  // On a phone it opens from Team: the bar has no room for a ninth tab.
+  { href: '/partner/activity', icon: History, key: 'nav_activity' },
   { href: '/partner/ai', icon: Sparkles, key: 'nav_ai' },
   { href: '/partner/settings', icon: Settings, key: 'nav_set' },
 ] as const
@@ -45,8 +47,8 @@ const MANAGER_DEFAULT = ['/partner/reservations', '/partner/listings', '/partner
 const ROLE_PAGES: Record<TeamRole, readonly string[]> = {
   owner: NAV.map((n) => n.href),
   // Marketplace orders are billed to the owner's account, so they stay with the owner.
-  admin: ['/partner', '/partner/reservations', '/partner/earnings', '/partner/listings', '/partner/team', '/partner/ai', '/partner/settings'],
-  manager: ['/partner', ...MANAGER_DEFAULT],
+  admin: ['/partner', '/partner/reservations', '/partner/earnings', '/partner/listings', '/partner/team', '/partner/activity', '/partner/ai', '/partner/settings'],
+  manager: ['/partner', ...MANAGER_DEFAULT, '/partner/activity'],
   door: [],
   bartender: [],
   waiter: [],
@@ -68,6 +70,7 @@ function Shell({ children }: { children: React.ReactNode }) {
   const [locale, setLocaleState] = useState<Locale>('fr')
   const [loading, setLoading] = useState(true)
   const [unverified, setUnverified] = useState(false)
+  const [failed, setFailed] = useState(false)
   // A Palmera admin looking at this business as its owner.
   const [viewAs, setViewAs] = useState(false)
   const [isMobile, setIsMobile] = useState(false)
@@ -121,7 +124,7 @@ function Shell({ children }: { children: React.ReactNode }) {
     const r: Record<string, TeamRole> = {}
     mine.forEach((c) => { r[c.id!] = 'owner' })
     const managed = team.filter((m) => !SCAN_ONLY_ROLES.includes(m.role) && !r[m.companyId])
-    const theirs = (await Promise.all(managed.map((m) => getCompany(m.companyId).catch(() => null))))
+    const theirs = (await Promise.all(managed.map((m) => getCompany(m.companyId).catch((e) => { if (e?.code === 'permission-denied') return null; throw e }))))
       .filter((c): c is Company => !!c)
     managed.forEach((m) => { if (theirs.some((c) => c.id === m.companyId)) r[m.companyId] = m.role })
     return { p, all: [...mine, ...theirs], roles: r, doorOnly: team.length > 0 }
@@ -149,7 +152,11 @@ function Shell({ children }: { children: React.ReactNode }) {
       // confirm their address before they see anything.
       if (needsEmailVerification(user)) { setUnverified(true); setLoading(false); return }
       setUnverified(false)
-      const { p, all, roles: r, doorOnly } = await loadAccess(user)
+      // A read that failed is not "no access": say so and offer to retry,
+      // instead of sending a team member away (Jordan, Dec 28 #96).
+      const access = await loadAccess(user).catch((e) => { console.error('dashboard access failed:', e); return null })
+      if (!access) { setFailed(true); setLoading(false); return }
+      const { p, all, roles: r, doorOnly } = access
       // GRADUATION GATE (mirror of the /dashboard guard): the dashboard is for
       // partners who have finished onboarding by publishing a listing, and for
       // their team. Door staff have their own surface; anyone else belongs
@@ -171,7 +178,7 @@ function Shell({ children }: { children: React.ReactNode }) {
   const uid = selected?.providerId || me
   const role: TeamRole = (selected?.id && roles[selected.id]) || 'owner'
   const allowed = role === 'manager' && Array.isArray(selected?.managerPages)
-    ? ['/partner', ...MANAGER_CHOICES.filter((h) => selected!.managerPages!.includes(h))]
+    ? ['/partner', ...MANAGER_CHOICES.filter((h) => selected!.managerPages!.includes(h)), '/partner/activity']
     : ROLE_PAGES[role]
   // A page this role may not open sends them home (the rules would refuse the data anyway).
   useEffect(() => {
@@ -242,6 +249,13 @@ function Shell({ children }: { children: React.ReactNode }) {
 
   if (unverified) return <div data-theme={theme}><VerifyEmailGate email={email} onVerified={() => window.location.reload()} /></div>
 
+  if (failed) return (
+    <div data-theme={theme} role="alert" style={{ minHeight: '100vh', background: 'var(--pf-bg)', display: 'grid', placeContent: 'center', justifyItems: 'center', gap: '16px', padding: '24px', textAlign: 'center', fontFamily: 'var(--font-sans)', color: 'var(--pf-text)' }}>
+      {t(locale, 'load_failed')}
+      <PrimaryButton onClick={() => window.location.reload()}>{t(locale, 'load_retry')}</PrimaryButton>
+    </div>
+  )
+
   if (loading) return (
     <div data-theme={theme} style={{ minHeight: '100vh', background: 'var(--pf-bg)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
       <Spinner />
@@ -250,6 +264,7 @@ function Shell({ children }: { children: React.ReactNode }) {
 
   const company = selected
   const nav = NAV.filter((n) => allowed.includes(n.href))
+  const tabs = nav.filter((n) => n.href !== '/partner/activity')
   const L = (k: string) => t(locale, k)
   const initial = (company?.name || '?').trim().charAt(0).toUpperCase()
 
@@ -360,8 +375,8 @@ function Shell({ children }: { children: React.ReactNode }) {
           </main>
 
           {isMobile && (
-            <nav className="pf-tabbar" style={{ ['--n' as string]: nav.length, ['--i' as string]: Math.max(0, nav.findIndex(n => n.href === pathname)) }}>
-              {nav.map(n => navLink(n, true))}
+            <nav className="pf-tabbar" style={{ ['--n' as string]: tabs.length, ['--i' as string]: Math.max(0, tabs.findIndex(n => n.href === (pathname === '/partner/activity' ? '/partner/team' : pathname))) }}>
+              {tabs.map(n => navLink(n, true))}
             </nav>
           )}
         </div>

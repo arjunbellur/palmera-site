@@ -8,6 +8,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { FieldValue } from 'firebase-admin/firestore'
 import { getAuth } from 'firebase-admin/auth'
 import { adminDb } from '@/lib/firebase-admin'
+import { personName, writeActivity } from '@/lib/activity-server'
 
 export const dynamic = 'force-dynamic'
 const fail = (status: number, error: string) => NextResponse.json({ ok: false, error }, { status })
@@ -47,6 +48,7 @@ export async function POST(req: NextRequest) {
     const dupe = await col.where('companyId', '==', companyId).where('email', '==', email).get()
     if (dupe.docs.some((d) => d.data().status === 'active')) return fail(409, 'This person is already on the team.')
     await col.add({ companyId, providerId: who.providerId, email, name: String(b.name ?? '').trim().slice(0, 80), role, invitedBy: who.uid, uid: null, status: 'active', createdAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp() })
+    await personName(companyId, who.uid, '', false).then((name) => writeActivity(companyId, who.uid, { who: name, role: 'manager', kind: 'team', action: 'created', title: String(b.name ?? '').trim().slice(0, 80) || email, changes: [{ field: 'role', from: null, to: role }] })).catch((e) => console.error('team log failed:', e))
     return NextResponse.json({ ok: true })
   } catch (e) { console.error('team POST failed:', e); return fail(500, 'That did not work. Please try again.') }
 }

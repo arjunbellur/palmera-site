@@ -13,6 +13,7 @@ import { ScreenHeader, Money, EmptyState, Disclosure, Skeleton, card, cardShape,
 import { BarChart, RankPills } from '@/components/charts'
 import { CalendarClock, TrendingUp, Wallet, Clock, Check } from 'lucide-react'
 import EarningsHero from '@/components/partner/EarningsHero'
+import EventMoney from '@/components/partner/EventMoney'
 import PerformanceGrid from '@/components/partner/PerformanceGrid'
 
 const PAYOUT_COLOR: Record<PayoutStatus, string> = {
@@ -56,6 +57,7 @@ export default function EarningsScreen() {
       rate: typeof adm?.commissionRate === 'number' ? adm.commissionRate : null,
       // Which option groups are ADD-ONS (vs required choices) — extras revenue counts only those.
       extrasGroupIds: new Set(exps.flatMap(e => (e.optionGroups || []).filter(g => !g.required).map(g => g.id))),
+      groups: new Map(exps.map(e => [e.id!, e.optionGroups || []] as const)),
       demo: new Set(exps.filter(e => e.demo).map(e => e.id)),
       ledger: l.filter(e => e.companyId === companyId),
       payouts: p.filter(x => x.companyId === companyId),
@@ -230,6 +232,12 @@ export default function EarningsScreen() {
           </div>
         </div>
       </div>
+
+      {split.upcoming.count + split.delivered.count > 0 && (
+        <Disclosure id="earnings.events" title={L('earn_events')} defaultOpen>
+          <EventMoney bookings={earning} groups={data?.groups} paidIds={new Set(ledger.filter(e => e.payoutId && e.bookingId).map(e => e.bookingId!))} locale={locale} atCashout={atCashout} fileName={`palmera-${company?.name || 'events'}`} />
+        </Disclosure>
+      )}
 
       {/* Money lifecycle (Jordan #8): where a franc is on its way to you. */}
       {(() => {

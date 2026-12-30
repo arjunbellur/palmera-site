@@ -9,7 +9,8 @@ import StaffContacts from '@/components/partner/StaffContacts'
 import { useState } from 'react'
 import { usePartner } from '../PartnerContext'
 import { t } from '../i18n'
-import { getStaffByCompany, inviteStaff, revokeStaff, setStaffRole } from '@/lib/firestore'
+import Link from 'next/link'
+import { getStaffByCompany, inviteStaff, resendInvite, revokeStaff, setStaffRole } from '@/lib/firestore'
 import type { StaffMember, StaffRole } from '@/lib/schema'
 import { useSWRLite } from '@/lib/swr-lite'
 import { ScreenHeader, Chip, PrimaryButton, GhostButton, Segmented, Switch, cardShape, eyebrow, fieldStyle } from '@/components/partner/ui'
@@ -62,6 +63,9 @@ export default function PartnerTeam() {
     try { await revokeStaff(m); await reload() } catch (e) { console.error('remove failed:', e); setErr(L('team_err_save')) }
   }
 
+  const [sent, setSent] = useState<string[]>([])
+  const again = async (m: StaffMember) => { setErr(''); if (await resendInvite(m)) setSent((v) => [...v, m.id!]); else setErr(L('team_err_save')) }
+
   const people = (staff ?? []).slice().sort((a, b) => Number(a.status !== 'active') - Number(b.status !== 'active') || ROLES.indexOf(a.role) - ROLES.indexOf(b.role))
   const line: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap', padding: '12px 0', borderTop: '1px solid var(--pf-border)' }
   const name: React.CSSProperties = { fontFamily: 'var(--font-serif)', color: 'var(--pf-text)', fontSize: '14px' }
@@ -69,7 +73,7 @@ export default function PartnerTeam() {
 
   return (
     <div className="pf-in">
-      <ScreenHeader title={L('team_title')} />
+      <ScreenHeader title={L('team_title')} aside={<Link href="/partner/activity" style={{ fontFamily: 'var(--font-sans)', fontSize: '13px', color: 'var(--pf-gold)', textDecoration: 'none', padding: '10px 0' }}>{L('nav_activity')}</Link>} />
 
       <div style={{ display: 'grid', gap: '14px', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 22rem), 1fr))', alignItems: 'start' }}>
         {/* Who is on the team */}
@@ -104,6 +108,7 @@ export default function PartnerTeam() {
                       </select>
                     )}
                   <Chip tone={off ? 'alert' : m.uid ? 'green' : 'neutral'}>{m.status === 'revoked' ? L('team_revoked') : m.status === 'declined' ? L('team_declined') : m.uid ? L('team_active') : L('team_invited')}</Chip>
+                  {!off && !m.uid && m.email && !isManager && <GhostButton disabled={sent.includes(m.id!)} onClick={() => again(m)}>{L(sent.includes(m.id!) ? 'team_resent' : 'team_resend')}</GhostButton>}
                   {!off && !self && !isManager && <GhostButton tone="alert" onClick={() => remove(m)}>{L('team_revoke')}</GhostButton>}
                 </div>
               )
