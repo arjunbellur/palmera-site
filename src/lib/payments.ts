@@ -33,13 +33,24 @@ export function paymentMethodLabel(r: PaymentReceipt | null | undefined, lang: L
   return s.unknown
 }
 
+/** Can an admin close this refund by hand? Not on pawaPay: that refund is
+ *  done when pawaPay says so, and not before (Arjun, Dec 29). */
+export const canCloseByHand = (r: { provider?: string } | null | undefined): boolean => !!r && r.provider !== 'pawapay'
+
+/** The refund state to act on. Where an admin can close a refund by hand,
+ *  that is final over 'manual_review': the payment server can write it back
+ *  after the case was closed. Any other state is newer news and stands. */
+export const refundStateOf = (r: PaymentReceipt | null | undefined) =>
+  r?.refundState === 'manual_review' && r.refundManual && canCloseByHand(r) ? 'refunded' as const : r?.refundState
+
 /** "paid", "refund in progress"… — the refund state outranks the status. */
 export function paymentStateLabel(r: PaymentReceipt | null | undefined, lang: Lang = 'en'): string {
   const s = S[lang]
   if (!r) return s.none
-  if (r.refundState === 'processing') return s.refundProcessing
-  if (r.refundState === 'manual_review') return s.refundManual
-  if (r.refundState === 'refunded' || r.status === 'refunded') return s.refunded
+  const state = refundStateOf(r)
+  if (state === 'processing') return s.refundProcessing
+  if (state === 'manual_review') return s.refundManual
+  if (state === 'refunded' || r.status === 'refunded') return s.refunded
   return s[r.status] ?? r.status
 }
 
@@ -56,8 +67,8 @@ export function bookingPaymentLabel(b: Pick<Booking, 'mode' | 'payment' | 'paidC
 
 /** True when someone at Palmera must act: a pawaPay refund that failed. */
 export const needsManualRefund = (b: Pick<Booking, 'payment' | 'copayPayments'>): boolean =>
-  b.payment?.refundState === 'manual_review'
-  || Object.values(b.copayPayments ?? {}).some((r) => r.refundState === 'manual_review')
+  refundStateOf(b.payment) === 'manual_review'
+  || Object.values(b.copayPayments ?? {}).some((r) => refundStateOf(r) === 'manual_review')
 
 /** "Wave · +221 77 123 45 67" for the admin: the method, and the number the
  *  guest paid with when the payment server recorded one. '' when unpaid. */

@@ -7,7 +7,7 @@
 // keeps the money. Nothing here writes; the admin "mark refunded by hand"
 // action lives in firestore.ts.
 import type { Booking, PaymentReceipt } from './schema'
-import { paymentMethodLabel } from './payments'
+import { canCloseByHand, paymentMethodLabel, refundStateOf } from './payments'
 
 export type RefundKind =
   | 'free'        // nothing was paid (reservation-only)
@@ -59,9 +59,10 @@ function kindOf(r: PaymentReceipt | null | undefined): RefundKind {
   // `refundState` is the truth when it is there. `status` flips to 'refunded'
   // as soon as a mobile-money refund is ACCEPTED, and stays that way if the
   // refund later fails — reading it first showed a failed refund as done.
-  if (r.refundState === 'refunded') return 'refunded'
-  if (r.refundState === 'processing') return 'processing'
-  if (r.refundState === 'manual_review') return 'manual'
+  const state = refundStateOf(r)
+  if (state === 'refunded') return 'refunded'
+  if (state === 'processing') return 'processing'
+  if (state === 'manual_review') return 'manual'
   if (r.status === 'refunded') return 'refunded'   // receipts older than refundState
   if (r.status === 'completed') return 'kept'
   return 'unpaid'
@@ -74,10 +75,11 @@ function kindOf(r: PaymentReceipt | null | undefined): RefundKind {
 export type RefundOutcome = 'refunded' | 'processing' | 'manual' | 'none' | 'pending'
 export function refundOutcome(r: PaymentReceipt | null | undefined): RefundOutcome | null {
   if (!r || r.status === 'pending' || r.status === 'failed') return null
-  if (r.refundState === 'refunded') return 'refunded'
-  if (r.refundState === 'processing') return 'processing'
-  if (r.refundState === 'manual_review') return 'manual'
-  if (r.refundState === 'none') return 'none'
+  const state = refundStateOf(r)
+  if (state === 'refunded') return 'refunded'
+  if (state === 'processing') return 'processing'
+  if (state === 'manual_review') return 'manual'
+  if (state === 'none') return 'none'
   return r.status === 'refunded' ? 'refunded' : 'pending'
 }
 
@@ -89,8 +91,9 @@ export function refundSummary(b: Pick<Booking, 'mode' | 'payment' | 'copayPaymen
   // A co-payer's refund state also lives in `copayRefunds[uid]` (Part 5): the
   // receipt itself is left untouched when the processor rejects the refund.
   const flagged = (b as { copayRefunds?: Record<string, string> }).copayRefunds ?? {}
+  const byHand = (b as { copayRefundManual?: Record<string, unknown> }).copayRefundManual ?? {}
   const copayKind = (uid: string, r: PaymentReceipt): RefundKind =>
-    flagged[uid] === 'manual_review' ? 'manual' : flagged[uid] === 'processing' ? 'processing' : flagged[uid] === 'refunded' ? 'refunded' : kindOf(r)
+    flagged[uid] === 'manual_review' ? (byHand[uid] && canCloseByHand(r) ? 'refunded' : 'manual') : flagged[uid] === 'processing' ? 'processing' : flagged[uid] === 'refunded' ? 'refunded' : kindOf(r)
   const copays = Object.entries(b.copayPayments ?? {})
     .filter(([uid]) => uid !== b.customerId)
     .map(([uid, r]) => ({ uid, kind: copayKind(uid, r), amount: receiptAmountXof(r, share), method: paymentMethodLabel(r, lang) }))
@@ -174,6 +177,12 @@ export function refundDue(b: DueBooking, now = Date.now()): RefundDue | null {
     since, dueBy: since === null ? null : since + REFUND_PROMISE_MS,
   }
 }
+
+/** An admin has already dealt with this one and it only waits for pawaPay:
+ *  it stays open on Money, without the banner and the reminder mails. */
+export const waitsForPawapay = (b: Pick<Booking, 'payment'> & Parameters<typeof refundSummary>[0]): boolean =>
+  b.payment?.provider === 'pawapay' && !!b.payment.refundManual && refundStateOf(b.payment) === 'manual_review'
+  && !refundSummary(b).copays.some((c) => c.kind === 'manual' || c.kind === 'processing')
 
 /** "3 hours", "5 days" — for waits and deadlines. */
 export const durationText = (msSpan: number): string => {

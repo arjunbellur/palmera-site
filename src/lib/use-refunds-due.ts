@@ -4,7 +4,7 @@
 // "Needs attention" all read this one hook.
 import { useEffect, useMemo, useState } from 'react'
 import { subscribeRefundCandidates } from './firestore'
-import { refundDue, type RefundDue } from './refunds'
+import { refundDue, waitsForPawapay, type RefundDue } from './refunds'
 import type { Booking } from './schema'
 
 export interface RefundDueRow { b: Booking; due: RefundDue }
@@ -21,6 +21,7 @@ export function useRefundsDue(enabled = true): { rows: RefundDueRow[]; total: nu
   }, [enabled])
   return useMemo(() => {
     const rows = candidates
+      .filter((b) => !waitsForPawapay(b))
       .map((b) => ({ b, due: refundDue(b, now) }))
       .filter((x): x is RefundDueRow => x.due !== null)
       .sort((x, y) => (x.due.since ?? now) - (y.due.since ?? now))

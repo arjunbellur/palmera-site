@@ -1,6 +1,7 @@
 // Split-payment cases the app's functions flag for Palmera (Part 5,
 // 2026-11-03) — pure readers over the booking doc; the writes live in
 // firestore.ts (settlePayoutAdjustment, markCopayRefundedManually).
+import { canCloseByHand } from './payments'
 import type { Booking } from './schema'
 import { receiptAmountXof } from './refunds'
 
@@ -44,7 +45,7 @@ export function copayManualRefunds(bookings: Booking[]): CopayManual[] {
   const out: CopayManual[] = []
   for (const b of bookings) {
     for (const [uid, state] of Object.entries(b.copayRefunds ?? {})) {
-      if (state !== 'manual_review') continue
+      if (state !== 'manual_review' || (b.copayRefundManual?.[uid] && canCloseByHand(b.copayPayments?.[uid]))) continue
       const share = Math.round((Number(b.bookingTotal) || 0) / Math.max(1, Number(b.payersCount) || 1))
       out.push({ b, uid, amount: receiptAmountXof(b.copayPayments?.[uid], share) })
     }

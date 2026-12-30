@@ -1,5 +1,5 @@
 'use client'
-import { paymentMethodAndNumber } from '@/lib/payments'
+import { canCloseByHand, paymentMethodAndNumber } from '@/lib/payments'
 import Link from 'next/link'
 import { useSWRLite } from '@/lib/swr-lite'
 // Money — every booking across all partners, revenue, and what Palmera will
@@ -356,7 +356,7 @@ function AdminMoney() {
           <Disclosure id="money.splits" title="Split payments" needsAction={pending > 0}
             summary={pending ? `${short.length ? `${short.length} short · ${fmt(uncovered)} XOF not covered` : ''}${short.length && copays.length ? ' · ' : ''}${copays.length ? `${copays.length} co-payer refund(s) need Palmera` : ''}` : `nothing pending · ${settled.length} settled`}>
             <p style={{ fontFamily: 'var(--font-sans)', fontSize: '11px', color: 'var(--pf-faint)', margin: '0 0 12px' }}>
-              Group bookings paid in shares. When a guest is refunded or leaves after the others have paid, the money held falls short of the bill: the booking stays confirmed, the host is told, and the partner's payout is settled here on what was actually collected. A guest-share refund the processor rejected is sent by hand, then closed out here.
+              Group bookings paid in shares. When a guest is refunded or leaves after the others have paid, the money held falls short of the bill: the booking stays confirmed, the host is told, and the partner's payout is settled here on what was actually collected. A guest-share refund that failed stays here until it is done.
             </p>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 170px), 1fr))', gap: '12px', marginBottom: '14px' }}>
               <div className={short.length ? 'pf-glass pf-glass-gold' : 'pf-glass'} style={glass}><div style={eyebrow}>Not fully covered</div><div style={{ marginTop: '8px' }}><Money amount={fmt(uncovered)} size={26} /></div><div style={{ fontFamily: 'var(--font-sans)', fontSize: '10.5px', color: short.length ? 'var(--pf-alert)' : 'var(--pf-muted)', marginTop: '8px' }}>{short.length} booking(s) to settle with the partner</div></div>
@@ -398,9 +398,9 @@ function AdminMoney() {
                         </span>
                       </span>
                       <span style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                        <Chip tone="alert">Refund needs Palmera</Chip>
+                        <Chip tone="alert">{canCloseByHand(c.b.copayPayments?.[c.uid]) ? 'Refund needs Palmera' : 'Waiting for pawaPay'}</Chip>
                         <Money amount={fmt(c.amount)} size={18} />
-                        {adjFor !== `${c.b.id}:${c.uid}` && <button onClick={() => openSettle(`${c.b.id}:${c.uid}`, 0)} className="pf-cap pf-cap-ghost" style={{ padding: '7px 12px', border: '1px solid var(--pf-border-strong)', background: 'transparent', color: 'var(--pf-gold)', fontFamily: 'var(--font-sans)', fontSize: '11px', cursor: 'pointer' }}>Refunded by hand…</button>}
+                        {canCloseByHand(c.b.copayPayments?.[c.uid]) && adjFor !== `${c.b.id}:${c.uid}` && <button onClick={() => openSettle(`${c.b.id}:${c.uid}`, 0)} className="pf-cap pf-cap-ghost" style={{ padding: '7px 12px', border: '1px solid var(--pf-border-strong)', background: 'transparent', color: 'var(--pf-gold)', fontFamily: 'var(--font-sans)', fontSize: '11px', cursor: 'pointer' }}>Refunded by hand…</button>}
                       </span>
                     </div>
                     {adjFor === `${c.b.id}:${c.uid}` && form(() => closeCopay(c.b.id!, c.uid), `Confirm ${fmt(c.amount)} XOF sent`, false)}
@@ -457,7 +457,7 @@ function AdminMoney() {
             <Disclosure id="money.refunds" title="Cancellations & refunds" needsAction={count('manual') > 0 || rows.some(({ b }) => refundDue(b) !== null)}
               summary={`${fmt(sum('refunded'))} XOF refunded · ${count('manual') ? `${count('manual')} need Palmera` : 'nothing pending'} · ${fmt(sum('kept'))} XOF kept`}>
             <p style={{ fontFamily: 'var(--font-sans)', fontSize: '11px', color: 'var(--pf-faint)', margin: '0 0 12px' }}>
-              Paid bookings that were cancelled or declined. Inside the free window the app refunds the guest (card at once, mobile money within minutes); after the cut-off the partner keeps the money. A refund the processor did not send needs Palmera to send it by hand, then close it out here. Guests are promised their money within 48 hours of the cancellation.
+              Paid bookings that were cancelled or declined. Inside the free window the app refunds the guest (card at once, mobile money within minutes); after the cut-off the partner keeps the money. A pawaPay refund is done only when pawaPay confirms it. Any other refund that failed is sent by hand, then closed out here. Guests are promised their money within 48 hours of the cancellation.
             </p>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 170px), 1fr))', gap: '12px', marginBottom: '14px' }}>
               <div className="pf-glass" style={glass}><div style={eyebrow}>Refunded to guests</div><div style={{ marginTop: '8px' }}><Money amount={fmt(sum('refunded'))} size={26} /></div><div style={{ fontFamily: 'var(--font-sans)', fontSize: '10.5px', color: 'var(--pf-muted)', marginTop: '8px' }}>{fmt(refundedMonth)} XOF this month · {count('refunded')} booking(s)</div></div>
@@ -479,9 +479,9 @@ function AdminMoney() {
                         </span>
                       </span>
                       <span style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                        <Chip tone={refundTone(r.kind)}>{refundKindLabel(r.kind, 'en')}</Chip>
+                        <Chip tone={refundTone(r.kind)}>{r.kind === 'manual' && !canCloseByHand(b.payment) ? 'Waiting for pawaPay' : refundKindLabel(r.kind, 'en')}</Chip>
                         <Money amount={fmt(r.kind === 'kept' ? r.amount : r.total || r.amount)} size={18} />
-                        {(r.kind === 'manual' || refundDue(b) !== null) && manualFor !== b.id && <button onClick={() => { setManualFor(b.id!); setManualNote(''); setManualError('') }} className="pf-cap pf-cap-ghost" style={{ padding: '7px 12px', border: '1px solid var(--pf-border-strong)', background: 'transparent', color: 'var(--pf-gold)', fontFamily: 'var(--font-sans)', fontSize: '11px', cursor: 'pointer' }}>Refunded by hand…</button>}
+                        {(r.kind === 'manual' || refundDue(b) !== null) && canCloseByHand(b.payment) && manualFor !== b.id && <button onClick={() => { setManualFor(b.id!); setManualNote(''); setManualError('') }} className="pf-cap pf-cap-ghost" style={{ padding: '7px 12px', border: '1px solid var(--pf-border-strong)', background: 'transparent', color: 'var(--pf-gold)', fontFamily: 'var(--font-sans)', fontSize: '11px', cursor: 'pointer' }}>Refunded by hand…</button>}
                       </span>
                     </div>
                     {manualFor === b.id && (

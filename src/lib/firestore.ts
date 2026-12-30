@@ -1,3 +1,4 @@
+import { canCloseByHand } from './payments'
 import {
   doc,
   getDoc,
@@ -646,11 +647,13 @@ export const checkInBookingGuest = async (id: string, guestId: string | null, fi
   })
 }
 
-/** Admin only (rules: admin write on /bookings): a pawaPay / PayDunya refund
+/** Admin only (rules: admin write on /bookings): a card / PayDunya refund (never pawaPay)
  *  that the processor could not do (`refundState: 'manual_review'`) was sent
  *  by hand — close it out on the receipt so partner and member views agree.
  *  Additive fields on `payment`; the app reads only status/refundState. */
 export const markRefundedManually = (bookingId: string, adminEmail: string, note: string) => loggedBooking(bookingId, async () => {
+  const b = (await getDoc(doc(db, COLLECTIONS.bookings, bookingId))).data()
+  if (!canCloseByHand(b?.payment)) throw new Error('Only pawaPay can close this refund.')
   await updateDoc(doc(db, COLLECTIONS.bookings, bookingId), {
     'payment.status': 'refunded', 'payment.refundState': 'refunded',
     'payment.refundedAt': new Date(), 'payment.refundSettledAt': new Date(),
@@ -676,6 +679,8 @@ export const settlePayoutAdjustment = async (bookingId: string, adminEmail: stri
 
 /** A co-payer's refund the processor rejected, sent by Palmera by hand. */
 export const markCopayRefundedManually = async (bookingId: string, uid: string, adminEmail: string, note: string, stillPending: boolean) => {
+  const b = (await getDoc(doc(db, COLLECTIONS.bookings, bookingId))).data()
+  if (!canCloseByHand(b?.copayPayments?.[uid])) throw new Error('Only pawaPay can close this refund.')
   await updateDoc(doc(db, COLLECTIONS.bookings, bookingId), {
     [`copayRefunds.${uid}`]: 'refunded',
     [`copayRefundManual.${uid}`]: { by: adminEmail, note: note.slice(0, 200), at: new Date() },

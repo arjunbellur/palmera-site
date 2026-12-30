@@ -14,7 +14,7 @@ import { sendEmail } from './email'
 import { SITE, button, esc, fmtXof, row, shell, subj, type Rendered } from './email-templates'
 import { logIsTerminal } from './notify'
 import { paymentMethodLabel } from './payments'
-import { durationText, refundDeadline, refundDue, refundFailureText, type RefundDue } from './refunds'
+import { durationText, refundDeadline, refundDue, refundFailureText, waitsForPawapay, type RefundDue } from './refunds'
 import type { Booking } from './schema'
 
 type Doc = FirebaseFirestore.DocumentData
@@ -76,11 +76,11 @@ export function renderRefundAlert(cases: DueCase[], now = Date.now()): Rendered 
     ? (one ? 'A refund is overdue' : `${overdue} of ${cases.length} refunds are overdue`)
     : one ? 'A refund has not reached the guest' : `${cases.length} refunds have not reached the guests`
   const html = shell('Palmera admin', title, `
-    <p style="color:#2a2119;font-size:14px">${one ? 'This booking was' : 'These bookings were'} cancelled or declined after the guest paid, and the money has not gone back. We promise guests their refund within 48 hours. Nothing will retry it: someone has to send it.</p>
+    <p style="color:#2a2119;font-size:14px">${one ? 'This booking was' : 'These bookings were'} cancelled or declined after the guest paid, and the money has not gone back. We promise guests their refund within 48 hours. Someone has to send it.</p>
     ${blocks}
-    <p style="color:#2a2119;font-size:14px"><strong>1.</strong> Refund the payment in the processor's dashboard (pawaPay for mobile money, Stripe for cards), or send it to the guest directly.<br><strong>2.</strong> Open Money, find the booking under “Cancellations &amp; refunds” and mark it refunded.</p>
+    <p style="color:#2a2119;font-size:14px"><strong>1.</strong> Refund the payment in the processor's dashboard (pawaPay for mobile money, Stripe for cards), or send it to the guest directly.<br><strong>2.</strong> Open Money, find the booking under “Cancellations &amp; refunds” and mark it refunded. A pawaPay refund closes there on its own once pawaPay confirms it.</p>
     ${button(`${SITE}/admin/money#refunds`, 'Open Money')}
-    <p style="color:#8a8577;font-size:11px">You will get this again when 24 and 12 hours are left, and every day once a refund is overdue, until each one here is marked as sent. Times are Dakar time.</p>`)
+    <p style="color:#8a8577;font-size:11px">You will get this again when 24 and 12 hours are left, and every day once a refund is overdue, until each one here is refunded. Times are Dakar time.</p>`)
   return { subject, html }
 }
 
@@ -97,6 +97,7 @@ export async function findRefundsDue(db: FirebaseFirestore.Firestore, now = Date
   for (const s of snaps) for (const d of s.docs) seen.set(d.id, d.data())
   const out: { id: string; b: Doc; due: RefundDue }[] = []
   for (const [id, b] of seen) {
+    if (waitsForPawapay(b as Parameters<typeof waitsForPawapay>[0])) continue
     const due = refundDue(b as Parameters<typeof refundDue>[0], now)
     if (due) out.push({ id, b, due })
   }

@@ -1,8 +1,8 @@
 'use client'
 // Shown at the top of every admin page while a guest's refund has not gone
 // back, counting down to the 48 hours we promise guests. Deliberately not
-// dismissible: it leaves when the refund is marked as sent on Money, and
-// not before.
+// dismissible: it leaves when the refund is done: pawaPay confirms it, or an
+// admin closes a card refund on Money.
 import Link from 'next/link'
 import { AlertTriangle } from 'lucide-react'
 import { formatAmount } from '@/lib/money'
@@ -32,14 +32,14 @@ export function RefundsDueBanner({ rows, total }: { rows: RefundDueRow[]; total:
           <div key={b.id} style={{ fontFamily: 'var(--font-sans)', fontSize: '12px', color: 'var(--pf-text)', marginTop: '7px', lineHeight: 1.45 }}>
             <strong style={{ fontWeight: 600 }}>{b.title || 'Booking'}</strong> · {b.customerName || 'guest'} · {formatAmount(due.total)} XOF · <strong style={{ fontWeight: 600, color: d.overdue ? 'var(--pf-alert)' : 'inherit' }}>{d.text}</strong>
             <span style={{ display: 'block', color: 'var(--pf-muted)' }}>
-              {due.manual > 0 ? `${refundFailureText(due.code)} Nothing will retry it.` : 'The refund was started and has not arrived. Check it with the payment processor.'}
+              {due.manual > 0 ? refundFailureText(due.code) : 'The refund was started and has not arrived. Check it with the payment processor.'}
             </span>
           </div>
         ) })}
         {rows.length > 3 && <div style={{ fontFamily: 'var(--font-sans)', fontSize: '12px', color: 'var(--pf-muted)', marginTop: '5px' }}>and {rows.length - 3} more</div>}
       </div>
       <Link href="/admin/money#refunds" className="pf-cap pf-cap-primary" style={{ alignSelf: 'center', padding: '9px 16px', textDecoration: 'none', color: '#f4ecdb', fontFamily: 'var(--font-sans)', fontSize: '12px', whiteSpace: 'nowrap' }}>
-        Send it and mark it refunded →
+        See the refund →
       </Link>
     </div>
   )

@@ -611,6 +611,10 @@ export type PaymentReceipt = (
   pawapayRefundId?: string
   refundFailureCode?: string
   refundSettledAt?: TS
+  /** Written by the dashboard when an admin sent the refund by hand. It
+   *  outranks a later 'manual_review', except on pawaPay, where only
+   *  pawaPay's own answer counts (see refundStateOf in payments.ts). */
+  refundManual?: { by: string; note: string; at: TS | Date } | null
 }
 
 export type BookingStatus =
