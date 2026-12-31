@@ -28,16 +28,6 @@ const TABLE = /\btable\b/i
 const line = (s: BookingSelection): TicketLine => ({ name: String(s.name || '').trim(), quantity: Math.max(1, Number(s.quantity) || 1), price: Number(s.price) || 0 })
 export const lineText = (l: TicketLine) => (l.quantity > 1 ? `${l.name} ×${l.quantity}` : l.name)
 
-/** A live booking of a table whose guest picks the bottles, with none picked
- *  yet (item 66). The app writes each pick as "Bottle 1: ..." under its own
- *  `vip-bottles` set; the business's fixed bottles say "Bottles: ...". */
-export function bottlesToPick(b: Pick<Booking, 'status' | 'selections'>, options: Option[]): boolean {
-  if (b.status !== 'pending' && b.status !== 'confirmed') return false
-  const picks = (Array.isArray(b.selections) ? b.selections : []).filter(Boolean)
-  const guestPicks = new Set(options.filter((o) => o.bottleMode === 'guest_picks').map((o) => o.id))
-  return picks.some((s) => guestPicks.has(s.optionId)) && !picks.some((s) => s.groupId === 'vip-bottles' && /^bottle\s*\d/i.test(String(s.name || '').trim()))
-}
-
 /** `groups` = the listing's optionGroups (says which set is tables or
  *  tickets). Without them, a pick whose name says "table" is a table and the
  *  rest are add-ons. `isEvent` picks the wording when nothing was chosen:

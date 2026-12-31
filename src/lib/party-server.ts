@@ -2,8 +2,7 @@
 // each party (src/lib/party.ts). Server only: members' profiles and other
 // people's invitations are closed to the browser.
 import { adminDb } from '@/lib/firebase-admin'
-import type { Booking, EventOrder, Option, OptionGroup } from '@/lib/schema'
-import { bottlesToPick } from './ticket-summary'
+import type { Booking, EventOrder, OptionGroup } from '@/lib/schema'
 import { buildParty, type ExtraTicket, type Party } from './party'
 
 type Doc = FirebaseFirestore.DocumentData
@@ -49,11 +48,6 @@ export async function partiesFor(companyId: string, bookingIds: string[], phones
     extras.set(o.bookingId, [...(extras.get(o.bookingId) ?? []), ...Array.from({ length: Math.min(20, Math.max(1, Number(i.quantity) || 1)) }, () => one)])
   }
 
-  // The table types booked: do their guests pick the bottles?
-  const isTable = (b: Booking, groupId: string) => groups.get(String(b.experienceId))?.some((g) => g.id === groupId && g.kind === 'tables')
-  const tablePaths = [...new Set(bookings.flatMap((b) => (Array.isArray(b.selections) ? b.selections : []).filter((s) => s?.optionId && isTable(b, s.groupId)).map((s) => `experiences/${b.experienceId}/options/${s.optionId}`)))]
-  const tableOptions = (await Promise.all(chunk(tablePaths, 100).map((c) => db.getAll(...c.map((p) => db.doc(p)))))).flat().filter((s) => s.exists).map((s) => ({ ...(s.data() as Doc), id: s.id }) as Option)
-
   const uids = [...new Set(bookings.flatMap((b) => [
     ...(b.customerName && (b.customerPhone || !phones) ? [] : [b.customerId]), ...(Array.isArray(b.copayUids) ? b.copayUids : []), ...Object.values(b.coveredBy ?? {}),
     ...(accepted.get(b.id) ?? []), ...(Array.isArray(b.ticketHolders) ? b.ticketHolders.flatMap((h) => [h?.uid, h?.paidByUid]) : []),
@@ -68,5 +62,5 @@ export async function partiesFor(companyId: string, bookingIds: string[], phones
     const cards = (await Promise.all(chunk(missing, 100).map((c) => db.getAll(...c.map((u) => db.collection('profiles').doc(u).collection('private').doc('contact')))))).flat()
     cards.forEach((s, i) => { const phone = String(s.data()?.phone || '').trim(); if (phone) people.get(missing[i])!.phone = phone })
   }
-  return Object.fromEntries(bookings.map((b) => [b.id, { ...buildParty(b, { accepted: accepted.get(b.id), people, groups: groups.get(String(b.experienceId)) ?? null, phones, extras: extras.get(b.id) }), ...(bottlesToPick(b, tableOptions) ? { bottlesToPick: true } : {}) }]))
+  return Object.fromEntries(bookings.map((b) => [b.id, buildParty(b, { accepted: accepted.get(b.id), people, groups: groups.get(String(b.experienceId)) ?? null, phones, extras: extras.get(b.id) })]))
 }

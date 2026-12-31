@@ -28,8 +28,6 @@ export interface Party {
   tickets: string
   /** Scans of tickets that carry no name we know. */
   otherScans: number
-  /** A table whose bottles the guest has not picked yet. */
-  bottlesToPick?: boolean
 }
 export interface PartySources {
   /** Members who accepted an invitation to this booking. */

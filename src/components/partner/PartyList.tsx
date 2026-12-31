@@ -19,7 +19,7 @@ export async function fetchParties(companyId: string, ids: string[]): Promise<Pa
 export function useParties(companyId: string | undefined, bookings: Booking[], orders: EventOrder[] = []): Parties {
   const [parties, setParties] = useState<Parties>({})
   const known = useRef(new Map<string, string>())
-  const stamp = (b: Booking) => JSON.stringify([b.status, b.guestCount, b.paidCount, b.paymentStatus, b.payment?.status, b.payment?.refundState, b.checkedInGuests, (b as { checkedInUids?: unknown }).checkedInUids, b.ticketHolders, b.selections, orders.filter((o) => o.bookingId === b.id).map((o) => [o.id, o.paymentStatus, o.status])])
+  const stamp = (b: Booking) => JSON.stringify([b.status, b.guestCount, b.paidCount, b.paymentStatus, b.payment?.status, b.payment?.refundState, b.checkedInGuests, (b as { checkedInUids?: unknown }).checkedInUids, b.ticketHolders, orders.filter((o) => o.bookingId === b.id).map((o) => [o.id, o.paymentStatus, o.status])])
   const wanted = bookings.filter((b) => b.id).map((b) => [b.id!, stamp(b)] as const)
   const sig = JSON.stringify(wanted)
   useEffect(() => { known.current = new Map(); setParties({}) }, [companyId])
@@ -60,7 +60,6 @@ export function PartyList({ party, fr, compact = false }: { party: Party; fr: bo
   return (
     <div>
       {party.tickets && <div style={{ ...sans, padding: '4px 0' }}>{party.tickets}</div>}
-      {party.bottlesToPick && <div style={{ ...sans, color: 'var(--pf-gold)', padding: '4px 0' }}>{fr ? 'Bouteilles : pas encore choisies' : 'Bottles: not chosen yet'}</div>}
       {party.people.map(line)}
       {party.otherScans > 0 && <div style={{ ...sans, padding: '6px 0' }}>{fr ? `+${party.otherScans} billet${party.otherScans > 1 ? 's' : ''} scanné${party.otherScans > 1 ? 's' : ''} sans nom` : `+${party.otherScans} scanned ticket${party.otherScans > 1 ? 's' : ''} with no name`}</div>}
     </div>
