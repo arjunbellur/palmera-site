@@ -9,6 +9,7 @@ import {
   formatAgreementDate, PALMERA_SIGNATORY,
   type AgreementLocale, type AgreementSignatures,
 } from '@/lib/partner-agreement'
+import AmendmentList from '@/components/partner/AmendmentList'
 import { usePartnerContract } from '@/lib/use-partner-contract'
 
 interface SignoffRecord {
@@ -173,6 +174,8 @@ export default function SettingsPage() {
           </p>
         </div>
       )}
+
+      {alreadySigned && <AmendmentList locale={locale} base="/dashboard/amendment" />}
 
       <div style={{ marginBottom: '1.75rem' }}>
         {/* ALWAYS a bounded scroll box — signed too. Rendering the signed

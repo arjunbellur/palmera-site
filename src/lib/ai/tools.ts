@@ -24,7 +24,8 @@ import { BillError, cancelBill, createBill, getBill, listBills, sendBill, update
 import { WebPayError } from '@/lib/web-pay'
 import { makeBillLink } from '@/lib/web-pay-server'
 import { contractState, saveContract, resetContract } from '@/lib/partner-contract'
-import { ContractError, standardContract, type ContractPair } from '@/lib/contract-shape'
+import { ContractError, editSections, isCustomVersion } from '@/lib/contract-shape'
+import { AGREEMENT_V20, getAgreement } from '@/lib/partner-agreement'
 import { RewardsError, getRewardsPartners, saveRewardsPartners } from '@/lib/rewards-partners'
 import { PushError, PUSH_BODY_MAX, PUSH_TITLE_MAX, cancelPush, listPushes, requestPush } from '@/lib/push-requests'
 import { CurationError, getHandpickedPicks, saveHandpickedPicks, setHandpicked, removeHandpicked, getOrdering, saveOrdering } from '@/lib/curation'
@@ -858,12 +859,12 @@ export const TOOLS: ToolDef[] = [
       try {
         const uid = await contractPartner(a)
         const st = await contractState(uid)
-        const pair = st.signedContent ?? st.custom?.content ?? standardContract()
+        const pair = st.signedContent ?? (st.signed ? { en: getAgreement('en', st.signed.versionId || AGREEMENT_V20), fr: getAgreement('fr', st.signed.versionId || AGREEMENT_V20) } : st.custom?.content ?? st.standard)
         return {
           providerId: uid, partner: st.partnerName, signed: st.signed ? st.signed.signedAt : null,
-          text: st.signed ? (st.signedContent ? 'their own copy (signed)' : 'the standard agreement (signed)') : st.custom ? 'their own copy (not signed yet)' : 'the standard agreement',
+          text: st.signed ? (isCustomVersion(st.signed.versionId) ? 'their own copy (signed)' : `the standard agreement (signed), version ${st.signed.versionId || AGREEMENT_V20}`) : st.custom ? 'their own copy (not signed yet)' : 'the standard agreement',
           canEdit: !st.signed,
-          sections: pair.en.sections.map((sec, i) => ({ number: i + 1, changedFromStandard: sec.origin === null ? 'added for this partner' : undefined, en: { title: sec.heading, paragraphs: sec.blocks.map(blockOut) }, fr: pair.fr.sections[i] ? { title: pair.fr.sections[i].heading, paragraphs: pair.fr.sections[i].blocks.map(blockOut) } : null })),
+          sections: pair.en.sections.map((sec, i) => ({ number: i + 1, changedFromStandard: 'origin' in sec && sec.origin === null ? 'added for this partner' : undefined, en: { title: sec.heading, paragraphs: sec.blocks.map(blockOut) }, fr: pair.fr.sections[i] ? { title: pair.fr.sections[i].heading, paragraphs: pair.fr.sections[i].blocks.map(blockOut) } : null })),
         }
       } catch (e) { if (e instanceof ContractError) throw new ToolError(e.message); throw e }
     },
@@ -886,30 +887,10 @@ export const TOOLS: ToolDef[] = [
           return { saved: true, providerId: uid, text: 'the standard agreement' }
         }
         const st = await contractState(uid)
-        const pair = JSON.parse(JSON.stringify(st.custom?.content ?? standardContract())) as ContractPair
-        const n = typeof a.section === 'number' ? a.section : -1
-        const count = pair.en.sections.length
-        if (pair.fr.sections.length !== count) throw new ToolError('the English and French texts of this contract no longer have the same sections; edit it in the admin (Sign-off > Edit this partner\'s contract)')
-        const side = (v: unknown, lang: string) => {
-          const x = (v ?? {}) as { title?: unknown; paragraphs?: unknown }
-          const paragraphs = Array.isArray(x.paragraphs) ? x.paragraphs : []
-          if (!str(x.title, 200) || paragraphs.length === 0) throw new ToolError(`give ${lang}: { title, paragraphs }`)
-          return { heading: str(x.title, 200), blocks: paragraphs.map((b) => (Array.isArray(b) ? { kind: 'ul' as const, items: b.map((i) => String(i)) } : { kind: 'p' as const, text: String(b) })) }
-        }
-        if (a.action === 'remove') {
-          if (n < 1 || n > count) throw new ToolError(`section must be 1 to ${count}`)
-          pair.en.sections.splice(n - 1, 1); pair.fr.sections.splice(n - 1, 1)
-        } else if (a.action === 'replace') {
-          if (n < 1 || n > count) throw new ToolError(`section must be 1 to ${count}`)
-          pair.en.sections[n - 1] = { ...side(a.en, 'en'), origin: pair.en.sections[n - 1].origin }
-          pair.fr.sections[n - 1] = { ...side(a.fr, 'fr'), origin: pair.fr.sections[n - 1].origin }
-        } else if (a.action === 'add') {
-          if (n < 0 || n > count) throw new ToolError(`section must be 0 to ${count} (the new section goes after it)`)
-          pair.en.sections.splice(n, 0, { ...side(a.en, 'en'), origin: null }); pair.fr.sections.splice(n, 0, { ...side(a.fr, 'fr'), origin: null })
-        } else throw new ToolError('action must be replace, add, remove or reset')
+        const pair = editSections(st.custom?.content ?? st.standard, a), n = Number(a.section)
         const r = await saveContract(uid, pair, by)
         await logAudit(key, 'edit_partner_contract', { action: a.action, section: n, providerId: uid }, { ok: true, summary: `Contract of ${st.partnerName || uid}: ${a.action} section ${n}`, targetId: uid })
-        return { saved: true, providerId: uid, text: r.custom ? 'their own copy (not signed yet)' : 'the standard agreement', sections: (r.custom?.content ?? standardContract()).en.sections.length }
+        return { saved: true, providerId: uid, text: r.custom ? 'their own copy (not signed yet)' : 'the standard agreement', sections: (r.custom?.content ?? st.standard).en.sections.length }
       } catch (e) { if (e instanceof ContractError) throw new ToolError(e.message); throw e }
     },
   },

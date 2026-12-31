@@ -33,6 +33,7 @@
 //   POST /api/notify/bookings?dry=1    report what WOULD send, send nothing
 import { guestKey } from '@/lib/guest-key'
 import { NextRequest, NextResponse } from 'next/server'
+import { sweepInvites } from '@/lib/app-invites'
 import { FieldValue } from 'firebase-admin/firestore'
 import { adminDb } from '@/lib/firebase-admin'
 import { sendEmail } from '@/lib/email'
@@ -259,7 +260,9 @@ export async function POST(req: NextRequest) {
     }
     // ── pass 6: demo listings leave the app by themselves (Dec 21 #61) ──
     const demos = await retireDemoListings(db, { dry, now }).catch((e) => { console.error('demo pass failed', e); return { seen: 0, unpublished: [] as string[], failed: true } })
-    return NextResponse.json({ ok: true, dry, demos, commission, checked: bookings.length, checkedTomorrow: tomorrow.length, sent, reminders, memberReminders, whatsapp, refunds, webMobileMoney })
+    // ── last: app emails to website guests, after every ticket and booking email ──
+    const appInvites = await sweepInvites({ dry }).catch((e) => { console.error('app invites failed', e); return { failed: true } })
+    return NextResponse.json({ ok: true, dry, appInvites, demos, commission, checked: bookings.length, checkedTomorrow: tomorrow.length, sent, reminders, memberReminders, whatsapp, refunds, webMobileMoney })
   } catch (e) {
     console.error('notify/bookings failed:', e)
     // The reason (no payload, no addresses) so the Actions log says WHY.

@@ -12,6 +12,7 @@ import { t } from '../i18n'
 import { getCountersignature, type Countersignature } from '@/lib/firestore'
 import { formatAgreementDate, PALMERA_SIGNATORY, type AgreementSignatures } from '@/lib/partner-agreement'
 import { usePartnerContract } from '@/lib/use-partner-contract'
+import AmendmentList from '@/components/partner/AmendmentList'
 import { ScreenHeader, Chip, EmptyState, Skeleton, PrimaryButton, GhostButton } from '@/components/partner/ui'
 import { FileSignature } from 'lucide-react'
 const AgreementDocument = dynamic(() => import('@/components/dashboard/AgreementDocument'), { ssr: false })
@@ -100,6 +101,8 @@ export default function PartnerAgreement() {
           : <Chip tone="neutral">{L('ag_pending')}</Chip>}
         {signoff.agreementVersion && <Chip tone="neutral">{L('ag_version')} {signoff.agreementVersion}</Chip>}
       </div>
+
+      <AmendmentList locale={locale} />
 
       <AgreementDocument content={content} locale={locale} signatures={signatures} maxHeight="34rem" />
 

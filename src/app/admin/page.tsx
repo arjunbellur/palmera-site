@@ -3,6 +3,7 @@
 // growth (Samson's live data), the business numbers, what needs action, and
 // a feed of what just happened. App + booking tiles are LIVE listeners;
 // the activity feed is a one-shot merge with a refresh button.
+import { adminApi } from '@/lib/admin-client'
 import { getDemoListingIds } from '@/lib/firestore'
 import { useEffect, useState, useMemo } from 'react'
 import {
@@ -44,6 +45,8 @@ export default function AdminOverview() {
   const [profilesLoaded, setProfilesLoaded] = useState(false)
   const [bookingsLoaded, setBookingsLoaded] = useState(false)
   const [uncountersigned, setUncountersigned] = useState<number | null>(null)
+  const [amendments, setAmendments] = useState(0)
+  useEffect(() => { adminApi<{ waiting: number }>('GET', '/api/admin/amendments?waiting=1').then((r) => setAmendments(r.waiting)).catch(() => {}) }, [])
   const [social, setSocial] = useState<{ moments: AppDoc[]; reviews: AppDoc[] } | null>(null)
 
   // ── Live tiles ──
@@ -164,6 +167,7 @@ export default function AdminOverview() {
     ...(supportUnread > 0 ? [{ n: supportUnread, label: plural(supportUnread, 'Message waiting', 'Messages waiting'), sub: 'members waiting for a reply', href: '/admin/messages' }] : []),
     ...(shortSplitCount > 0 ? [{ n: shortSplitCount, label: plural(shortSplitCount, 'Split payment short', 'Split payments short'), sub: 'a guest left; settle the partner payout', href: '/admin/money' }] : []),
     ...((uncountersigned ?? 0) > 0 ? [{ n: uncountersigned ?? 0, label: plural(uncountersigned ?? 0, 'Agreement to countersign', 'Agreements to countersign'), href: '/admin/directory?agreement=signed' }] : []),
+    ...(amendments > 0 ? [{ n: amendments, label: plural(amendments, 'Amendment to countersign', 'Amendments to countersign'), href: '/admin/directory?agreement=signed' }] : []),
     ...(unsigned > 0 ? [{ n: unsigned, label: plural(unsigned, 'Partner has not signed', 'Partners have not signed'), sub: 'the partner agreement', href: '/admin/directory?agreement=unsigned' }] : []),
     ...(incompleteCompanies.length > 0 ? [{ n: incompleteCompanies.length, label: plural(incompleteCompanies.length, 'Profile incomplete', 'Profiles incomplete'), sub: 'name or photos missing', href: '/admin/directory' }] : []),
   ]

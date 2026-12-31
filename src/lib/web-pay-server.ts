@@ -352,7 +352,11 @@ async function book(id: string, wrong: string, receipt: Doc): Promise<Status> {
     }
     return { status: 'paid', fresh: true }
   })
-  if (out.fresh) await tell(id, out.status, out.why).catch((e) => console.error('web pay: message failed', id, e))
+  if (out.fresh) {
+    const told = await tell(id, out.status, out.why).then(() => true, (e) => { console.error('web pay: message failed', id, e); return false })
+    // The ticket first, then the app (#108).
+    if (told && out.status === 'paid') await import('./app-invites').then((m) => m.inviteAfterBooking(id)).catch((e) => console.error('app invite failed', id, e))
+  }
   return out.status
 }
 

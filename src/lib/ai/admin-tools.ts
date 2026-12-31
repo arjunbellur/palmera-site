@@ -14,6 +14,7 @@ import { MediaError, importPhoto } from '@/lib/media-import'
 import { PartnerError, deleteCompany, loginStatus, updatePerson } from '@/lib/admin-partners'
 import { logAudit, type AiKeyCtx } from './keys'
 import { ToolError, type ToolDef } from './tools'
+import { AGREEMENT_TOOLS } from './agreement-tools'
 
 type Doc = FirebaseFirestore.DocumentData
 type Json = Record<string, unknown>
@@ -318,4 +319,4 @@ const deleteTool: ToolDef = {
   },
 }
 
-export const ADMIN_TOOLS: ToolDef[] = [...websiteTools, ...settingsTools, deleteTool]
+export const ADMIN_TOOLS: ToolDef[] = [...websiteTools, ...settingsTools, ...AGREEMENT_TOOLS, deleteTool]
