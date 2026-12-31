@@ -33,6 +33,7 @@
 //   POST /api/notify/bookings?dry=1    report what WOULD send, send nothing
 import { guestKey } from '@/lib/guest-key'
 import { NextRequest, NextResponse } from 'next/server'
+import { sweepInvites } from '@/lib/app-invites'
 import { FieldValue } from 'firebase-admin/firestore'
 import { adminDb } from '@/lib/firebase-admin'
 import { sendEmail } from '@/lib/email'
@@ -262,7 +263,9 @@ export async function POST(req: NextRequest) {
     const demos = await retireDemoListings(db, { dry, now }).catch((e) => { console.error('demo pass failed', e); return { seen: 0, unpublished: [] as string[], failed: true } })
     // ── pass 8: past events come off, paid spots follow their dates ──
     const listings = await runListingJobs(db, { dry, now }).catch((e) => { console.error('listing jobs failed', e); return { failed: ['all'] } })
-    return NextResponse.json({ ok: true, dry, demos, listings, commission, checked: bookings.length, checkedTomorrow: tomorrow.length, sent, reminders, memberReminders, whatsapp, refunds, webMobileMoney })
+    // ── last: app emails to website guests, after every ticket and booking email ──
+    const appInvites = await sweepInvites({ dry }).catch((e) => { console.error('app invites failed', e); return { failed: true } })
+    return NextResponse.json({ ok: true, dry, appInvites, demos, listings, commission, checked: bookings.length, checkedTomorrow: tomorrow.length, sent, reminders, memberReminders, whatsapp, refunds, webMobileMoney })
   } catch (e) {
     console.error('notify/bookings failed:', e)
     // The reason (no payload, no addresses) so the Actions log says WHY.

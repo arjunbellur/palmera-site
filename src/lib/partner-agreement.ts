@@ -12,9 +12,12 @@
 // impossible to render a blank placeholder inside legal text a partner signs.
 // ─────────────────────────────────────────────────────────────────────────
 import { AGREEMENT_CONTENT } from './partner-agreement-content'
+import { SECTION_6 } from './partner-agreement-section6'
 
 /** Bump whenever the agreement text changes. Recorded on every acceptance. */
-export const AGREEMENT_VERSION = 'v2.1-2026-12'
+export const AGREEMENT_VERSION = 'v2.2-2026-12'
+/** Section 6 before 6A was added. */
+export const AGREEMENT_V21 = 'v2.1-2026-12'
 /** The text of ./partner-agreement-content.ts, signed before 2026-12-23. */
 export const AGREEMENT_V20 = 'v2.0-2026-09'
 
@@ -121,12 +124,22 @@ function amended(locale: AgreementLocale): AgreementContent {
   })
   return { ...base, sections: [...sections.slice(0, SECTION_12A), c.exit as AgreementSection, ...sections.slice(SECTION_12A)] }
 }
-const CURRENT: Record<AgreementLocale, AgreementContent> = { en: amended('en'), fr: amended('fr') }
+const TEXT_V21: Record<AgreementLocale, AgreementContent> = { en: amended('en'), fr: amended('fr') }
+
+// ── v2.2 (Jordan, Dec 29 #114) ──────────────────────────────────────────────
+// The new section 6, with 6A. Everything else is v2.1.
+const SECTION_6_AT = 5
+const withSection6 = (l: AgreementLocale): AgreementContent => ({ ...TEXT_V21[l], sections: TEXT_V21[l].sections.map((s, i) => (i === SECTION_6_AT ? SECTION_6[l] : s)) })
+const CURRENT: Record<AgreementLocale, AgreementContent> = { en: withSection6('en'), fr: withSection6('fr') }
+/** Every text that came with the site. One saved by an admin since is kept in
+ *  the database (./partner-contract.ts) and starts with `std-`. */
+const TEXTS: Record<string, Record<AgreementLocale, AgreementContent>> = { [AGREEMENT_VERSION]: CURRENT, [AGREEMENT_V21]: TEXT_V21, [AGREEMENT_V20]: AGREEMENT_CONTENT }
 
 /** The agreement text for a locale. French is the fallback. Give the version
  *  a partner signed to get THAT text; without one, today's. */
 export function getAgreement(locale: AgreementLocale, signedVersion?: string | null): AgreementContent {
-  const of = signedVersion && signedVersion !== AGREEMENT_VERSION ? AGREEMENT_CONTENT : CURRENT
+  // Anything older or unknown is what partners signed before versions changed.
+  const of = signedVersion ? TEXTS[signedVersion] ?? AGREEMENT_CONTENT : CURRENT
   return of[locale] ?? of.fr
 }
 

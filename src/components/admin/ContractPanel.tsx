@@ -5,13 +5,13 @@
 // and French, until the partner signs. Everything here is on the page and
 // labelled: no menus, no drawers.
 // (Server side: src/lib/partner-contract.ts, through /api/admin/contracts.)
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import dynamic from 'next/dynamic'
 import { adminApi } from '@/lib/admin-client'
 import { PrimaryButton, GhostButton, Chip, card, fieldStyle, fieldLabel } from '@/components/partner/ui'
 import { SectionHeading, DangerButton } from '@/app/admin/ui'
-import { getAgreement, type AgreementBlock, type AgreementLocale } from '@/lib/partner-agreement'
-import { AGREEMENT_VERSION, CONTRACT_LOCALES, changesIn, hasChanges, isCustomVersion, isStandardPair, languageGaps, standardContract, type ContractContent, type ContractPair, type ContractSection } from '@/lib/contract-shape'
+import type { AgreementBlock, AgreementContent, AgreementLocale } from '@/lib/partner-agreement'
+import { CONTRACT_LOCALES, changesIn, hasChanges, isCustomVersion, isStandardPair, languageGaps, type ContractContent, type ContractPair, type ContractSection } from '@/lib/contract-shape'
 import type { ContractState } from '@/lib/partner-contract'
 const AgreementDocument = dynamic(() => import('@/components/dashboard/AgreementDocument'), { ssr: false })
 
@@ -25,14 +25,14 @@ const rowsFor = (t: string) => Math.min(18, Math.max(2, Math.ceil(t.length / 95)
 const clone = (p: ContractPair): ContractPair => JSON.parse(JSON.stringify(p))
 
 /** "6. PAYMENTS, COMMISSION & PAYOUTS" for a standard section, in a language. */
-const stdName = (l: AgreementLocale, origin: number) => getAgreement(l).sections[origin]?.heading ?? `Section ${origin + 1}`
+const stdName = (std: AgreementContent, origin: number) => std.sections[origin]?.heading ?? `Section ${origin + 1}`
 
-function summary(c: ContractContent, l: AgreementLocale): string[] {
-  const ch = changesIn(c, l)
+function summary(c: ContractContent, l: AgreementLocale, std: AgreementContent): string[] {
+  const ch = changesIn(c, l, std)
   const out: string[] = []
   if (ch.intro) out.push('Introduction changed')
-  ch.changed.forEach((o) => out.push(`Changed: ${stdName(l, o)}`))
-  ch.removed.forEach((o) => out.push(`Removed: ${stdName(l, o)}`))
+  ch.changed.forEach((o) => out.push(`Changed: ${stdName(std, o)}`))
+  ch.removed.forEach((o) => out.push(`Removed: ${stdName(std, o)}`))
   ch.added.forEach((i) => out.push(`Added: ${c.sections[i].heading}`))
   if (ch.reordered) out.push('Sections reordered')
   return out
@@ -90,8 +90,7 @@ export default function ContractPanel({ providerId, onState }: {
       .catch((e) => { setState(null); setError((e as Error).message) })
   }, [providerId])
 
-  const standard = useMemo(() => standardContract(), [])
-  const current: ContractPair = state?.custom?.content ?? standard
+  const current = state ? state.custom?.content ?? state.standard : null
   const dirty = !!draft && JSON.stringify(draft) !== JSON.stringify(current)
   // Leaving the page with unsaved contract text asks first.
   useEffect(() => {
@@ -102,8 +101,9 @@ export default function ContractPanel({ providerId, onState }: {
   }, [dirty])
 
   if (state === undefined) return <p style={small}>Loading this partner&apos;s contract…</p>
-  if (state === null) return <p role="alert" style={{ ...small, color: 'var(--pf-alert)' }}>{error || 'The contract could not be loaded.'}</p>
+  if (state === null || !current) return <p role="alert" style={{ ...small, color: 'var(--pf-alert)' }}>{error || 'The contract could not be loaded.'}</p>
 
+  const standard = state.standard
   const signed = state.signed
   const who = state.partnerName || 'this partner'
 
@@ -121,7 +121,7 @@ export default function ContractPanel({ providerId, onState }: {
           <p style={{ ...small, margin: 0 }}>
             {custom && !state.signedContent
               ? 'This partner signed a contract written for them, but its text could not be found. Do not rely on the standard text below; contact Arjun.'
-              : `The text ${who} signed is shown below under "Agreement as signed". A signed contract cannot be changed here: a change after signature needs a written amendment signed by both sides.`}
+              : `The text ${who} signed is shown below under "Agreement as signed". A signed contract cannot be changed here: a change after signature needs an amendment, below.`}
           </p>
         </div>
       </>
@@ -149,13 +149,13 @@ export default function ContractPanel({ providerId, onState }: {
   // ── Not editing: what this partner will sign, and the actions ──
   if (!draft) {
     const isCustom = !!state.custom
-    const gaps = isCustom ? languageGaps(current) : null
+    const gaps = isCustom ? languageGaps(current, standard) : null
     return (
       <>
         <SectionHeading>Contract for this partner</SectionHeading>
         <div style={{ ...card, marginBottom: '22px' }}>
           <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: '10px' }}>
-            <Chip tone={isCustom ? 'gold' : 'neutral'}>{isCustom ? 'Edited for this partner' : `Standard agreement · ${AGREEMENT_VERSION}`}</Chip>
+            <Chip tone={isCustom ? 'gold' : 'neutral'}>{isCustom ? 'Edited for this partner' : `Standard agreement · ${state.standardVersion}`}</Chip>
             <Chip tone="neutral">Not signed yet</Chip>
           </div>
           <p style={small}>
@@ -164,7 +164,7 @@ export default function ContractPanel({ providerId, onState }: {
               : `${who} will be asked to sign the standard agreement. You can change the text for this partner only, until they sign. One contract covers all of this partner's businesses.`}
           </p>
           {isCustom && CONTRACT_LOCALES.map((l) => {
-            const lines = summary(current[l], l)
+            const lines = summary(current[l], l, standard[l])
             return (
               <div key={l} style={{ marginBottom: '10px' }}>
                 <p style={{ ...fieldLabel, margin: '0 0 4px' }}>{LANG[l]} text</p>
@@ -177,8 +177,8 @@ export default function ContractPanel({ providerId, onState }: {
           {gaps && (gaps.onlyEn.length > 0 || gaps.onlyFr.length > 0 || gaps.addedDiffers || gaps.introDiffers) && (
             <p role="alert" style={{ ...note, color: 'var(--pf-alert)' }}>
               The English and French texts no longer match.
-              {gaps.onlyEn.length > 0 && ` Changed in English only: ${gaps.onlyEn.map((o) => stdName('en', o)).join('; ')}.`}
-              {gaps.onlyFr.length > 0 && ` Changed in French only: ${gaps.onlyFr.map((o) => stdName('fr', o)).join('; ')}.`}
+              {gaps.onlyEn.length > 0 && ` Changed in English only: ${gaps.onlyEn.map((o) => stdName(standard.en, o)).join('; ')}.`}
+              {gaps.onlyFr.length > 0 && ` Changed in French only: ${gaps.onlyFr.map((o) => stdName(standard.fr, o)).join('; ')}.`}
               {gaps.addedDiffers && ' The two languages do not have the same number of added sections.'}
               {gaps.introDiffers && ' The introduction was changed in one language only.'}
               {' '}A partner whose dashboard is in French signs the French text.
@@ -213,8 +213,8 @@ export default function ContractPanel({ providerId, onState }: {
 
   // ── Editing ──
   const c = draft[lang]
-  const std = getAgreement(lang)
-  const ch = changesIn(c, lang)
+  const std = standard[lang]
+  const ch = changesIn(c, lang, std)
   const setContent = (next: ContractContent) => setDraft({ ...draft, [lang]: next })
   const setSection = (i: number, patch: Partial<ContractSection>) => setContent({ ...c, sections: c.sections.map((s, j) => (j === i ? { ...s, ...patch } : s)) })
   const move = (i: number, to: number) => {
@@ -230,7 +230,7 @@ export default function ContractPanel({ providerId, onState }: {
     const next = [...c.sections]; next.splice(at, 0, JSON.parse(JSON.stringify(s)))
     setContent({ ...c, sections: next })
   }
-  const counts = (l: AgreementLocale) => { const x = changesIn(draft[l], l); return x.changed.length + x.removed.length + x.added.length + (x.intro ? 1 : 0) }
+  const counts = (l: AgreementLocale) => { const x = changesIn(draft[l], l, standard[l]); return x.changed.length + x.removed.length + x.added.length + (x.intro ? 1 : 0) }
 
   return (
     <>
@@ -291,7 +291,7 @@ export default function ContractPanel({ providerId, onState }: {
           <strong style={{ fontFamily: 'var(--font-sans)', fontSize: '13px', color: 'var(--pf-text)' }}>Removed from this partner&apos;s {LANG[lang]} contract</strong>
           {ch.removed.map((o) => (
             <div key={o} style={{ display: 'flex', gap: '10px', alignItems: 'center', flexWrap: 'wrap', marginTop: '8px' }}>
-              <span style={{ ...small, margin: 0 }}>{stdName(lang, o)}</span>
+              <span style={{ ...small, margin: 0 }}>{stdName(std, o)}</span>
               <button type="button" style={linkBtn} onClick={() => putBack(o)}>Put it back</button>
             </div>
           ))}
@@ -310,7 +310,7 @@ export default function ContractPanel({ providerId, onState }: {
         <PrimaryButton disabled={busy || !dirty} onClick={save}>{busy ? 'Saving…' : 'Save this partner’s contract'}</PrimaryButton>
         <GhostButton onClick={() => { if (!dirty || window.confirm('Discard the changes you have not saved?')) { setDraft(null); setError('') } }}>{dirty ? 'Discard changes' : 'Close'}</GhostButton>
         <span style={{ ...small, margin: 0 }}>
-          {!dirty ? 'No changes yet.' : isStandardPair(draft) ? 'This is the standard agreement again: saving goes back to it.' : hasChanges(changesIn(draft.en, 'en')) !== hasChanges(changesIn(draft.fr, 'fr')) ? 'Only one language has changes.' : 'Unsaved changes.'}
+          {!dirty ? 'No changes yet.' : isStandardPair(draft, standard) ? 'This is the standard agreement again: saving goes back to it.' : hasChanges(changesIn(draft.en, 'en', standard.en)) !== hasChanges(changesIn(draft.fr, 'fr', standard.fr)) ? 'Only one language has changes.' : 'Unsaved changes.'}
         </span>
         {error && <span role="alert" style={{ ...small, margin: 0, color: 'var(--pf-alert)' }}>{error}</span>}
       </div>

@@ -17,6 +17,7 @@ import { ToolError, type ToolDef } from './tools'
 import { CurationError, getFeatured, getNotes, newOnPalmera, placeSpot, saveFeaturedPicks, saveNewPicks } from '@/lib/curation'
 import { NOTE_MAX, SUGGEST_DAYS, activeOn, dakarDay } from '@/lib/placements'
 import { SHOWN_ON, onWebsite, shownOnFields, shownOnOf, type ShownOn } from '@/lib/listing-window'
+import { AGREEMENT_TOOLS } from './agreement-tools'
 
 type Doc = FirebaseFirestore.DocumentData
 type Json = Record<string, unknown>
@@ -447,4 +448,4 @@ const spotTools: ToolDef[] = [
   },
 ]
 
-export const ADMIN_TOOLS: ToolDef[] = [...websiteTools, ...settingsTools, ...spotTools, deleteTool]
+export const ADMIN_TOOLS: ToolDef[] = [...websiteTools, ...settingsTools, ...spotTools, ...AGREEMENT_TOOLS, deleteTool]

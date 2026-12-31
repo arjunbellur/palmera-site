@@ -96,6 +96,9 @@ function DashboardInner({ children }: { children: React.ReactNode }) {
       }
       const onCompanyPage = pathname.startsWith('/dashboard/companies/')
       if (p?.onboardingStage === 'complete' && companies.length > 0 && !onCompanyPage) { router.replace('/partner'); return }
+      // An amendment opened from an email, before signing in.
+      const next = sessionStorage.getItem('palmera.afterLogin')
+      if (next) { sessionStorage.removeItem('palmera.afterLogin'); router.replace(next.replace('/partner/agreement/', '/dashboard/')) }
       setLoading(false)
     })
     return () => unsub()

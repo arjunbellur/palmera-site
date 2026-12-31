@@ -21,6 +21,8 @@ import { House, CalendarDays, Wallet, LayoutGrid, ShoppingBasket, Users, Megapho
 const STORE_KEY = 'palmera.partner.companyId'
 
 const VIEW_AS_KEY = 'palmera.viewAs'
+/** An amendment opened from an email, kept while the partner signs in. */
+const AFTER_LOGIN = 'palmera.afterLogin', AMENDMENT = '/partner/agreement/amendment/'
 const NAV = [
   { href: '/partner', icon: House, key: 'nav_home' },
   { href: '/partner/reservations', icon: CalendarDays, key: 'nav_res' },
@@ -132,7 +134,11 @@ function Shell({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     const unsub = onAuthChange(async user => {
-      if (!user) { localStorage.removeItem('palmera.role'); router.replace('/dashboard'); return }
+      if (!user) {
+        localStorage.removeItem('palmera.role')
+        if (window.location.pathname.startsWith(AMENDMENT)) sessionStorage.setItem(AFTER_LOGIN, window.location.pathname)
+        router.replace('/dashboard'); return
+      }
       if (isAdminEmail(user.email)) {
         // "View as partner": an admin opens one business exactly as its owner
         // sees it. Asked for with ?as=<companyId>, kept for this tab only.
@@ -161,11 +167,13 @@ function Shell({ children }: { children: React.ReactNode }) {
       // partners who have finished onboarding by publishing a listing, and for
       // their team. Door staff have their own surface; anyone else belongs
       // back in the onboarding portal.
-      if (all.length === 0) { localStorage.removeItem('palmera.role'); router.replace(doorOnly ? '/door' : '/dashboard/home'); return }
+      if (all.length === 0) { localStorage.removeItem('palmera.role'); router.replace(doorOnly ? '/door' : window.location.pathname.startsWith(AMENDMENT) ? window.location.pathname.replace(AMENDMENT, '/dashboard/amendment/') : '/dashboard/home'); return }
       // Remembered on-device: /dashboard uses this to skip its own render
       // entirely for graduated partners (kills the onboarding flash).
       localStorage.setItem('palmera.role', 'partner')
       setProvider(p); setCompanies(all); setRoles(r)
+      const next = sessionStorage.getItem(AFTER_LOGIN)
+      if (next) { sessionStorage.removeItem(AFTER_LOGIN); router.replace(next) }
       const stored = typeof window !== 'undefined' ? localStorage.getItem(STORE_KEY) : null
       setCompanyIdState(all.some(c => c.id === stored) ? stored! : all[0].id!)
       setLoading(false)

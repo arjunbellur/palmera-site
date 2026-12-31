@@ -8,6 +8,7 @@ import Link from 'next/link'
 import { auth } from '@/lib/firebase'
 import { adminApi } from '@/lib/admin-client'
 import WatchersPanel from '@/components/admin/WatchersPanel'
+import AppInvitesPanel from '@/components/admin/AppInvitesPanel'
 import { useSWRLite } from '@/lib/swr-lite'
 import { ScreenHeader, Chip, Skeleton, EmptyState, SearchInput, SectionTitle, SettingRow, Segmented, PrimaryButton, eyebrow, type Tone } from '@/components/partner/ui'
 import { FilterChip, formatDate, timeAgo, glass, inputStyle } from '../ui'
@@ -195,6 +196,7 @@ export default function AdminEmailsPage() {
 
       <WhatsAppPanel />
 
+      <AppInvitesPanel />
       <WatchersPanel />
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 11rem), 1fr))', gap: '12px', marginBottom: '16px' }}>

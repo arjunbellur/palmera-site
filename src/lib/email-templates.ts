@@ -343,6 +343,27 @@ export const agreementCountersigned = (args: { providerName: string; signatoryNa
     ${en('Palmera countersigned your partner agreement; it is now fully executed. Open it from Settings → Partnership agreement in your dashboard.')}`),
 })
 
+type TwoTexts = Record<MailLang, string>
+/** An amendment waits for the partner's signature (Dec 29 #112). */
+export const amendmentToSign = (a: { id: string; number: number; title: TwoTexts; reason: TwoTexts; lang: MailLang }): Rendered => {
+  const l = a.lang
+  return {
+    subject: T(l, `Avenant n° ${a.number} à signer : ${subj(a.title.fr)}`, `Amendment No. ${a.number} to sign: ${subj(a.title.en)}`),
+    html: shell(T(l, 'Palmera · accord partenaire', 'Palmera · partner agreement'), T(l, `Avenant n° ${a.number} : ${a.title.fr}`, `Amendment No. ${a.number}: ${a.title.en}`),
+      `${p(esc(a.reason[l]))}
+      ${button(`${SITE}/partner/agreement/amendment/${encodeURIComponent(a.id)}`, T(l, 'Lire et signer', 'Read and sign'))}`),
+  }
+}
+export const amendmentDone = (a: { id: string; number: number; title: TwoTexts; lang: MailLang }): Rendered => {
+  const l = a.lang
+  return {
+    subject: T(l, `Avenant n° ${a.number} signé par les deux parties`, `Amendment No. ${a.number} signed by both sides`),
+    html: shell(T(l, 'Palmera · accord partenaire', 'Palmera · partner agreement'), T(l, `Avenant n° ${a.number} : ${a.title.fr}`, `Amendment No. ${a.number}: ${a.title.en}`),
+      `${p(T(l, 'Palmera a contresigné. Gardez-en une copie.', 'Palmera has countersigned. Keep a copy.'))}
+      ${button(`${SITE}/partner/agreement/amendment/${encodeURIComponent(a.id)}`, T(l, 'Ouvrir', 'Open'))}`),
+  }
+}
+
 export const payoutSent = (args: { companyName: string; amount: number; currency: string; periodStart: unknown; periodEnd: unknown; reference?: string | null; method?: string | null }): Rendered => ({
   subject: `Versement envoyé — ${fmtXof(args.amount)} ${subj(args.currency)} · ${subj(args.companyName)}`,
   html: shell(`Palmera · ${args.companyName}`, 'Votre versement est parti',
@@ -415,5 +436,56 @@ export function marketplaceMail(kind: MarketplaceMailKind, o: MarketOrder): Rend
           ${button(`${SITE}/partner/marketplace`, 'Voir mes commandes')}
           ${en('The supplier declined this order.')}`),
       }
+  }
+}
+
+// ── the three app emails to website guests (Jordan, Dec 29 #108) ────────────
+// Jordan's own words. French on top, English below, in the same email.
+export type InviteStep = 1 | 2 | 3
+export interface InviteEvent { title: string; place: string; start: Date; photo: string; url: string }
+export interface InviteCtx { firstName: string; event: string; start: Date; venue: string; upcoming: InviteEvent[]; stopUrl: string }
+const DAKAR = 'Africa/Dakar'
+const dayOf = (d: Date, l: MailLang) => d.toLocaleDateString(LOCALE[l], { weekday: 'long', day: 'numeric', month: 'long', timeZone: DAKAR })
+const timeOf = (d: Date, l: MailLang) => { const t = d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: DAKAR }); return l === 'fr' ? t.replace(':', 'h') : t }
+const INVITE_SUBJECT: Record<InviteStep, string> = {
+  1: 'Ton ticket est prêt / Your ticket is ready',
+  2: 'C\'est demain : rentre sans faire la queue / It\'s tomorrow: skip the line',
+  3: 'Ta prochaine sortie est sur Palmera / Your next night out is on Palmera',
+}
+const inviteEvents = (list: InviteEvent[], l: MailLang) => list.map((e) => {
+  const photo = e.photo.startsWith('/') ? `${SITE}${e.photo}` : /^https:\/\//.test(e.photo) ? e.photo : ''
+  return `<a href="${esc(e.url)}" style="display:block;color:#2a2119;text-decoration:none;margin:0 0 16px">
+    ${photo ? `<img src="${esc(photo)}" alt="" width="472" style="display:block;width:100%;height:auto;border-radius:10px;margin:0 0 8px" />` : ''}
+    <strong style="font-size:15px">${esc(e.title)}</strong><br /><span style="font-size:13px;color:#6b6455">${esc([dayOf(e.start, l), e.place].filter(Boolean).join(' · '))}</span></a>`
+}).join('')
+export const appInvite = (step: InviteStep, c: InviteCtx): Rendered => {
+  const ev = esc(c.event), venue = esc(c.venue), name = c.firstName ? ` ${esc(c.firstName)}` : ''
+  const get = (l: MailLang) => button(`${SITE}/get`, T(l, 'Télécharger l’app', 'Download the app'))
+  const body = (l: MailLang): string => {
+    const hi = p(T(l, `Salut${name},`, `Hi${name},`)), team = T(l, 'L’équipe Palmera', 'The Palmera team')
+    if (step === 1) return hi
+      + p(T(l, `Merci pour ta réservation pour ${ev} le ${dayOf(c.start, l)} ! Ton ticket est bien confirmé.`, `Thanks for booking ${ev} on ${dayOf(c.start, l)}! Your ticket is confirmed.`))
+      + p(T(l, 'Petit conseil : télécharge l’app Palmera. Ton QR code, le plan des tables et toutes les infos de l’événement y sont, et tu reçois les mises à jour en direct.', 'Quick tip: download the Palmera app. Your QR code, the table layout and all the event info are there, and you get live updates.'))
+      + get(l) + p(`${T(l, 'À très vite,', 'See you soon,')}<br />${team}`)
+    if (step === 2) return hi
+      + p(T(l, `${ev}, c’est demain à ${timeOf(c.start, l)}${venue ? ` au ${venue}` : ''} !`, `${ev} is tomorrow at ${timeOf(c.start, l)}${venue ? ` at ${venue}` : ''}!`))
+      + p(T(l, 'Avec l’app Palmera, ton QR code est prêt à l’entrée : tu le montres, tu rentres. Pas d’email à chercher, pas de capture d’écran.', 'With the Palmera app, your QR code is ready at the door: show it and walk in. No email to dig up, no screenshot.'))
+      + get(l) + p(`${T(l, 'Bonne soirée demain,', 'Enjoy tomorrow,')}<br />${team}`)
+    return hi
+      + p(T(l, `On espère que tu as passé un super moment à ${ev} !`, `We hope you had a great time at ${ev}!`))
+      + p(T(l, 'Soirées, restos, beach clubs, activités, séjours : tout ce qui se passe au Sénégal est sur Palmera. Dans l’app, tu réserves en groupe avec tes amis et tu vois les événements avant tout le monde.', 'Nights out, restaurants, beach clubs, activities, stays: everything happening in Senegal is on Palmera. In the app, you book as a group with your friends and see events before everyone else.'))
+      + (c.upcoming.length ? p(T(l, 'Les prochains événements :', 'Coming up:')) + inviteEvents(c.upcoming, l) : '')
+      + get(l) + p(team)
+  }
+  return {
+    subject: INVITE_SUBJECT[step],
+    html: `
+<div style="font-family:Georgia,serif;max-width:520px;margin:0 auto;padding:24px;background:#F2E8D4">
+  <img src="${SITE}/images/brand/palmera-light-240.png" alt="Palmera" width="72" height="72" style="display:block;margin:0 0 14px" />
+  <div lang="fr">${body('fr')}</div>
+  <hr style="border:0;border-top:1px solid #DACAB3;margin:26px 0" />
+  <div lang="en">${body('en')}</div>
+  <p style="margin:26px 0 0;font-family:Arial,sans-serif;font-size:12px"><a href="${esc(c.stopUrl)}" style="color:#6b6455">Se désabonner / Unsubscribe</a></p>
+</div>`,
   }
 }

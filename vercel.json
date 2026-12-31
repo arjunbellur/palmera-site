@@ -7,6 +7,14 @@
     {
       "path": "/api/jobs/listings",
       "schedule": "0 12 * * *"
+    },
+    {
+      "path": "/api/notify/bookings",
+      "schedule": "0 11 * * *"
+    },
+    {
+      "path": "/api/notify/bookings",
+      "schedule": "0 18 * * *"
     }
   ],
   "headers": [

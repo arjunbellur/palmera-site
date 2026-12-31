@@ -26,7 +26,8 @@ const AgreementDocument = dynamic(() => import('@/components/dashboard/Agreement
 import CompanyForm, { type CompanyFormValues } from '@/components/dashboard/CompanyForm'
 import { getAgreement, formatAgreementDate, PALMERA_SIGNATORY, AGREEMENT_VERSION } from '@/lib/partner-agreement'
 import ContractPanel from '@/components/admin/ContractPanel'
-import { isCustomVersion } from '@/lib/contract-shape'
+import AmendmentsPanel from '@/components/admin/AmendmentsPanel'
+import { isStoredVersion } from '@/lib/contract-shape'
 import type { ContractState } from '@/lib/partner-contract'
 import { ScreenHeader, Chip, EmptyState, Skeleton, PrimaryButton, GhostButton, card, bodyText, Switch } from '@/components/partner/ui'
 import { Field, Grid, SectionHeading, DangerButton, inputStyle, formatDate } from '../../ui'
@@ -562,8 +563,10 @@ export default function AdminCompanyDetailPage({ params }: { params: Promise<{ c
                 </div>
               )}
 
+              <AmendmentsPanel key={company.providerId} providerId={company.providerId} />
+
               <SectionHeading>Agreement as signed</SectionHeading>
-              {isCustomVersion(signoff.agreementVersion) && !contract?.signedContent ? (
+              {isStoredVersion(signoff.agreementVersion) && !contract?.signedContent ? (
                 // Never show the standard text in place of a contract written for this partner.
                 <p style={{ fontFamily: 'var(--font-sans)', fontSize: '13px', color: 'var(--pf-muted)', margin: 0 }}>{contract ? 'The text this partner signed could not be found.' : 'Loading the signed text…'}</p>
               ) : <AgreementDocument content={contract?.signedContent?.en ?? getAgreement('en', signoff.agreementVersion || 'v2.0-2026-09')} locale="en" maxHeight="24rem"
