@@ -5,6 +5,7 @@
 import { adminApi } from '@/lib/admin-client'
 import { notifyDashboard } from '@/lib/notify-client'
 import { updateCompany } from '@/lib/firestore'
+import BusinessNumbers from '@/components/partner/BusinessNumbers'
 import StaffContacts from '@/components/partner/StaffContacts'
 import { useState } from 'react'
 import { usePartner } from '../PartnerContext'
@@ -143,7 +144,7 @@ export default function PartnerTeam() {
         </div>
       )}
       {/* What each role can do */}
-      {company?.id && role === 'owner' && <StaffContacts key={company.id} companyId={company.id} locale={locale} />}
+      {company?.id && role === 'owner' && <><BusinessNumbers key={`n${company.id}`} companyId={company.id} locale={locale} onSaved={refresh} /><StaffContacts key={company.id} companyId={company.id} locale={locale} /></>}
       <div className="pf-glass" style={{ ...cardShape, marginTop: '14px' }}>
         <div style={eyebrow}>{L('team_roles_title')}</div>
         {(['owner', ...ROLES] as const).map((r, i) => (

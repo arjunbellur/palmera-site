@@ -6,6 +6,7 @@ import { formatAmount, formatDate, toDate } from '@/lib/money'
 import { t, type Locale } from '@/app/partner/i18n'
 import { usePartner } from '@/app/partner/PartnerContext'
 import { cardShape, eyebrow, Chip, Money, type Tone } from './ui'
+import { bookingSource, sourceLabel } from '@/lib/booking-source'
 import { refundSummary, refundKindLabel, refundTone } from '@/lib/refunds'
 
 const STATUS: Record<BookingStatus, { key: string; tone: Tone }> = {
@@ -71,6 +72,7 @@ export default function ReservationCard({
         <span style={eyebrow}>{b.title ? '' : ''}{(b as unknown as { category?: string }).category || ''}</span>
         {b.confirmationType === 'instant' && <Chip tone="green">● {L('instant')}</Chip>}
         <Chip tone={awaitingPayment ? 'gold' : s.tone}>{awaitingPayment ? `◷ ${L('await_pay')}` : L(s.key)}</Chip>
+        <Chip tone="neutral">{sourceLabel(bookingSource(b), locale === 'fr')}</Chip>
         {b.seriesId && <Chip tone="neutral">↻ {locale === 'fr' ? 'Récurrent' : 'Recurring'}{b.seriesCount ? ` · ${b.seriesCount} dates` : ''}</Chip>}
         {duplicate && <Chip tone="alert">⧉ {L('dup_flag')}</Chip>}
         {b.priceRequest && <Chip tone="gold">✉ {L('price_request')}</Chip>}

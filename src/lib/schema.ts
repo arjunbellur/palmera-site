@@ -649,6 +649,17 @@ export interface EventOrder {
   servedAt?: TS | null; servedBy?: string | null
 }
 
+/** Who holds one ticket of a booking. `seat` is the id its QR carries. */
+export interface TicketHolder {
+  ticketId: string
+  seat?: string | null
+  optionId?: string | null; optionName?: string | null
+  uid?: string | null; name?: string | null; phone?: string | null
+  paidByUid?: string | null; paidByName?: string | null
+  /** Goes up by one when the ticket is given to someone else: older QR codes stop working. */
+  qrVersion?: number
+  scannedAt?: TS | null; assignedAt?: TS | null
+}
 export interface Booking {
   id?: string
   // ── Anchors (immutable; drive rules + partner queries) ──
@@ -690,6 +701,11 @@ export interface Booking {
   /** Split payment: one receipt per co-payer uid, same shapes as `payment`
    *  (app functions, 1.55). The host's own share may appear here too. */
   copayPayments?: Record<string, PaymentReceipt>
+  /** Written by the web checkout only ('web'); the apps write nothing yet. */
+  source?: 'web' | 'app' | null
+  /** One entry per ticket bought (item 90). Not written by anyone yet: the
+   *  dashboard reads it as soon as the app does. */
+  ticketHolders?: TicketHolder[] | null
   guestCount: number
   // ── When ──
   scheduledFor: TS            // the reserved date/time of the experience

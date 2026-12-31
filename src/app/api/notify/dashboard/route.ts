@@ -13,6 +13,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { adminDb } from '@/lib/firebase-admin'
 import { sendEmail } from '@/lib/email'
+import { alertPayoutWhatsApp } from '@/lib/whatsapp'
 import { ADMIN_EMAILS } from '@/lib/admin'
 import { staffInvite, agreementCountersigned, payoutSent, maskEmail, type Rendered } from '@/lib/email-templates'
 
@@ -111,6 +112,8 @@ export async function POST(req: NextRequest) {
       if (pay.status !== 'paid') return NextResponse.json({ ok: true, skipped: `payout status is ${pay.status}` })
       const [prov, co] = await db.getAll(db.collection('providers').doc(String(pay.providerId)), db.collection('companies').doc(String(pay.companyId || '_')))
       const p = prov.exists ? prov.data() as Doc : undefined
+      // The numbers with the payouts switch on; each has its own switch.
+      await alertPayoutWhatsApp(db, { payoutId, pay, company: co.data() })
       if (p?.notificationPrefs?.payouts === false) return NextResponse.json({ ok: true, skipped: 'partner opted out of payout mails' })
       const addr = String(p?.email || co.data()?.email || '')
       to = EMAIL.test(addr) ? addr : null

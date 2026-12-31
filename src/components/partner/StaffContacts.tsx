@@ -1,17 +1,20 @@
 'use client'
 // A venue's staff contacts (Jordan, Dec 19 #47): name, role, WhatsApp.
 // Bartenders and waiters get a WhatsApp for every table and drink bought.
+// The business's own numbers are in BusinessNumbers.tsx (same record).
 import { useEffect, useState } from 'react'
 import { adminApi } from '@/lib/admin-client'
 import { sendableWhatsApp } from '@/lib/contact'
 import { PrimaryButton, GhostButton, fieldStyle } from '@/components/partner/ui'
 
-type Role = 'all' | 'bouncer' | 'bartender' | 'waiter'
+type Role = 'bouncer' | 'bartender' | 'waiter'
 interface Row { name: string; role: Role; phone: string }
 const STR = {
-  en: { title: 'Staff on WhatsApp', name: 'Name', phone: 'WhatsApp number', add: 'Add', remove: 'Remove', bad: 'That number is not valid.', roles: { all: 'All bookings', bouncer: 'Bouncer', bartender: 'Bartender', waiter: 'Waiter' }, gets: { all: 'Every booking', bartender: 'Tables and drinks', waiter: 'Tables and drinks', bouncer: 'No alerts' } },
-  fr: { title: 'Équipe sur WhatsApp', name: 'Nom', phone: 'Numéro WhatsApp', add: 'Ajouter', remove: 'Retirer', bad: 'Ce numéro n’est pas valide.', roles: { all: 'Toutes les réservations', bouncer: 'Videur', bartender: 'Barman', waiter: 'Serveur' }, gets: { all: 'Chaque réservation', bartender: 'Tables et boissons', waiter: 'Tables et boissons', bouncer: 'Aucune alerte' } },
+  en: { title: 'Staff on WhatsApp', name: 'Name', phone: 'WhatsApp number', add: 'Add', remove: 'Remove', bad: 'That number is not valid.', roles: { bouncer: 'Bouncer', bartender: 'Bartender', waiter: 'Waiter' }, gets: { bartender: 'Tables and drinks', waiter: 'Tables and drinks', bouncer: 'No alerts' } },
+  fr: { title: 'Équipe sur WhatsApp', name: 'Nom', phone: 'Numéro WhatsApp', add: 'Ajouter', remove: 'Retirer', bad: 'Ce numéro n’est pas valide.', roles: { bouncer: 'Videur', bartender: 'Barman', waiter: 'Serveur' }, gets: { bartender: 'Tables et boissons', waiter: 'Tables et boissons', bouncer: 'Aucune alerte' } },
 }
+
+const staff = (l: Row[]) => l.filter((r) => r.role in STR.en.roles)
 
 export default function StaffContacts({ companyId, locale = 'en' }: { companyId: string; locale?: 'fr' | 'en' }) {
   const S = STR[locale]
@@ -21,11 +24,11 @@ export default function StaffContacts({ companyId, locale = 'en' }: { companyId:
   const [busy, setBusy] = useState(false)
   useEffect(() => {
     adminApi<{ list: Row[] }>('GET', `/api/partner/staff-contacts?companyId=${encodeURIComponent(companyId)}`)
-      .then((r) => setList(r.list)).catch((e) => { setList([]); setError((e as Error).message) })
+      .then((r) => setList(staff(r.list))).catch((e) => { setList([]); setError((e as Error).message) })
   }, [companyId])
   const save = async (next: Row[]) => {
     setBusy(true); setError('')
-    try { setList((await adminApi<{ list: Row[] }>('POST', '/api/partner/staff-contacts', { companyId, list: next })).list) }
+    try { setList(staff((await adminApi<{ list: Row[] }>('POST', '/api/partner/staff-contacts', { companyId, list: next, staffOnly: true })).list)) }
     catch (e) { setError((e as Error).message) }
     setBusy(false)
   }
@@ -54,7 +57,7 @@ export default function StaffContacts({ companyId, locale = 'en' }: { companyId:
       <div style={{ display: 'grid', gap: '8px', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr))', marginTop: '10px', alignItems: 'center' }}>
         <input aria-label={S.name} placeholder={S.name} style={fieldStyle} value={row.name} onChange={(e) => setRow((r) => ({ ...r, name: e.target.value }))} />
         <select aria-label="Role" style={fieldStyle} value={row.role} onChange={(e) => setRow((r) => ({ ...r, role: e.target.value as Role }))}>
-          {(['all', 'bartender', 'waiter', 'bouncer'] as Role[]).map((r) => <option key={r} value={r}>{S.roles[r]} · {S.gets[r]}</option>)}
+          {(['bartender', 'waiter', 'bouncer'] as Role[]).map((r) => <option key={r} value={r}>{S.roles[r]} · {S.gets[r]}</option>)}
         </select>
         <input aria-label={S.phone} placeholder="+221 77 000 00 00" inputMode="tel" style={fieldStyle} value={row.phone} onChange={(e) => setRow((r) => ({ ...r, phone: e.target.value }))} />
         <div><PrimaryButton disabled={busy || !row.phone.trim()} onClick={add}>{busy ? '…' : S.add}</PrimaryButton></div>

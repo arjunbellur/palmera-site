@@ -13,6 +13,7 @@ import type { Booking } from '@/lib/schema'
 import { MediaError, importPhoto } from '@/lib/media-import'
 import { PartnerError, deleteCompany, loginStatus, updatePerson } from '@/lib/admin-partners'
 import { logAudit, type AiKeyCtx } from './keys'
+import { numberTools } from './number-tools'
 import { ToolError, type ToolDef } from './tools'
 
 type Doc = FirebaseFirestore.DocumentData
@@ -318,4 +319,4 @@ const deleteTool: ToolDef = {
   },
 }
 
-export const ADMIN_TOOLS: ToolDef[] = [...websiteTools, ...settingsTools, deleteTool]
+export const ADMIN_TOOLS: ToolDef[] = [...websiteTools, ...settingsTools, ...numberTools, deleteTool]

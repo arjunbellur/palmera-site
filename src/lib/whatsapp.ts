@@ -27,6 +27,8 @@ import { createHash, createHmac, timingSafeEqual } from 'node:crypto'
 import { FieldValue } from 'firebase-admin/firestore'
 import { SITE, fmtXof, type MailLang } from './email-templates'
 import { alertWhatsApp, sendableWhatsApp } from './contact'
+import { sourceLine } from './booking-source'
+import { alertsOf, numberRows, type AlertKey, type NumberRow } from './business-numbers'
 import { isUnpaidCheckoutStub, partnerLang } from './notify'
 
 type Doc = FirebaseFirestore.DocumentData
@@ -47,7 +49,11 @@ export const WA_TEMPLATES: Record<WaKind, { name: string; noTotal?: string; repl
   confirmed: { name: 'palmera_booking_confirmed', noTotal: 'palmera_reservation_confirmed' },
   cancelled: { name: 'palmera_booking_cancelled' },
 }
-const TEMPLATE_NAMES = Object.values(WA_TEMPLATES).flatMap((t) => [t.name, t.noTotal, t.reply, t.replyNoTotal].filter((n): n is string => !!n))
+/** A payout on its way, to the numbers that ask for it (item 106). Nothing is
+ *  sent until WhatsApp has approved it. Values: 1 business, 2 amount,
+ *  3 period, 4 reference. */
+export const PAYOUT_TEMPLATE = 'palmera_payout_sent'
+const TEMPLATE_NAMES = [PAYOUT_TEMPLATE, ...Object.values(WA_TEMPLATES).flatMap((t) => [t.name, t.noTotal, t.reply, t.replyNoTotal].filter((n): n is string => !!n))]
 
 // ── Configuration ───────────────────────────────────────────────────────────
 export function whatsappConfig() {
@@ -172,12 +178,16 @@ export function whenWhatsApp(b: Doc, lang: MailLang): string {
 }
 export const bookingHasTotal = (b: Doc) => typeof b.bookingTotal === 'number' && b.bookingTotal > 0
 
+/** The listing with where it was booked (item 107), inside the value the
+ *  approved templates already have. Only the listing's name is ever cut. */
+const withSource = (title: string, b: Doc, lang: MailLang) => `${title} · ${sourceLine(b, lang === 'fr')}`
+
 /** The numbered values a template is filled with. */
 export function whatsappVariables(kind: WaKind, b: Doc, lang: MailLang, withTotal: boolean, actionRef?: string): Record<string, string> {
   const fr = lang === 'fr'
   const v: Record<string, string> = {
     1: value(b.customerName, 60, fr ? 'Un client' : 'A guest'),
-    2: value(b.title, 80, 'Palmera'),
+    2: withSource(value(b.title, 80, 'Palmera'), b, lang),
     3: value(whenWhatsApp(b, lang), 60, '—'),
   }
   if (kind === 'request' || kind === 'confirmed') {
@@ -246,6 +256,14 @@ const partyKey = (b: Doc) => `${guestKey(b)}__${b.experienceId}__${b.scheduledFo
  *  if we never learned how the send ended: silence beats a second message. */
 const slotSettled = (l: Doc | undefined) => !!l && l.kind !== 'send_failed' && l.kind !== 'skipped'
 
+const alertKeyOf = (kind: WaKind): AlertKey => (kind === 'cancelled' ? 'cancellations' : 'bookings')
+/** The business's own numbers. A failed read counts as none: alerts go out as before. */
+async function numbersOf(db: Db, companyId: unknown): Promise<NumberRow[]> {
+  if (!companyId) return []
+  try { return numberRows((await db.collection('companies').doc(String(companyId)).collection('private').doc('staff_contacts').get()).data()?.list) }
+  catch (e) { console.error('business numbers unread', e); return [] }
+}
+
 /** Decide, claim, send and log one alert. Never throws.
  *  `slot` is the `email_log` document id; the callers keep it stable per
  *  booking and occasion (`{bookingId}_created_partner_wa`, …). */
@@ -270,7 +288,11 @@ export async function alertPartnerWhatsApp(db: Db, a: {
     if (partnerWhatsAppOff(a.provider)) { await note({ kind: 'opted_out' }); return out({ skipped: 'partner switched WhatsApp off' }) }
     const to = alertWhatsApp(a.provider, a.company)
     if (!to) { await note({ kind: 'skipped', reason: 'no WhatsApp number' }); return out({ skipped: 'no WhatsApp number' }) }
-    if (a.onlyIfAnnounced && !b.notified?.created_partner) {
+    // The business may have switched this kind off for this number (item 106).
+    const mine = (await numbersOf(db, b.companyId)).find((r) => r.phone === to)
+    const wants = mine?.alerts
+    if (wants && !wants[alertKeyOf(kind)]) { await note({ kind: 'opted_out', reason: 'switched off for this number' }); return out({ skipped: 'switched off for this number' }) }
+    if (a.onlyIfAnnounced && !(wants && !wants.bookings) && !b.notified?.created_partner) {
       const told = (await db.collection('email_log').doc(`${bookingId}_created_partner_wa`).get()).data()
       if (!told || !String(told.kind || '').startsWith('wa_')) return out({ skipped: 'partner was never told about this booking' })
     }
@@ -392,7 +414,7 @@ export function watchTitle(b: Doc, company: Doc | undefined): string {
   const business = String(company?.name || b.provider || '').trim()
   return value(`${b.title || 'Palmera'}${business ? ` · ${business}` : ''}${picks ? ` (${picks})` : ''}`, 160, 'Palmera')
 }
-export async function alertWatchersWhatsApp(db: Db, a: { bookingId: string; b: Doc; kind: 'request' | 'confirmed' | 'cancelled'; company: Doc | undefined; via?: string; dry?: boolean; now?: number; /** Send to these people instead of Palmera's watchers (a venue's staff). */ recipients?: Watcher[]; /** Names the slot, so one order is one message per person. */ tag?: string }): Promise<WaResult[]> {
+export async function alertWatchersWhatsApp(db: Db, a: { bookingId: string; b: Doc; kind: 'request' | 'confirmed' | 'cancelled'; company: Doc | undefined; via?: string; dry?: boolean; now?: number; /** Send to these people instead of Palmera's watchers (a venue's staff). */ recipients?: Watcher[]; /** Names the slot, so one order is one message per person. */ tag?: string; /** An order made at the event: how the table was booked says nothing about it. */ noSource?: boolean }): Promise<WaResult[]> {
   const out: WaResult[] = []
   try {
     if (!whatsappConfig().ready) return out
@@ -410,7 +432,7 @@ export async function alertWatchersWhatsApp(db: Db, a: { bookingId: string; b: D
         const picked = pickTemplate(list, kind, w.lang, bookingHasTotal(b), { buttons: false })
         if (!picked.template) { out.push({ kind, skipped: picked.reason }); continue }
         const template = picked.template
-        const variables = { ...whatsappVariables(kind, b, w.lang, picked.withTotal), 2: watchTitle(b, a.company) }
+        const variables = { ...whatsappVariables(kind, b, w.lang, picked.withTotal), 2: a.noSource ? watchTitle(b, a.company) : withSource(watchTitle(b, a.company), b, w.lang) }
         if (a.dry) { out.push({ kind, skipped: 'dry run', to: maskPhone(w.phone), template: `${template.name} (${w.lang})` }); continue }
         // Claim before sending: an event retry and the daily check must not both send.
         const claimed = await db.runTransaction(async (tx) => {
@@ -663,22 +685,66 @@ export async function alertStaffWhatsApp(db: Db, a: { bookingId: string; b: Doc;
     })
     if (recipients.length === 0) return []
     const first = String(a.b.customerName || '').trim().split(/\s+/)[0] || ''
-    return await alertWatchersWhatsApp(db, { bookingId: a.bookingId, b: { ...a.b, customerName: first || a.b.customerName, selections: picks }, kind: 'confirmed', company: a.company, dry: a.dry, recipients, tag: a.orderId ? `staff_${a.orderId}` : 'staff' })
+    return await alertWatchersWhatsApp(db, { bookingId: a.bookingId, b: { ...a.b, customerName: first || a.b.customerName, selections: picks }, kind: 'confirmed', company: a.company, dry: a.dry, recipients, tag: a.orderId ? `staff_${a.orderId}` : 'staff', noSource: !!a.orderId })
   } catch (e) { console.error('whatsapp staff failed', a.bookingId, e); return [] }
 }
 
-/** A venue's "All bookings" contacts (Jordan, Dec 21 #53): the same booking
- *  news the business's own contact gets (request, confirmed, cancelled), one
- *  message per person per kind. */
-export async function alertAllBookingsWhatsApp(db: Db, a: { bookingId: string; b: Doc; kind: 'request' | 'confirmed' | 'cancelled'; company: Doc | undefined; companyId: string; dry?: boolean }): Promise<WaResult[]> {
+/** The business's other numbers (Dec 21 #53, item 106): the same booking news
+ *  its own contact gets (request, confirmed, cancelled), for the kinds each
+ *  number has switched on. One message per number per kind. */
+export async function alertAllBookingsWhatsApp(db: Db, a: { bookingId: string; b: Doc; kind: 'request' | 'confirmed' | 'cancelled'; company: Doc | undefined; companyId: string; /** Given: the number alertPartnerWhatsApp writes to is not written to twice. */ provider?: Doc; dry?: boolean }): Promise<WaResult[]> {
   try {
     if (!whatsappConfig().ready || !a.companyId) return []
-    const d = (await db.collection('companies').doc(a.companyId).collection('private').doc('staff_contacts').get()).data()
-    const recipients: Watcher[] = (Array.isArray(d?.list) ? d.list : []).flatMap((s: Doc) => {
-      const phone = sendableWhatsApp(s?.phone)
-      return phone && s?.role === 'all' ? [{ phone, name: String(s?.name || '').slice(0, 60), lang: 'fr' as const }] : []
-    })
+    const already = a.provider && !partnerWhatsAppOff(a.provider) ? alertWhatsApp(a.provider, a.company) : ''
+    const recipients: Watcher[] = (await numbersOf(db, a.companyId))
+      .filter((r) => r.phone !== already && alertsOf(r)[alertKeyOf(a.kind)])
+      .map((r) => ({ phone: r.phone, name: r.name || r.label, lang: 'fr' as const }))
     if (recipients.length === 0) return []
     return await alertWatchersWhatsApp(db, { bookingId: a.bookingId, b: a.b, kind: a.kind, company: a.company, dry: a.dry, recipients, tag: `all_${a.kind}` })
   } catch (e) { console.error('whatsapp all-bookings failed', a.bookingId, e); return [] }
+}
+
+// ── Payouts, to the numbers that ask for them (item 106) ────────────────────
+/** Whether WhatsApp has approved the payout message. */
+export async function payoutMessageReady(): Promise<boolean> {
+  try { return whatsappConfig().ready && templateSendable((await whatsappTemplates()).find((t) => t.name === PAYOUT_TEMPLATE && t.lang === 'fr')) } catch { return false }
+}
+/** One message per number per payout, never repeated. Never throws. */
+export async function alertPayoutWhatsApp(db: Db, a: { payoutId: string; pay: Doc; company: Doc | undefined }): Promise<{ sent: number; skipped?: string }> {
+  try {
+    if (!whatsappConfig().ready) return { sent: 0, skipped: 'WhatsApp not configured' }
+    const to = (await numbersOf(db, a.pay.companyId)).filter((r) => alertsOf(r).payouts)
+    if (to.length === 0) return { sent: 0, skipped: 'no number asks for payouts' }
+    const template = (await whatsappTemplates()).find((t) => t.name === PAYOUT_TEMPLATE && t.lang === 'fr')
+    if (!template || !templateSendable(template)) return { sent: 0, skipped: `template ${PAYOUT_TEMPLATE} (fr) is not approved yet` }
+    const day = (v: unknown) => { const d = v instanceof Date ? v : (v as { toDate?: () => Date } | null)?.toDate?.(); return d ? d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric', timeZone: TZ }) : '' }
+    const variables = {
+      1: value(a.company?.name, 80, 'votre établissement'),
+      2: value(`${fmtXof(Number(a.pay.netAmount) || 0)} F CFA`, 40, '—'),
+      3: value([day(a.pay.periodStart), day(a.pay.periodEnd)].filter(Boolean).join(' au '), 60, '—'),
+      4: value(a.pay.reference, 60, '—'),
+    }
+    let sent = 0
+    for (const r of to) {
+      const slot = `${a.payoutId}_payout_${createHash('sha1').update(r.phone).digest('hex').slice(0, 10)}_wa`
+      const slotRef = db.collection('email_log').doc(slot)
+      const base = { channel: 'whatsapp', payoutId: a.payoutId, title: a.company?.name ?? null, to: r.phone, template: template.name, lang: 'fr', sentAt: new Date(), staff: true }
+      const claimed = await db.runTransaction(async (tx) => {
+        if (slotSettled((await tx.get(slotRef)).data())) return false
+        tx.set(slotRef, { ...base, kind: 'sending' })
+        return true
+      })
+      if (!claimed) continue
+      try {
+        const m = await sendWhatsApp({ to: r.phone, contentSid: template.sid, variables, slot })
+        await slotRef.set({ ...base, kind: 'wa_payout', sid: m.sid }, { merge: true })
+        sent++
+      } catch (e) {
+        const reason = (e instanceof Error ? e.message : String(e)).slice(0, 200)
+        console.error('whatsapp payout failed', a.payoutId, reason)
+        await slotRef.set({ ...base, kind: /^twilio \d/.test(reason) ? 'send_failed' : 'sending', reason }).catch(() => {})
+      }
+    }
+    return { sent }
+  } catch (e) { console.error('whatsapp payout failed', a.payoutId, e); return { sent: 0, skipped: 'failed' } }
 }
