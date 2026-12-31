@@ -36,7 +36,11 @@ export interface PartySources {
   groups?: OptionGroup[] | null
   /** Leave phone numbers out for the roles that never see them. */
   phones?: boolean
+  /** Entry tickets bought later with "Add to my booking". The app keeps them
+   *  as orders and leaves `guestCount` as it was, so they are added here. */
+  extras?: ExtraTicket[]
 }
+export interface ExtraTicket { ticket: string; buyer: string | null; used: boolean }
 
 export const guestLabel = (p: Pick<PartyPerson, 'name' | 'n'>, fr: boolean) => p.name || `${fr ? 'Invité' : 'Guest'} ${p.n ?? ''}`.trim()
 export const paidLabel = (p: PartyPerson, fr: boolean): string => {
@@ -134,9 +138,11 @@ export function buildParty(b: Booking, src: PartySources = {}): Party {
   }
   const otherScans = [...scans].filter((k) => !used.has(k)).length
   const everyone = people.filter((p) => p.scanned).length + otherScans >= people.length
+  let last = Math.max(0, ...people.map((p) => p.n ?? 0))
+  const later: PartyPerson[] = (src.extras ?? []).map((x) => ({ key: '', name: null, n: ++last, buyer: false, ticket: x.ticket, paid: 'paid', paidBy: x.buyer || buyerName, scanned: x.used }))
   return {
     // The uid stays on the server: the browser gets a position.
-    people: people.map(({ sure, ...p }, i) => ({ ...p, key: String(i), scanned: p.scanned || everyone ? true : otherScans > 0 && !sure ? null : false })),
+    people: [...people.map(({ sure, ...p }) => ({ ...p, scanned: p.scanned || everyone ? true : otherScans > 0 && !sure ? null : false })), ...later].map((p, i) => ({ ...p, key: String(i) })),
     tickets, otherScans: everyone ? 0 : otherScans,
   }
 }

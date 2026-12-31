@@ -2,8 +2,8 @@
 // each party (src/lib/party.ts). Server only: members' profiles and other
 // people's invitations are closed to the browser.
 import { adminDb } from '@/lib/firebase-admin'
-import type { Booking, OptionGroup } from '@/lib/schema'
-import { buildParty, type Party } from './party'
+import type { Booking, EventOrder, OptionGroup } from '@/lib/schema'
+import { buildParty, type ExtraTicket, type Party } from './party'
 
 type Doc = FirebaseFirestore.DocumentData
 const chunk = <T,>(a: T[], n: number) => Array.from({ length: Math.ceil(a.length / n) }, (_, i) => a.slice(i * n, i * n + n))
@@ -18,9 +18,10 @@ export async function partiesFor(companyId: string, bookingIds: string[], phones
   const accepted = new Map<string, string[]>()
   const group = bookings.filter((b) => (Number(b.guestCount) || 1) > 1).map((b) => b.id)
   const listings = [...new Set(bookings.map((b) => String(b.experienceId || '')).filter(Boolean))]
-  const [invites, listed] = await Promise.all([
+  const [invites, listed, orders] = await Promise.all([
     Promise.all(chunk(group, 30).map((c) => db.collection('invites').where('bookingId', 'in', c).get())),
     getMany('experiences', listings),
+    Promise.all(chunk(bookings.map((b) => b.id), 30).map((c) => db.collection('event_orders').where('bookingId', 'in', c).get())),
   ])
   const hostOf = new Map(bookings.map((b) => [b.id, String(b.customerId || '')]))
   for (const d of invites.flatMap((s) => s.docs)) {
@@ -32,6 +33,20 @@ export async function partiesFor(companyId: string, bookingIds: string[], phones
   }
 
   const groups = new Map(listed.map((s) => [s.id, (s.data()?.optionGroups ?? null) as OptionGroup[] | null]))
+
+  // A second entry ticket bought by someone who already has a booking is an
+  // order, like a drink. Which it is depends on the set its option is in.
+  const bought = orders.flatMap((s) => s.docs).map((d) => d.data() as EventOrder & { fromBooking?: boolean }).filter((o) => o.paymentStatus === 'paid' && !o.fromBooking)
+  const optionPath = (o: EventOrder, id: unknown) => `experiences/${o.experienceId}/options/${id}`
+  const paths = [...new Set(bought.flatMap((o) => (o.items || []).filter((i) => i.optionId && o.experienceId).map((i) => optionPath(o, i.optionId))))]
+  const optionGroup = new Map((await Promise.all(chunk(paths, 100).map((c) => db.getAll(...c.map((p) => db.doc(p)))))).flat().map((s) => [s.ref.path, String(s.data()?.groupId ?? '')]))
+  const extras = new Map<string, ExtraTicket[]>()
+  for (const o of bought) for (const i of o.items || []) {
+    const kind = groups.get(String(o.experienceId))?.find((g) => g.id === optionGroup.get(optionPath(o, i.optionId)))?.kind
+    if (kind !== 'tickets') continue
+    const one = { ticket: String(i.name || '').trim(), buyer: String(o.customerName || '').trim() || null, used: o.status === 'served' }
+    extras.set(o.bookingId, [...(extras.get(o.bookingId) ?? []), ...Array.from({ length: Math.min(20, Math.max(1, Number(i.quantity) || 1)) }, () => one)])
+  }
 
   const uids = [...new Set(bookings.flatMap((b) => [
     ...(b.customerName && (b.customerPhone || !phones) ? [] : [b.customerId]), ...(Array.isArray(b.copayUids) ? b.copayUids : []), ...Object.values(b.coveredBy ?? {}),
@@ -47,5 +62,5 @@ export async function partiesFor(companyId: string, bookingIds: string[], phones
     const cards = (await Promise.all(chunk(missing, 100).map((c) => db.getAll(...c.map((u) => db.collection('profiles').doc(u).collection('private').doc('contact')))))).flat()
     cards.forEach((s, i) => { const phone = String(s.data()?.phone || '').trim(); if (phone) people.get(missing[i])!.phone = phone })
   }
-  return Object.fromEntries(bookings.map((b) => [b.id, buildParty(b, { accepted: accepted.get(b.id), people, groups: groups.get(String(b.experienceId)) ?? null, phones })]))
+  return Object.fromEntries(bookings.map((b) => [b.id, buildParty(b, { accepted: accepted.get(b.id), people, groups: groups.get(String(b.experienceId)) ?? null, phones, extras: extras.get(b.id) })]))
 }

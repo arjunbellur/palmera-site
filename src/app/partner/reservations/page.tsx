@@ -57,7 +57,7 @@ export default function ReservationsScreen() {
   useEscape(() => setDetail(null), !!detail)
   // The live copy, so a scan at the door shows while the drawer is open.
   const open = detail ? bookings.find((x) => x.id === detail.id) ?? detail : null
-  const parties = useParties(company?.id, open ? [open] : [])
+  const parties = useParties(company?.id, open ? [open] : [], orders)
   const [exporting, setExporting] = useState(false)
   // Opening a different booking (or closing) resets the help composer —
   // otherwise booking B would show booking A's "✓ sent".
