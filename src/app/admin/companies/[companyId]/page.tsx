@@ -14,7 +14,7 @@ import { useRouter } from 'next/navigation'
 import {
   getCompany, getProvider, getCompanyAdmin, getExperiencesByCompanyIdAdmin,
   activateCompany, updateCompanyAdminFields, updateCompany, setExperienceStatus, setExperienceTag,
-  deleteCompanyCascade, deleteProviderAccountCascade, getCountersignature, setCountersignature, getCountersignatory, setCountersignatory,
+  deleteCompanyCascade, getCountersignature, setCountersignature, getCountersignatory, setCountersignatory,
   getProviderAdmin, setProviderStatus, getPayoutProfile,
   getOptions, getExperience, saveExperienceWithOptions, updateExperience, updatedAtMs, syncListingWhatsapp, setExperienceComingSoon,
   type Countersignature, type Countersignatory,
@@ -29,9 +29,10 @@ import ContractPanel from '@/components/admin/ContractPanel'
 import AmendmentsPanel from '@/components/admin/AmendmentsPanel'
 import { isStoredVersion } from '@/lib/contract-shape'
 import type { ContractState } from '@/lib/partner-contract'
-import { ScreenHeader, Chip, EmptyState, Skeleton, PrimaryButton, GhostButton, card, bodyText, Switch } from '@/components/partner/ui'
+import { ScreenHeader, Chip, EmptyState, Skeleton, PrimaryButton, GhostButton, card, Switch } from '@/components/partner/ui'
 import { Field, Grid, SectionHeading, DangerButton, inputStyle, formatDate } from '../../ui'
 import { useAdmin } from '../../AdminContext'
+import { DeletePartnerDialog } from '@/components/admin/DeletePartner'
 import { PersonEditor, PayoutEditor } from '@/components/admin/PartnerSetup'
 import PartnerFormPanel from '@/components/admin/PartnerFormPanel'
 import BillsPanel from '@/components/admin/BillsPanel'
@@ -94,7 +95,6 @@ export default function AdminCompanyDetailPage({ params }: { params: Promise<{ c
   const [duplicating, setDuplicating] = useState(false)
   const [deleteError, setDeleteError] = useState('')
   const [confirmDeleteAccount, setConfirmDeleteAccount] = useState(false)
-  const [deletingAccount, setDeletingAccount] = useState(false)
   const [payoutProfile, setPayoutProfile] = useState<CompanyPayoutProfile | null>(null)
 
   const [rateInput, setRateInput] = useState(pctText(DEFAULT_COMMISSION_RATE))
@@ -296,12 +296,6 @@ export default function AdminCompanyDetailPage({ params }: { params: Promise<{ c
     catch { setDeleteError('Could not delete this company. Please try again.'); setDeleting(false) }
   }
 
-  const handleDeleteAccount = async () => {
-    if (!company) return
-    setDeletingAccount(true); setDeleteError('')
-    try { await deleteProviderAccountCascade(company.providerId); router.replace('/admin') }
-    catch { setDeleteError('Could not delete this account. Please try again.'); setDeletingAccount(false); setConfirmDeleteAccount(false) }
-  }
   const handleSaveRep = async () => {
     if (!repName.trim() || !repTitle.trim()) return
     setSavingRep(true); setCountersignError('')
@@ -394,11 +388,7 @@ export default function AdminCompanyDetailPage({ params }: { params: Promise<{ c
         </ConfirmDialog>
       )}
       {confirmDeleteAccount && (
-        <ConfirmDialog title="Delete this entire partner account?" note="Removes ALL of this provider's companies, listings, payout details, countersignature, and the provider record. Their login is NOT deleted — signing in again starts a fresh, blank account."
-          error={deleteError} confirmLabel="Delete entire account" busyLabel="Deleting…" busy={deletingAccount}
-          onConfirm={handleDeleteAccount} onCancel={() => setConfirmDeleteAccount(false)}>
-          You&apos;re about to erase <strong style={{ color: 'var(--db-text)' }}>{provider?.fullName || provider?.email}</strong> — every company and listing they have. This cannot be undone.
-        </ConfirmDialog>
+        <DeletePartnerDialog uid={company.providerId} onClose={() => setConfirmDeleteAccount(false)} onDeleted={() => router.replace('/admin')} />
       )}
       {confirmCountersign && signatory && (
         <ConfirmDialog title="Countersign as Palmera?" note={`Executes the agreement on behalf of ${PALMERA_SIGNATORY.entity}, recorded against your account (${adminEmail}).`}
@@ -651,13 +641,9 @@ export default function AdminCompanyDetailPage({ params }: { params: Promise<{ c
 
           <SectionHeading>Danger zone</SectionHeading>
           <div style={{ ...card, borderColor: 'color-mix(in srgb, var(--pf-alert) 40%, transparent)' }}>
-            <p style={{ ...bodyText, fontSize: '13px', margin: '0 0 16px' }}>
-              <strong style={{ color: 'var(--pf-text)' }}>Delete company</strong> removes this business and its listings; the provider keeps their account and any other companies.
-              {' '}<strong style={{ color: 'var(--pf-text)' }}>Delete entire account</strong> erases everything this provider has — all companies, listings, payout details, and their signed-agreement countersignature. Their Firebase login itself can&apos;t be removed from here; if they sign in again they start from a blank account.
-            </p>
             <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap' }}>
               <DangerButton onClick={() => { setDeleteError(''); setConfirmDelete(true) }}>Delete company</DangerButton>
-              <DangerButton solid onClick={() => { setDeleteError(''); setConfirmDeleteAccount(true) }}>Delete entire partner account</DangerButton>
+              <DangerButton solid onClick={() => setConfirmDeleteAccount(true)}>Delete partner</DangerButton>
             </div>
           </div>
         </div>

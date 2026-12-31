@@ -11,15 +11,19 @@
 //                            { action: 'intake_link', companyId, lang }   → the partner form link (shown once)
 //                            { action: 'company_media', companyId, logo?, heroPhoto?, gallery? }   → remove or reorder
 //                            { action: 'delete_listing', listingId }
+//                            { action: 'delete_partner', uid, confirm, print }   → for good; `confirm` and `print` come from the plan
+//   GET  /api/admin/partners?remove=<uid>   → what deleting that partner would take, and what stops it
 //   GET  /api/admin/partners?intake=<companyId>   → the partner form's answers
 import { NextRequest, NextResponse } from 'next/server'
 import { getAuth } from 'firebase-admin/auth'
 import { adminDb } from '@/lib/firebase-admin'
 import { ADMIN_EMAILS } from '@/lib/admin'
 import { PartnerError, addCompany, createPartner, deleteListing, duplicateCompany, loginStatus, partnerId, setCompanyMedia, updatePerson } from '@/lib/admin-partners'
+import { deletePartner, planDeletion } from '@/lib/delete-partner'
 import { IntakeError, createIntakeLink, intakeForCompany } from '@/lib/partner-intake'
 
 export const dynamic = 'force-dynamic'
+export const maxDuration = 300 // deleting a partner removes every file one by one
 
 async function adminEmail(req: NextRequest): Promise<string | null> {
   const token = (req.headers.get('authorization') || '').replace(/^Bearer /, '')
@@ -40,6 +44,8 @@ export async function GET(req: NextRequest) {
   try {
     if (!(await adminEmail(req))) return fail(401, 'unauthorized')
     const intake = req.nextUrl.searchParams.get('intake')
+    const remove = req.nextUrl.searchParams.get('remove')
+    if (remove) return NextResponse.json({ ok: true, plan: await planDeletion(remove) })
     if (intake) return NextResponse.json({ ok: true, form: await intakeForCompany(partnerId(intake, 'companyId')) })
     return NextResponse.json({ ok: true, login: await loginStatus(req.nextUrl.searchParams.get('uid') || '') })
   } catch (e) { return caught(e, 'GET') }
@@ -85,6 +91,10 @@ export async function POST(req: NextRequest) {
     }
     if (action === 'delete_listing') {
       const r = await deleteListing({ listingId: String(body.listingId ?? ''), by })
+      return NextResponse.json({ ok: true, ...r })
+    }
+    if (action === 'delete_partner') {
+      const r = await deletePartner({ uid: body.uid, confirm: body.confirm, print: body.print, by })
       return NextResponse.json({ ok: true, ...r })
     }
     return fail(400, 'unknown action')
