@@ -16,7 +16,13 @@ export const EMAIL_FROM = 'Palmera <reservations@palmeraexp.com>'
  *  surface them as errors so callers never log a refused send as sent. */
 export async function sendEmail(opts: { to: string; subject: string; html: string; headers?: Record<string, string> }) {
   if (!resend) throw new Error('RESEND_API_KEY is not set (.env.local)')
-  const res = await resend.emails.send({ from: EMAIL_FROM, ...opts })
+  let res = await resend.emails.send({ from: EMAIL_FROM, ...opts })
+  // Too many in the same second: this one was refused, not sent, so wait and
+  // try again, spread out. A daily or monthly limit is not retried.
+  for (let i = 1; i <= 4 && res.error?.name === 'rate_limit_exceeded'; i++) {
+    await new Promise((r) => setTimeout(r, i * 1000 + Math.random() * 1500))
+    res = await resend.emails.send({ from: EMAIL_FROM, ...opts })
+  }
   if (res.error) throw new Error(`resend: ${res.error.name}: ${res.error.message}`)
   return res
 }
