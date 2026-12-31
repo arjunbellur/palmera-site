@@ -9,7 +9,8 @@ import { EventCard } from '@/components/Events'
 import { EventCheckout } from '@/components/pay/PayUi'
 import { refundTerms } from '@/lib/web-pay'
 import { eventCheckout, mobileMoneyLive } from '@/lib/web-pay-server'
-import { cache } from 'react'
+import { Suspense, cache } from 'react'
+import BusinessReviews from '@/components/BusinessReviews'
 import { findWebEvent, readWebEvents } from '@/lib/web-events'
 
 const getWebEvents = cache(readWebEvents) // once per visit
@@ -28,6 +29,7 @@ export default async function EventPage({ params }: Props) {
       <div className="site-container">
         <Link href="/" style={{ display: 'inline-block', fontFamily: 'var(--font-display)', textTransform: 'uppercase', fontSize: '1.5rem', letterSpacing: '0.02em', color: '#F5E8D2', textDecoration: 'none', marginBottom: 'var(--space-lg)' }}>Palmera</Link>
         <EventCard e={e} locale={locale} first checkout={pay && pay.groups.length > 0 ? <EventCheckout mobile={mobile} experienceId={e.id} business={e.business} groups={pay.groups} base={pay.base} perPerson={pay.perPerson} minAge={pay.minAge} plan={e.plan} terms={refundTerms(pay.tier, locale === 'fr')} locale={locale} /> : undefined} />
+        <Suspense fallback={null}><BusinessReviews listingId={e.id} locale={locale} /></Suspense>
       </div>
     </main>
   )

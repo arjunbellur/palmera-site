@@ -4,7 +4,7 @@ export type Locale = 'fr' | 'en'
 
 const FR: Record<string, string> = {
   nav_home: 'Accueil', nav_res: 'Réservations', nav_earn: 'Revenus', nav_list: 'Annonces', nav_msg: 'Messages', nav_set: 'Réglages',
-  nav_market: 'Dépôt-vente', nav_team: 'Équipe', nav_activity: 'Historique', team_resend: 'Renvoyer', team_resent: 'Envoyée', load_failed: 'Impossible de charger votre espace.', load_retry: 'Réessayer', earn_events: 'Par événement et moyen de paiement', nav_push: 'Abonnés', nav_ai: 'Accès IA', pay_by: 'avant le', pay_held: 'En attente', team_mgr_tabs: 'Onglets des Managers',
+  nav_market: 'Dépôt-vente', nav_team: 'Équipe', nav_activity: 'Historique', guest_photos: 'Photos des clients', team_resend: 'Renvoyer', team_resent: 'Envoyée', load_failed: 'Impossible de charger votre espace.', load_retry: 'Réessayer', earn_events: 'Par événement et moyen de paiement', nav_push: 'Abonnés', nav_ai: 'Accès IA', pay_by: 'avant le', pay_held: 'En attente', team_mgr_tabs: 'Onglets des Managers',
   team_invite_title: 'Inviter une personne', team_role: 'Rôle', team_roles_title: 'Ce que chaque rôle peut faire',
   team_declined: 'Refusé', team_err_email: 'Adresse e-mail invalide.', team_err_dupe: 'Cette adresse est déjà dans l’équipe.', team_err_save: 'Impossible d’enregistrer. Réessayez.',
   role_owner: 'Propriétaire', role_admin: 'Admin', role_manager: 'Manager', role_door: 'Porte', role_bartender: 'Barman', role_waiter: 'Serveur', role_bartender_can: 'Scan des boissons, marquer servi. Connexion sur palmeraexp.com/door.', role_waiter_can: 'Boissons et tables, marquer servi. Connexion sur palmeraexp.com/door.',
@@ -261,7 +261,7 @@ const FR: Record<string, string> = {
 
 const EN: Record<string, string> = {
   nav_home: 'Home', nav_res: 'Reservations', nav_earn: 'Earnings', nav_list: 'Listings', nav_msg: 'Messages', nav_set: 'Settings',
-  nav_market: 'Market', nav_team: 'Team', nav_activity: 'Activity log', team_resend: 'Send again', team_resent: 'Sent', load_failed: 'Your dashboard could not load.', load_retry: 'Try again', earn_events: 'By event and payment method', nav_push: 'Followers', nav_ai: 'AI access', pay_by: 'by', pay_held: 'Held', team_mgr_tabs: 'Tabs for Managers',
+  nav_market: 'Market', nav_team: 'Team', nav_activity: 'Activity log', guest_photos: 'Guest photos', team_resend: 'Send again', team_resent: 'Sent', load_failed: 'Your dashboard could not load.', load_retry: 'Try again', earn_events: 'By event and payment method', nav_push: 'Followers', nav_ai: 'AI access', pay_by: 'by', pay_held: 'Held', team_mgr_tabs: 'Tabs for Managers',
   team_invite_title: 'Invite someone', team_role: 'Role', team_roles_title: 'What each role can do',
   team_declined: 'Declined', team_err_email: 'That email address is not valid.', team_err_dupe: 'That address is already on the team.', team_err_save: 'Could not save. Try again.',
   role_owner: 'Owner', role_admin: 'Admin', role_manager: 'Manager', role_door: 'Door', role_bartender: 'Bartender', role_waiter: 'Waiter', role_bartender_can: 'Scans drinks, marks them served. Signs in at palmeraexp.com/door.', role_waiter_can: 'Drinks and tables, marks them served. Signs in at palmeraexp.com/door.',
