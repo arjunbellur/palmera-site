@@ -79,6 +79,7 @@ const FR: Record<string, string> = {
   qa_new: 'Nouvelle expérience', qa_res: 'Réservations', qa_company: 'Modifier l’établissement', qa_support: 'Support',
   balance: 'Disponible pour versement', next_payout: 'Prochain versement', next_amt: 'Montant prévu',
   lifetime: 'Versé à ce jour', upcoming: 'À venir', see_all: 'Tout voir',
+  theme_toggle: 'Changer de thème', nav_expand: 'Ouvrir le menu', nav_collapse: 'Réduire le menu', month_prev: 'Mois précédent', month_next: 'Mois suivant', search_clear: 'Effacer la recherche',
   home_empty_t: 'Aucune réservation pour l’instant',
   home_empty_b: 'Dès qu’un client réservera l’une de vos expériences, elle apparaîtra ici avec la date, le nombre de personnes et ce que vous gagnez.',
 
@@ -499,6 +500,7 @@ const EN: Record<string, string> = {
   pw_current: 'Current password', pw_new: 'New password', pw_confirm: 'Confirm new password',
   pw_saved: '✓ Password changed', pw_mismatch: 'Passwords do not match.',
   pw_short: 'At least 6 characters.', pw_wrong: 'Current password is incorrect.',
+  theme_toggle: 'Toggle theme', nav_expand: 'Expand navigation', nav_collapse: 'Collapse navigation', month_prev: 'Previous month', month_next: 'Next month', search_clear: 'Clear search',
   pw_error: 'Could not change password. Try again.',
   // Guided tour (Tour.tsx)
   tour_aria: 'Dashboard guided tour', tour_label: 'Welcome', tour_step: 'Step', tour_skip: 'Skip', tour_next: 'Next', tour_back: 'Back', tour_start: 'Start the tour', tour_done: 'Finish', tour_open: 'Open',

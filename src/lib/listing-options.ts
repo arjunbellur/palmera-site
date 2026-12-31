@@ -164,7 +164,7 @@ export function cheapestFirst<T extends { price?: number | null }>(options: T[])
 /** Options replaced from outside the editor (the AI connector) keep what the
  *  sender does not know about: the document (checkout links and printed QR
  *  codes carry its id) and every setting not sent, matched by name. */
-const KEPT = ['wristband', 'entryIncluded', 'requiresTable', 'guestsMustBeMembers', 'releaseBatch', 'salesPaused', 'soldOnWebsite', 'bottleMode', 'bottles', 'bottlesIncluded', 'addOnOnly', 'color', 'tableNumbers', 'tableSpots', 'soldOutAt', 'withPayingAdult', 'pricesByPlan', 'nameFr', 'descriptionFr'] as const
+const KEPT = ['wristband', 'entryIncluded', 'requiresTable', 'guestsMustBeMembers', 'releaseBatch', 'salesPaused', 'soldOnWebsite', 'bottleMode', 'bottles', 'bottlesIncluded', 'addOnOnly', 'color', 'tableNumbers', 'tableSpots', 'soldOutAt', 'withPayingAdult', 'pricesByPlan', 'nameFr', 'descriptionFr', 'i18nAuto'] as const
 const nameKey = (v: unknown) => String(v ?? '').normalize('NFKC').trim().toLowerCase().replace(/\s+/g, ' ')
 export function keepOptionSettings(existing: Option[], next: Option[]): { id: string | null; data: Record<string, unknown> }[] {
   const left = [...existing]

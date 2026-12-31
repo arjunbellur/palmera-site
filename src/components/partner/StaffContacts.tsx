@@ -56,7 +56,7 @@ export default function StaffContacts({ companyId, locale = 'en' }: { companyId:
       </div>
       <div style={{ display: 'grid', gap: '8px', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr))', marginTop: '10px', alignItems: 'center' }}>
         <input aria-label={S.name} placeholder={S.name} style={fieldStyle} value={row.name} onChange={(e) => setRow((r) => ({ ...r, name: e.target.value }))} />
-        <select aria-label="Role" style={fieldStyle} value={row.role} onChange={(e) => setRow((r) => ({ ...r, role: e.target.value as Role }))}>
+        <select aria-label={locale === 'fr' ? 'Rôle' : 'Role'} style={fieldStyle} value={row.role} onChange={(e) => setRow((r) => ({ ...r, role: e.target.value as Role }))}>
           {(['bartender', 'waiter', 'bouncer'] as Role[]).map((r) => <option key={r} value={r}>{S.roles[r]} · {S.gets[r]}</option>)}
         </select>
         <input aria-label={S.phone} placeholder="+221 77 000 00 00" inputMode="tel" style={fieldStyle} value={row.phone} onChange={(e) => setRow((r) => ({ ...r, phone: e.target.value }))} />

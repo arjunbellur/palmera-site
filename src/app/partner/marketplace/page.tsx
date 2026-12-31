@@ -570,7 +570,7 @@ export default function Marketplace() {
       </div>
 
       {tab === 'store' && (products?.length ?? 0) > 0 && (
-        <div style={{ marginBottom: '14px' }}><SearchInput value={q} onChange={setQ} placeholder={L('mk_search')} /></div>
+        <div style={{ marginBottom: '14px' }}><SearchInput value={q} onChange={setQ} clearLabel={L('search_clear')} placeholder={L('mk_search')} /></div>
       )}
       {tab === 'store' && (
         <div className="pf-cols" style={{ alignItems: 'flex-start' }}>

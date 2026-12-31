@@ -14,6 +14,8 @@ import { getPublishedExperiencesByCompany } from '@/lib/firestore'
 import { confirmGoLive } from '@/lib/publish-warning'
 import { shownOnFields, shownOnOf } from '@/lib/listing-window'
 import OptionExtras from './OptionExtras'
+import ListingFrench from './ListingFrench'
+import { cleanFrench, frenchForm, frenchGroups } from '@/lib/listing-french'
 import { useEffect, useState } from 'react'
 import PhotoUpload from './PhotoUpload'
 import MenuUpload from './MenuUpload'
@@ -62,7 +64,7 @@ const M = {
       { title: 'Montrez-la', sub: 'Photos et description' },
       { title: 'Choix & extras', sub: 'Ce que les clients peuvent ajouter' },
       { title: 'Derniers détails', sub: 'Confirmation et annulation' },
-      { title: 'Aperçu', sub: 'Ce que verront les clients' },
+      { title: 'Aperçu et français', sub: 'Ce que verront les clients' },
     ],
     summaryTitle: 'Que voulez-vous modifier ?',
     stepOf: (a: number, b: number) => `Étape ${a}/${b}`,
@@ -214,7 +216,7 @@ const M = {
       { title: 'Show it off', sub: 'Photos and description' },
       { title: 'Choices & extras', sub: 'What guests can add' },
       { title: 'Final details', sub: 'Confirmation and cancellation' },
-      { title: 'Preview', sub: 'What guests will see' },
+      { title: 'Preview and French', sub: 'What guests will see' },
     ],
     summaryTitle: 'What do you want to edit?',
     stepOf: (a: number, b: number) => `Step ${a}/${b}`,
@@ -802,7 +804,7 @@ export default function ExperienceModal({ providerId, storageUid, companyId, com
     const extraFields = { private: !!form.private, invitedPhones, invitedUids: form.private ? invitedUids.slice(0, 2000) : [], dayUse, allowRecurring: !isOneTime && !!form.allowRecurring, womenOnly: !!form.womenOnly, guestsMustBeMembers: !!form.guestsMustBeMembers, requireTicketWhenNoFree: isOneTime ? form.requireTicketWhenNoFree !== false : null, ...(isAdmin && typeof form.palmeraCurated === 'boolean' ? { palmeraCurated: form.palmeraCurated } : {}), ...(isAdmin ? { demo: !!form.demo, ...(form.shownOn ? shownOnFields(isOneTime ? form.shownOn : 'app') : { webCheckout: isOneTime && !!form.webCheckout }), visibleTo: form.visibleTo?.length ? form.visibleTo.slice(0, 500) : null } : {}), tablePlanUrl: form.tablePlanUrl || null, totalSpots: form.totalSpots && form.totalSpots > 0 ? Math.round(form.totalSpots) : null, spotsAlertEvery: form.spotsAlertEvery && form.spotsAlertEvery >= 5 ? Math.round(form.spotsAlertEvery) : null, locationId: form.locationId ?? null, locationName: form.locationId ? (form.locationName ?? null) : null }
     const menuFields = { menus, menuUrl: menus[0]?.url ?? null, menuType: menus[0]?.type ?? null }
     await onSave(
-      { ...form, ...menuFields, ...extraFields, allowOthersJoining: form.allowOthersJoining !== false, scheduleType, minGuests, maxGuests, eventDate, eventEnd, schedule, optionGroups, providerId, companyId, status, active: status === 'published',
+      { ...form, ...cleanFrench(form), ...menuFields, ...extraFields, allowOthersJoining: form.allowOthersJoining !== false, scheduleType, minGuests, maxGuests, eventDate, eventEnd, schedule, optionGroups, providerId, companyId, status, active: status === 'published',
         ...(appHours ?? {}),
         duration: '', durationValue: null, durationUnit: null, // no such concept (Jordan, 2026-08-23)
         // Samson reads this one number (Dashboard Time call): hours before the
@@ -1870,7 +1872,10 @@ export default function ExperienceModal({ providerId, storageUid, companyId, com
 
   // ─── Guest-card preview — matched to the real app listing screen (navy
   // sheet, gold pin eyebrow, serif cream title, provider chip, FROM bar). ───
-  const stepPreview = <ListingPreview exp={form} companyName={companyName} locale={locale} />
+  const stepPreview = <>
+    <ListingPreview exp={form} companyName={companyName} locale={locale} />
+    <ListingFrench form={form} groups={groups} locale={locale} onChange={(key, value, by) => { setForm((f) => frenchForm(f, key, value, by)); setGroups((g) => frenchGroups(g, key, value, by)) }} />
+  </>
 
   const stepBodies = [stepIdentity, stepPricing, stepParty, stepWhenWhere, stepPhotos, stepAddons, stepBooking, stepPreview]
   const isLast = step === T.steps.length - 1
@@ -1896,7 +1901,7 @@ export default function ExperienceModal({ providerId, storageUid, companyId, com
               {view === 'summary' ? T.summaryTitle : <>{T.stepOf(step + 1, T.steps.length)} · {T.steps[step].title} — {T.steps[step].sub}</>}
             </p>
           </div>
-          <button onClick={onClose} aria-label="Close" style={{ background: 'transparent', border: '1px solid var(--db-border-subtle)', borderRadius: '10px', color: 'var(--db-text-faint)', fontSize: '1.25rem', cursor: 'pointer', lineHeight: 1, width: '40px', height: '40px', flexShrink: 0 }}>×</button>
+          <button onClick={onClose} aria-label={locale === 'fr' ? 'Fermer' : 'Close'} style={{ background: 'transparent', border: '1px solid var(--db-border-subtle)', borderRadius: '10px', color: 'var(--db-text-faint)', fontSize: '1.25rem', cursor: 'pointer', lineHeight: 1, width: '40px', height: '40px', flexShrink: 0 }}>×</button>
         </div>
         {view === 'steps' && (
           <div style={{ display: 'flex', gap: '6px', paddingBottom: '0.875rem' }}>

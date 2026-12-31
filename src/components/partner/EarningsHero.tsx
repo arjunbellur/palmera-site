@@ -5,7 +5,7 @@
 // Earnings so the two can never disagree.
 import { useState, type ReactNode } from 'react'
 import type { Booking } from '@/lib/schema'
-import { formatAmount, formatDate, toDate, isDelivered, payoutTotals } from '@/lib/money'
+import { formatAmount, formatDate as dateText, toDate, isDelivered, payoutTotals } from '@/lib/money'
 import { Money, eyebrow } from './ui'
 import { ChevronDown, Wallet } from 'lucide-react'
 import { t, type Locale } from '@/app/partner/i18n'
@@ -35,6 +35,7 @@ export default function EarningsHero({ bookings, locale, rate, nextPayout, paidI
   size?: number
 }) {
   const L = (k: string) => t(locale, k)
+  const formatDate = (v: unknown, withTime = false) => dateText(v, withTime, locale === 'fr' ? 'fr' : 'en')
   const [period, setPeriod] = useState<HeroPeriod>('4w')
   const [open, setOpen] = useState(false)
   const from = periodStart(period)

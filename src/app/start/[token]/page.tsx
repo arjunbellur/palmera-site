@@ -4,6 +4,7 @@
 // sends carries a token; everything is saved through /api/intake/<token>.
 // French first, English one tap away. Built for a phone.
 import { use, useEffect, useId, useRef, useState } from 'react'
+import { errorFr, shownError } from '@/lib/api-errors-fr'
 import type { IntakeAnswers, IntakeView, IntakeUnit } from '@/lib/partner-intake'
 
 const STR = {
@@ -90,14 +91,15 @@ export default function IntakePage({ params }: { params: Promise<{ token: string
   const [photoError, setPhotoError] = useState('')
   const dirty = useRef(false)
   const T = STR[lang]
+  const inLang = (m: string) => (lang === 'fr' ? errorFr(m) : m)
   const api = `/api/intake/${token}`
 
   useEffect(() => {
     fetch(api).then(async (r) => {
       const d = await r.json().catch(() => null)
-      if (!r.ok || !d?.ok) { setGone(d?.error || 'This link is not valid.'); return }
+      if (!r.ok || !d?.ok) { setGone(shownError(d?.error || 'This link is not valid.')); return }
       setForm(d.form); setAnswers(d.form.answers); setLang(d.form.lang === 'en' ? 'en' : 'fr')
-    }).catch(() => setGone('This page could not load. Check your connection and open the link again.'))
+    }).catch(() => setGone(shownError('This page could not load. Check your connection and open the link again.')))
   }, [api])
 
   // Save by itself, a moment after the last change.
@@ -130,7 +132,7 @@ export default function IntakePage({ params }: { params: Promise<{ token: string
         body.append('kind', kind); body.append('file', await shrink(files[i]), 'photo.jpg')
         const r = await fetch(`${api}/upload`, { method: 'POST', body })
         const d = await r.json().catch(() => null)
-        if (!r.ok || !d?.ok) throw new Error(d?.error || T.photoFail)
+        if (!r.ok || !d?.ok) throw new Error(d?.error ? inLang(d.error) : T.photoFail)
         setForm(d.form)
       } catch (e) { failed = (e as Error).message || T.photoFail }
       setUp({ done: i + 1, total: files.length })
@@ -148,7 +150,7 @@ export default function IntakePage({ params }: { params: Promise<{ token: string
     try {
       const r = await fetch(api, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ answers, lang, submit: true }) })
       const d = await r.json().catch(() => null)
-      if (!r.ok || !d?.ok) throw new Error(d?.error || T.notSaved)
+      if (!r.ok || !d?.ok) throw new Error(d?.error ? inLang(d.error) : T.notSaved)
       dirty.current = false; setForm(d.form); setSave('saved')
       window.scrollTo({ top: 0, behavior: 'smooth' })
     } catch (e) { setSendError((e as Error).message) }

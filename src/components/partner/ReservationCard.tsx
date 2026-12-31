@@ -2,7 +2,7 @@
 import { paymentMethodLabel } from '@/lib/payments'
 import { useState } from 'react'
 import type { Booking, BookingStatus } from '@/lib/schema'
-import { formatAmount, formatDate, toDate } from '@/lib/money'
+import { formatAmount, formatDate as dateText, toDate } from '@/lib/money'
 import { t, type Locale } from '@/app/partner/i18n'
 import { usePartner } from '@/app/partner/PartnerContext'
 import { cardShape, eyebrow, Chip, Money, type Tone } from './ui'
@@ -44,6 +44,7 @@ export default function ReservationCard({
   busy?: boolean
 }) {
   const L = (k: string) => t(locale, k)
+  const formatDate = (v: unknown, withTime = false) => dateText(v, withTime, locale === 'fr' ? 'fr' : 'en')
   const { atCashout, role } = usePartner()
   // A Manager sees the guest's bill, not what the business earns.
   const full = atCashout || role === 'manager'

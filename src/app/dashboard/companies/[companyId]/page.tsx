@@ -243,7 +243,7 @@ export default function CompanyPage({ params }: { params: Promise<{ companyId: s
         {s.back}
       </a>
       <div style={{ marginBottom: '1.75rem' }}>
-        <p style={{ fontFamily: 'var(--font-sans)', color: 'rgba(190,154,86,0.8)', fontSize: '0.75rem', letterSpacing: '0.1em', textTransform: 'uppercase', margin: '0 0 0.375rem' }}>{s.eyebrow}</p>
+        <p style={{ fontFamily: 'var(--font-sans)', color: 'var(--pf-gold)', fontSize: '0.75rem', letterSpacing: '0.1em', textTransform: 'uppercase', margin: '0 0 0.375rem' }}>{s.eyebrow}</p>
         <h1 style={{ fontFamily: 'var(--font-display)', color: 'var(--db-text)', fontSize: 'clamp(1.25rem, 3vw, 1.5rem)', fontWeight: 400, letterSpacing: '0.06em', margin: 0 }}>{company.name || s.untitled}</h1>
       </div>
 
@@ -301,7 +301,7 @@ export default function CompanyPage({ params }: { params: Promise<{ companyId: s
                   </p>
                   <div style={{ display: 'flex', gap: '0.5rem' }}>
                     <button onClick={() => openEditExperience(e)} style={{ background: 'transparent', border: '1px solid var(--db-border-subtle)', borderRadius: '4px', color: 'var(--db-text-faint)', fontSize: '0.6875rem', fontFamily: 'var(--font-sans)', padding: '4px 10px', cursor: 'pointer' }}>{s.edit}</button>
-                    <button onClick={() => setToDeleteExp(e)} style={{ background: 'transparent', border: '1px solid rgba(224,112,112,0.2)', borderRadius: '4px', color: 'rgba(224,112,112,0.7)', fontSize: '0.6875rem', fontFamily: 'var(--font-sans)', padding: '4px 10px', cursor: 'pointer' }}>{s.del}</button>
+                    <button onClick={() => setToDeleteExp(e)} style={{ background: 'transparent', border: '1px solid rgba(224,112,112,0.2)', borderRadius: '4px', color: 'var(--db-alert)', fontSize: '0.6875rem', fontFamily: 'var(--font-sans)', padding: '4px 10px', cursor: 'pointer' }}>{s.del}</button>
                   </div>
                   </div>
                 </div>

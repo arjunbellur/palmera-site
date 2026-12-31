@@ -27,7 +27,7 @@ export function EventCard({ e, locale, first = false, checkout }: { e: WebEvent;
       )}
       <div>
         <p style={{ ...mono, color: '#BB9332', margin: 0 }}>{e.business}</p>
-        <H style={{ fontFamily: 'var(--font-serif)', fontSize: 'clamp(1.75rem, 3.4vw, 2.75rem)', fontWeight: 500, lineHeight: 1.12, color: '#F5E8D2', margin: '0.5rem 0 0.75rem', textWrap: 'balance' }}>{e.title}</H>
+        <H style={{ fontFamily: 'var(--font-serif)', fontSize: 'clamp(1.75rem, 3.4vw, 2.75rem)', fontWeight: 500, lineHeight: 1.12, color: '#F5E8D2', margin: '0.5rem 0 0.75rem', textWrap: 'balance' }}>{(locale === 'fr' && e.titleFr) || e.title}</H>
         <p style={{ fontFamily: 'var(--font-sans)', color: '#DACAB3', fontSize: '1rem', lineHeight: 1.5, margin: 0 }}>{when}{e.place ? <><br />{e.place}</> : null}</p>
         {(e.womenOnly || e.minAge) && (
           <p style={{ display: 'flex', gap: '0.5rem', margin: '0.875rem 0 0' }}>
@@ -40,8 +40,8 @@ export function EventCard({ e, locale, first = false, checkout }: { e: WebEvent;
           {e.options.length === 0 && <li style={{ ...mono, color: '#DACAB3' }}>{e.ended ? s.ended : s.none}</li>}
           {e.options.map((o) => (
             <li key={o.id} style={{ display: 'flex', alignItems: 'center', gap: '0.75rem 1rem', padding: '0.75rem 0', borderTop: '1px solid rgba(245,232,210,0.16)' }}>
-              <span style={{ flex: 1, minWidth: 0, fontFamily: 'var(--font-sans)', color: '#F5E8D2', fontSize: '1rem', lineHeight: 1.35 }}>{o.name}<span style={{ display: 'block', color: '#DACAB3', fontSize: '0.875rem', fontVariantNumeric: 'tabular-nums' }}>{o.price > 0 ? price(o.price) : s.free}</span></span>
-              <a href={payHere ? `/events/${e.id}` : `https://palmera.web.app/e/${e.id}?o=${o.id}&q=1`} aria-label={`${s.book}: ${o.name}`} style={{ ...mono, flexShrink: 0, background: '#BB9332', color: '#0A1328', padding: '0.75rem 1.125rem', borderRadius: '0.375rem', textDecoration: 'none' }}>{s.book}</a>
+              <span style={{ flex: 1, minWidth: 0, fontFamily: 'var(--font-sans)', color: '#F5E8D2', fontSize: '1rem', lineHeight: 1.35 }}>{(locale === 'fr' && o.nameFr) || o.name}<span style={{ display: 'block', color: '#DACAB3', fontSize: '0.875rem', fontVariantNumeric: 'tabular-nums' }}>{o.price > 0 ? price(o.price) : s.free}</span></span>
+              <a href={payHere ? `/events/${e.id}` : `https://palmera.web.app/e/${e.id}?o=${o.id}&q=1`} aria-label={`${s.book}: ${(locale === 'fr' && o.nameFr) || o.name}`} style={{ ...mono, flexShrink: 0, background: '#BB9332', color: '#0A1328', padding: '0.75rem 1.125rem', borderRadius: '0.375rem', textDecoration: 'none' }}>{s.book}</a>
             </li>
           ))}
         </ul>}

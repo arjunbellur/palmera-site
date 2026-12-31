@@ -277,7 +277,7 @@ function Shell({ children }: { children: React.ReactNode }) {
   const initial = (company?.name || '?').trim().charAt(0).toUpperCase()
 
   const LocaleToggle = (
-    <div role="group" aria-label="Language" data-tour="locale" style={{ display: 'flex', border: '1px solid var(--pf-border)', borderRadius: '10px', overflow: 'hidden', height: '40px' }}>
+    <div role="group" aria-label={locale === 'fr' ? 'Langue' : 'Language'} data-tour="locale" style={{ display: 'flex', border: '1px solid var(--pf-border)', borderRadius: '10px', overflow: 'hidden', height: '40px' }}>
       {(['fr', 'en'] as const).map(l => (
         <button key={l} onClick={() => setLocale(l)} aria-pressed={locale === l} style={{ padding: '0 12px', minWidth: '40px', background: locale === l ? 'var(--pf-card)' : 'transparent', border: 'none', color: locale === l ? 'var(--pf-gold)' : 'var(--pf-faint)', fontFamily: 'var(--font-sans)', fontSize: '11px', letterSpacing: '0.06em', cursor: 'pointer' }}>{l.toUpperCase()}</button>
       ))}
@@ -344,11 +344,11 @@ function Shell({ children }: { children: React.ReactNode }) {
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexDirection: collapsed ? 'column' : 'row', justifyContent: 'space-between' }}>
                 {!collapsed && LocaleToggle}
                 <div style={{ display: 'flex', gap: '8px', flexDirection: collapsed ? 'column' : 'row' }}>
-                  <IconButton onClick={toggleTheme} label="Toggle theme" tone="gold">{theme === 'dark' ? <Moon size={16} strokeWidth={1.75} /> : <Sun size={16} strokeWidth={1.75} />}</IconButton>
+                  <IconButton onClick={toggleTheme} label={L('theme_toggle')} tone="gold">{theme === 'dark' ? <Moon size={16} strokeWidth={1.75} /> : <Sun size={16} strokeWidth={1.75} />}</IconButton>
                   <IconButton onClick={signOut} label={L('signout')}><LogOut size={16} strokeWidth={1.75} /></IconButton>
                 </div>
               </div>
-              <button onClick={toggleNav} aria-label={collapsed ? 'Expand navigation' : 'Collapse navigation'}
+              <button onClick={toggleNav} aria-label={L(collapsed ? 'nav_expand' : 'nav_collapse')}
                 style={{ width: collapsed ? '40px' : '100%', height: '40px', padding: 0, borderRadius: '10px', border: '1px solid var(--pf-border)', background: 'transparent', color: 'var(--pf-faint)', cursor: 'pointer', lineHeight: 0 }}>
                 <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: '100%', height: '100%', lineHeight: 0 }}>{collapsed ? <PanelLeftOpen size={15} strokeWidth={1.75} /> : <PanelLeftClose size={15} strokeWidth={1.75} />}</span>
               </button>
@@ -366,7 +366,7 @@ function Shell({ children }: { children: React.ReactNode }) {
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                 {LocaleToggle}
                 <BugReport locale={locale} companyId={selected?.id} role={role} variant="icon" />
-                <IconButton onClick={toggleTheme} label="Toggle theme" tone="gold">{theme === 'dark' ? <Moon size={16} strokeWidth={1.75} /> : <Sun size={16} strokeWidth={1.75} />}</IconButton>
+                <IconButton onClick={toggleTheme} label={L('theme_toggle')} tone="gold">{theme === 'dark' ? <Moon size={16} strokeWidth={1.75} /> : <Sun size={16} strokeWidth={1.75} />}</IconButton>
                 <IconButton onClick={signOut} label={L('signout')}><LogOut size={16} strokeWidth={1.75} /></IconButton>
               </div>
             </header>

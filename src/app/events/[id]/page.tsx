@@ -16,7 +16,8 @@ const getWebEvents = cache(readWebEvents) // once per visit
 type Props = { params: Promise<{ id: string }> }
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const e = findWebEvent(await getWebEvents(), decodeURIComponent((await params).id))
-  return e ? { title: `${e.title} · Palmera`, openGraph: { title: e.title, description: [e.business, e.place].filter(Boolean).join(' · '), ...(e.photo || e.image ? { images: [e.photo || e.image] } : {}) } } : {}
+  const title = e ? ((await getLocale()) !== 'en' && e.titleFr) || e.title : ''
+  return e ? { title: `${title} · Palmera`, openGraph: { title, description: [e.business, e.place].filter(Boolean).join(' · '), ...(e.photo || e.image ? { images: [e.photo || e.image] } : {}) } } : {}
 }
 export default async function EventPage({ params }: Props) {
   const e = findWebEvent(await getWebEvents(), decodeURIComponent((await params).id))

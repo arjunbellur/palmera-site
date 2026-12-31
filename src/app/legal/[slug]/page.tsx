@@ -5,6 +5,7 @@
 import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import Link from 'next/link'
+import Say from '@/components/Say'
 
 import terms from '@/content/legal/terms.json'
 import privacy from '@/content/legal/privacy.json'
@@ -49,7 +50,7 @@ export default async function LegalPage({ params }: { params: Promise<{ slug: st
           <img src="/images/brand/palmera-palm-192.png" alt="" width={30} height={30} style={{ objectFit: 'contain' }} />
           <span style={{ fontFamily: 'var(--font-serif)', color: dark, fontSize: '1rem', letterSpacing: '0.12em' }}>PALMERA</span>
         </Link>
-        <Link href="/" style={{ fontFamily: 'var(--font-mono)', fontSize: '0.75rem', color: 'var(--ink-quiet)', textDecoration: 'none', letterSpacing: '0.08em', textTransform: 'uppercase' }}>← Home</Link>
+        <Link href="/" style={{ fontFamily: 'var(--font-mono)', fontSize: '0.75rem', color: 'var(--ink-quiet)', textDecoration: 'none', letterSpacing: '0.08em', textTransform: 'uppercase' }}><Say fr="← Accueil" en="← Home" /></Link>
       </header>
 
       <main style={{ maxWidth: '50rem', margin: '0 auto', padding: '3rem clamp(1.5rem,4.5vw,2.5rem) 4rem' }}>
@@ -77,7 +78,7 @@ export default async function LegalPage({ params }: { params: Promise<{ slug: st
 
         {/* Sibling policies */}
         <div style={{ borderTop: '1px solid rgba(10,19,40,0.14)', marginTop: '3.5rem', paddingTop: '1.75rem' }}>
-          <p style={{ fontFamily: 'var(--font-mono)', fontSize: '0.75rem', letterSpacing: '0.1em', textTransform: 'uppercase', color: 'var(--ink-quiet)', margin: '0 0 0.875rem' }}>Palmera policies</p>
+          <p style={{ fontFamily: 'var(--font-mono)', fontSize: '0.75rem', letterSpacing: '0.1em', textTransform: 'uppercase', color: 'var(--ink-quiet)', margin: '0 0 0.875rem' }}><Say fr="Conditions et politiques" en="Palmera policies" /></p>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem 1.5rem' }}>
             {Object.entries(DOCS).filter(([s]) => s !== slug).map(([s, d]) => (
               <Link key={s} href={`/legal/${s}`} style={{ fontFamily: 'var(--font-mono)', fontSize: '0.75rem', color: 'var(--ink-quiet)', textDecoration: 'underline', textUnderlineOffset: '3px', letterSpacing: '0.03em' }}>

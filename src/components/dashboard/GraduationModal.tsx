@@ -52,7 +52,7 @@ export default function GraduationModal({ companyName, onEnter }: { companyName:
       }}>
         <div style={{ fontSize: '1.75rem', color: 'var(--db-gold)', marginBottom: '1rem' }}>✦</div>
 
-        <p style={{ fontFamily: 'var(--font-sans)', color: 'rgba(190,154,86,0.85)', fontSize: '0.6875rem', letterSpacing: '0.16em', textTransform: 'uppercase', margin: '0 0 0.75rem' }}>
+        <p style={{ fontFamily: 'var(--font-sans)', color: 'var(--pf-gold)', fontSize: '0.6875rem', letterSpacing: '0.16em', textTransform: 'uppercase', margin: '0 0 0.75rem' }}>
           {s.eyebrow}
         </p>
         <h2 style={{ fontFamily: 'var(--font-display)', color: 'var(--db-text)', fontSize: 'clamp(1.375rem, 4vw, 1.75rem)', fontWeight: 400, letterSpacing: '0.04em', margin: '0 0 0.875rem', lineHeight: 1.3 }}>

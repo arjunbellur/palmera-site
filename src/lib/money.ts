@@ -33,7 +33,7 @@ export function toDate(value: unknown): Date | null {
 }
 
 /** A Firestore Timestamp, a JS Date, or an ISO string → a short readable date. */
-export function formatDate(value: unknown, withTime = false): string {
+export function formatDate(value: unknown, withTime = false, locale: 'fr' | 'en' = 'en'): string {
   if (!value) return '—'
   let d: Date
   if (typeof value === 'object' && value !== null && 'toDate' in value && typeof (value as { toDate: unknown }).toDate === 'function') {
@@ -42,7 +42,7 @@ export function formatDate(value: unknown, withTime = false): string {
     d = new Date(value as string | number | Date)
   }
   if (isNaN(d.getTime())) return '—'
-  return d.toLocaleDateString('en-GB', {
+  return d.toLocaleDateString(locale === 'fr' ? 'fr-FR' : 'en-GB', {
     day: 'numeric', month: 'short', year: 'numeric',
     ...(withTime ? { hour: '2-digit', minute: '2-digit' } : {}),
   })
