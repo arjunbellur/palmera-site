@@ -69,6 +69,20 @@ day) is the backstop keyed on missing `notified.*` stamps, and sends the
 time-based mails (12h partner reminder, member day-before reminder).
 
 ## Rules sync log
+- 2026-12-31 ⚠ **What the dashboard needs from the apps and the server, all in one place (Samson, evening).** The full list with the reasons is in the document Arjun sent on Dec 31; this is the contract. No rules or index change.
+  - **Pushes that open a listing (97, 112), server only**: `onPushRequestCreated` and `sendScheduledPushes` should also pass `expId: d.experienceId` and `expStableId: p3StableIds(d.experienceId).ios` to `createNotification`. Both apps route on `exp_id` / `exp_stable_id`.
+  - **Pushes that arrive twice (98)**: send once per phone token, not once per account. The dashboard now asks before it sends the same message, or the same listing within 30 minutes, to people who already got it (`src/lib/push-repeat.ts`).
+  - **A ticket bought with Add to my booking**: please write **NEW `event_orders.items[].isTicket: true`** when the option's group has `kind: 'tickets'`, and show it with the tickets, with its own QR code. Do not raise `guestCount`: the dashboard already counts it as a person.
+  - **Website bookings (`source: 'web'`) in every refund path**: `customerId` is null and `webPaymentId` points to `web_payments/{id}`. The payment to refund is `payment` on the booking. Stripe metadata: `{ kind: 'web_pay', paymentId }`. `pawapay_payments`: `role: 'web'`, `webPaymentId`. When no payer can be found for a paid booking, set `refundNeedsReview: true`.
+  - **Automatic refund retry**: keep trying for 48 hours, and do not use up an attempt while the payout wallet is too low.
+  - **`refund_retries` (113), simpler than below**: when `queued`, set `sending` in a transaction and run your existing ledger refund with your own refund ID; write it back as `refundId`. `done` / `failed` only when the provider confirms. Then set `admin_settings/refunds.retryLive`.
+  - **Refunds closed by hand**: the automatic retry should skip card payments that carry `payment.refundManual` or `copayRefundManual.{uid}`. pawaPay refunds are closed only by pawaPay.
+  - **Money owed to partners (110)**: write `commissionRate`, `commissionAmount`, `payoutAmount` on paid `event_orders`, as on a booking; `payouts` and `ledger` when a partner is paid; `payout_requests` for Cash out.
+  - **`table_holds` blocked by hand (83)**: the dashboard may write `{ expId, optionId, night, number, bookingId: 'manual', uid: '', blocked: true, note, by, at }` with your id formula and `at` = the day after that night. `p29HoldLive` already reads it as taken. Please keep that rule, and do not delete these.
+  - **PROPOSED `event_orders.payers[]` (62)**: `{ uid, name, amount, status: 'paid' | 'unpaid', paidAt }`, to split an Add to my booking order.
+  - **NEW `discount_codes/{companyId}__{CODE}` (69)**: `companyId, code, kind ('percent' | 'amount'), value, experienceIds|null, optionIds|null, maxUses|null, uses, expiresAt|null, memberUids|null, active`. Priced and counted by the server only; `discount { code, amountXof }` on the booking. Hidden from businesses until **`admin_settings/discounts.live`** is true.
+  - **NEW `reviews.hiddenPhotos[]` (54)**: photo addresses Palmera has hidden. Please do not show them.
+  - **`shownOn: 'website'`** must also be skipped by `onListingPublishedFollowers`.
 - 2026-12-31 ⚠ **Reservations, numbers, refunds, money and pushes (Arjun, Jordan's 90, 93, 99, 105, 106, 107, 110, 113).** No rules or index change.
   - **PROPOSED `bookings.ticketHolders[]`**, written by the app's server, read by the dashboard already: `{ ticketId, seat, optionId, optionName, uid|null, name|null, phone|null, paidByUid, paidByName, qrVersion, scannedAt|null, assignedAt }`. `seat` is the id its QR carries today.
   - **`bookings.source`**: `'web'` on website bookings; missing means the app. The WhatsApp alert and the dashboard now say which.
@@ -130,7 +144,7 @@ time-based mails (12h partner reminder, member day-before reminder).
   - The AI connector no longer recreates options when it edits a listing: an option with the same name keeps its document id (checkout links, QR codes) and its settings.
   - Partner Home and Earnings show what is held, what is due and by when, from your `payoutTimeline`. The 1st and 16th are gone. The standard agreement is now `v2.1-2026-12` (section 6 and new section 12A).
   - **`options.bottleUpgrades`: not in the editor yet, on purpose.** Guests would see the extra but not be charged. Tell us when the server prices it and we add the input the same day.
-  - Blocking a table by hand and a night view need a way to write and read `table_holds` from here: please add an admin and owner call.
+  - Blocking a table by hand and a night view need a way to write and read `table_holds` from here: please add an admin and owner call. (Solved Dec 31: see `table_holds` at the top of this log.)
   - The new logo files are in `public/images/brand/`.
 - 2026-12-23 ⚠ **Apps and server, Jordan's Dec 22 list (89 to 93, Samson's side).** No rules change.
   - **Commission (89):** checked live. New bookings get the saved rate (Yuma Dec 22: 11.8%, source business). A zero rate (Palmera Nights) is accepted, not replaced by 12%. The five older paid bookings still carry 10% (La Base #17, The Bashment, two Palmera Nights, Yuma 105 000); Samson decides on correcting them.

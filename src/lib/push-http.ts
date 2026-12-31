@@ -2,12 +2,13 @@
 // partner route (one business the partner owns).
 import { NextRequest, NextResponse } from 'next/server'
 import { audienceSize, interestsLive, membersFor, readInterest } from '@/lib/push-interests'
-import { PushError, cancelPush, followersOf, guestCount, listPushes, requestPush, scheduledLive, setScheduledLive } from '@/lib/push-requests'
+import { PushError, PushRepeat, cancelPush, followersOf, guestCount, listPushes, requestPush, scheduledLive, setScheduledLive } from '@/lib/push-requests'
 
 /** `companyId: null` = an admin writing to the whole app. */
 export interface PushCaller { by: string; admin: boolean; owns: (companyId: string) => Promise<boolean> }
 const fail = (status: number, error: string) => NextResponse.json({ ok: false, error }, { status })
 const caught = (e: unknown) => {
+  if (e instanceof PushRepeat) return NextResponse.json({ ok: false, error: 'Some of these members already got this message.', repeat: e.push }, { status: 409 })
   if (e instanceof PushError) return fail(e.status, e.message.charAt(0).toUpperCase() + e.message.slice(1))
   console.error('push request failed:', e); return fail(500, 'That did not work. Please try again.')
 }
@@ -41,6 +42,6 @@ export async function pushPost(req: NextRequest, who: (r: NextRequest) => Promis
       return NextResponse.json({ ok: true, size: b.audience === 'interest' ? (interest ? (await membersFor(interest)).length : 0) : await audienceSize(String(b.audience ?? '')) })
     }
     if (b.action === 'cancel') return NextResponse.json({ ok: true, push: await cancelPush({ pushId: String(b.pushId ?? ''), by: caller.by, companyId }) })
-    return NextResponse.json({ ok: true, push: await requestPush({ by: caller.by, companyId, audience: b.audience, title: b.title, body: b.body, titleEn: b.titleEn, titleFr: b.titleFr, bodyEn: b.bodyEn, bodyFr: b.bodyFr, experienceId: b.experienceId, sendAt: b.sendAt, interest: b.interest, admin: caller.admin }) })
+    return NextResponse.json({ ok: true, push: await requestPush({ by: caller.by, companyId, audience: b.audience, title: b.title, body: b.body, titleEn: b.titleEn, titleFr: b.titleFr, bodyEn: b.bodyEn, bodyFr: b.bodyFr, experienceId: b.experienceId, sendAt: b.sendAt, interest: b.interest, admin: caller.admin, again: b.again === true }) })
   } catch (e) { return caught(e) }
 }

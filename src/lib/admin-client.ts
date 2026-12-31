@@ -11,6 +11,6 @@ export async function adminApi<T = Record<string, unknown>>(method: 'GET' | 'POS
     body: body ? JSON.stringify(body) : undefined,
   })
   const data = await res.json().catch(() => null) as ({ ok?: boolean; error?: string } & T) | null
-  if (!res.ok || !data?.ok) throw new Error(data?.error || 'That did not work. Please try again.')
+  if (!res.ok || !data?.ok) throw Object.assign(new Error(data?.error || 'That did not work. Please try again.'), { data })
   return data
 }
