@@ -181,7 +181,12 @@ export async function stopInvites(token: unknown): Promise<boolean> {
   const t = String(token ?? '')
   if (!/^[a-f0-9]{48}$/.test(t)) return false
   const s = await INVITES().where('token', '==', t).limit(1).get()
-  if (s.empty) return false
-  await STOPS().doc(String(s.docs[0].data().emailHash)).set({ at: new Date() })
+  if (!s.empty) { await STOPS().doc(String(s.docs[0].data().emailHash)).set({ at: new Date() }); return true }
+  // An invite a business sent to its own client (client-lists.ts): one stop
+  // covers both kinds.
+  const c = await adminDb().collection('client_invites').where('token', '==', t).limit(1).get()
+  const emailHash = c.empty ? '' : String(c.docs[0].data().emailHash || '')
+  if (!emailHash) return false
+  await STOPS().doc(emailHash).set({ at: new Date() })
   return true
 }

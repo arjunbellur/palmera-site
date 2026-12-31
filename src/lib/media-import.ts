@@ -137,6 +137,10 @@ export async function importMenu(url: string, ownerUid: string, listingId: strin
   return { url: stored, kind: isPdf ? 'pdf' : 'image' }
 }
 
+/** The bytes behind a link a chat app made for an attached file, under the
+ *  same rules as any other link. What they are is checked by the caller. */
+export const fetchFile = async (url: string, maxBytes: number): Promise<Buffer> => (await safeGet(url, maxBytes, 'application/pdf,image/*')).buf
+
 /** The photo addresses a web page shows: its share image first, then its
  *  images in page order. Addresses only: nothing is copied. */
 export async function photosOnPage(pageUrl: string): Promise<{ page: string; photos: string[] }> {

@@ -489,3 +489,25 @@ export const appInvite = (step: InviteStep, c: InviteCtx): Rendered => {
 </div>`,
   }
 }
+
+// ── a business inviting its own clients (Jordan, #70) ───────────────────────
+export interface ClientInviteCtx { business: string; listing: string; start: Date | null; name: string; lang: MailLang; message: string; /** Sold on the website: no app needed. */ onWeb: boolean; link: string; stopUrl: string }
+export const clientInvite = (c: ClientInviteCtx): Rendered => {
+  const l = c.lang, steps = c.onWeb
+    ? T(l, 'Ouvre la page|Choisis ton ticket ou ta table|Paie|Montre ton QR code à l’entrée', 'Open the page|Choose your ticket or table|Pay|Show your QR code at the door')
+    : T(l, 'Ouvre le lien|Télécharge l’app Palmera|Choisis ta date|Réserve', 'Open the link|Download the Palmera app|Choose your date|Book')
+  return {
+    subject: subj(T(l, `${c.business} : réserve sur Palmera`, `${c.business}: book on Palmera`)),
+    html: `
+<div lang="${l}" style="font-family:Georgia,serif;max-width:520px;margin:0 auto;padding:24px;background:#F2E8D4">
+  <img src="${SITE}/images/brand/palmera-light-240.png" alt="Palmera" width="72" height="72" style="display:block;margin:0 0 14px" />
+  <h2 style="color:#2a2119;font-weight:500">${esc(c.business)}</h2>
+  ${p(T(l, `Salut${c.name ? ` ${esc(c.name)}` : ''},`, `Hi${c.name ? ` ${esc(c.name)}` : ''},`))}
+  ${c.message ? p(esc(c.message)) : ''}
+  ${p(`<strong>${esc(c.listing)}</strong>${c.start ? `<br />${esc(dayOf(c.start, l))}` : ''}`)}
+  <ol style="color:#2a2119;font-size:14px;line-height:1.7;padding-left:20px">${steps.split('|').map((s) => `<li>${esc(s)}</li>`).join('')}</ol>
+  ${button(esc(c.link), T(l, 'Réserver', 'Book'))}
+  <p style="margin:26px 0 0;font-family:Arial,sans-serif;font-size:12px;color:#6b6455">${esc(T(l, `Tu reçois cet e-mail parce que tu es client de ${c.business}.`, `You get this email because you are a client of ${c.business}.`))}<br /><a href="${esc(c.stopUrl)}" style="color:#6b6455">${T(l, 'Se désabonner', 'Unsubscribe')}</a></p>
+</div>`,
+  }
+}

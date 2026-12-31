@@ -11,7 +11,7 @@ import type { ToolDef } from './tools'
 export const BUSINESS_TOOLS: ReadonlySet<string> = new Set([
   'business_overview', 'listing_options', 'list_listings', 'get_listing', 'create_listing', 'update_listing',
   'set_listing_media', 'set_listing_menu', 'set_listing_status', 'find_place', 'find_photos_on_page',
-  'create_upload_link', 'get_uploads', 'list_bookings',
+  'create_upload_link', 'save_chat_files', 'get_uploads', 'list_bookings',
 ])
 export const BUSINESS_INSTRUCTIONS = [
   'Palmera is a group-booking app for experiences in Senegal. This connection belongs to ONE business and reaches only that business: its listings and its reservations.',
