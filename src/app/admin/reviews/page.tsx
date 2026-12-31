@@ -2,6 +2,7 @@
 // Admin: every review on Palmera, newest first. Only the super admin is
 // shown Delete, and only their request is accepted (api/admin/reviews).
 import { useEffect, useState } from 'react'
+import { useRouter } from 'next/navigation'
 import { Star } from 'lucide-react'
 import { adminApi } from '@/lib/admin-client'
 import type { ReviewRow } from '@/lib/reviews'
@@ -12,6 +13,7 @@ const small: React.CSSProperties = { fontFamily: 'var(--font-sans)', fontSize: '
 const NONE = '-'
 
 export default function AdminReviews() {
+  const router = useRouter()
   const [rows, setRows] = useState<ReviewRow[] | null>(null)
   const [canDelete, setCanDelete] = useState(false)
   const [error, setError] = useState('')
@@ -33,7 +35,7 @@ export default function AdminReviews() {
   const field: React.CSSProperties = { ...inputStyle, width: 'auto' }
   return (
     <div className="pf-in" style={{ maxWidth: '860px' }}>
-      <ScreenHeader title="Reviews" />
+      <ScreenHeader title="Reviews" aside={<GhostButton onClick={() => router.push('/admin/reviews/photos')}>Guest photos</GhostButton>} />
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', alignItems: 'center', marginBottom: '16px' }}>
         <select aria-label="Business" value={biz} onChange={(e) => setBiz(e.target.value)} style={{ ...field, maxWidth: '16rem' }}>
           <option value="">All businesses</option>

@@ -7,6 +7,7 @@
 // Listings are written with the Admin SDK in exactly the shape the partner
 // editor saves (see ./listing.ts). Members' contact details never leave here:
 // bookings come back with a first name only.
+import { addToGallery } from '@/lib/listing-gallery'
 import { FieldValue } from 'firebase-admin/firestore'
 import { adminDb } from '@/lib/firebase-admin'
 import type { CancellationTier, Experience, Option } from '@/lib/schema'
@@ -690,15 +691,14 @@ export const TOOLS: ToolDef[] = [
         if (img && !gallery.includes(img)) gallery = [img, ...gallery]
         img = newMain
       }
-      gallery = [...gallery, ...added.filter((u) => !gallery.includes(u) && u !== img)]
-      const dropped = gallery.slice(12)
-      gallery = gallery.slice(0, 12)
+      const full = addToGallery(gallery, added, img)
+      gallery = full.gallery
       const changedSomething = img !== (e.img || '') || JSON.stringify(gallery) !== JSON.stringify(stored)
       if (changedSomething) {
         await ref.update({ img, gallery, needsReview: [...(!img ? ['photos'] : []), ...(!e.mapsLink ? ['coords'] : [])], updatedAt: FieldValue.serverTimestamp() })
         await logAudit(key, 'set_listing_media', { listingId: id, main: !!newMain, added: added.length, reordered: !!order }, { ok: true, summary: `Photos on "${e.title}" (${e.status}): ${[newMain && 'main photo set', added.length && `${added.length} added`, order && 'gallery reordered'].filter(Boolean).join(', ') || 'no change'}`, targetId: id })
       }
-      return { saved: changedSomething, listingId: id, main: img || null, gallery, notCopied: failed, ...(dropped.length ? { leftOutBecauseGalleryIsFull: dropped.length } : {}),
+      return { saved: changedSomething, listingId: id, main: img || null, gallery, notCopied: failed, ...(full.dropped ? { leftOutBecauseGalleryIsFull: full.dropped } : {}),
         stillNeededToPublish: publishBlockers({ ...e, img } as Partial<Experience>), usedStoredLinks: [main, ...adds].filter((u) => u && isOwnMedia(u)).length }
     },
   },

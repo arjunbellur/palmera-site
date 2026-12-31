@@ -4,6 +4,7 @@ import { ref, uploadBytesResumable, getDownloadURL } from 'firebase/storage'
 import { storage, auth } from '@/lib/firebase'
 import { useLocale } from '@/lib/use-locale'
 import { uploadErrorText } from '@/lib/upload-errors'
+import { LISTING_GALLERY_MAX, isVideoUrl } from '@/lib/listing-gallery'
 
 const GSTR = {
   fr: { uploading: 'Envoi de', add: 'Ajouter des photos', addMedia: 'Photos ou vidéos', multi: 'Sélection multiple possible', reorder: 'Glissez les photos pour changer leur ordre — les premières comptent le plus', tooBig: 'Vidéo trop lourde (100 Mo max)' },
@@ -23,16 +24,13 @@ interface GalleryUploadProps {
   allowVideo?: boolean
 }
 
-/** A video by its file type (the app uses the same test). */
-export const isVideoUrl = (url: string) => /\.(mp4|mov|m4v|webm)$/i.test(decodeURIComponent(url.split('?')[0]))
-
 /**
  * Multi-select gallery uploader. Lets a partner pick several photos at once,
  * uploads them to Storage, and stores the result as an array (mirrors the
  * customer app's experiences.gallery). Drag a tile onto another to reorder —
  * the array order IS the order guests see (Jordan: first photos convert).
  */
-export default function GalleryUpload({ uid, value, onChange, max = 12, onPromote, promoteLabel, allowVideo }: GalleryUploadProps) {
+export default function GalleryUpload({ uid, value, onChange, max = LISTING_GALLERY_MAX, onPromote, promoteLabel, allowVideo }: GalleryUploadProps) {
   const locale = useLocale()
   const gs = GSTR[locale]
   const [error, setError] = useState('')

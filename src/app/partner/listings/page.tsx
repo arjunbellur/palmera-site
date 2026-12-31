@@ -1,6 +1,7 @@
 'use client'
 import { confirmGoLive } from '@/lib/publish-warning'
 import { useState } from 'react'
+import { useRouter } from 'next/navigation'
 import { useSWRLite } from '@/lib/swr-lite'
 import { usePartner } from '../PartnerContext'
 import { t } from '../i18n'
@@ -11,7 +12,7 @@ import {
 import ConfirmDialog from '@/components/dashboard/ConfirmDialog'
 import type { Experience, ExperienceStatus, Option, OptionGroup } from '@/lib/schema'
 import { formatAmount } from '@/lib/money'
-import { ScreenHeader, EmptyState, PrimaryButton, Skeleton, card, cardShape, eyebrow, Chip, SearchInput, type Tone } from '@/components/partner/ui'
+import { ScreenHeader, EmptyState, GhostButton, PrimaryButton, Skeleton, card, cardShape, eyebrow, Chip, SearchInput, type Tone } from '@/components/partner/ui'
 import dynamic from 'next/dynamic'
 const ExperienceModal = dynamic(() => import('@/components/dashboard/ExperienceModal'), { ssr: false })
 import { LayoutGrid, Eye, Copy, X } from 'lucide-react'
@@ -28,6 +29,7 @@ const STATUS: Record<ExperienceStatus, { key: string; tone: Tone }> = {
 }
 
 export default function ListingsScreen() {
+  const router = useRouter()
   const { uid, company, locale } = usePartner()
   const L = (k: string) => t(locale, k)
   const [showModal, setShowModal] = useState(false)
@@ -192,6 +194,7 @@ export default function ListingsScreen() {
         </div>
         <div style={{ display: 'flex', gap: '10px', alignItems: 'center', flexWrap: 'wrap' }}>
           <SearchInput value={q} onChange={setQ} placeholder={L('search_listings')} />
+          <GhostButton onClick={() => router.push('/partner/listings/photos')}>{L('guest_photos')}</GhostButton>
           <PrimaryButton onClick={openNew}>+ {L('new_listing')}</PrimaryButton>
         </div>
       </div>
