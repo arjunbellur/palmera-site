@@ -69,6 +69,12 @@ day) is the backstop keyed on missing `notified.*` stamps, and sends the
 time-based mails (12h partner reminder, member day-before reminder).
 
 ## Rules sync log
+- 2026-12-31 ⚠ **Listings: where they show, past events, New on Palmera (Arjun, Jordan's 88, 103, 109, 111).** No rules or index change.
+  - **NEW `experiences.shownOn`**: `'app' | 'website' | 'both'` or missing (= as today), saved together with `webCheckout`. **The apps must hide `'website'`** from home, search, map, category lists, the business page and every automatic push.
+  - **Past one-time events come off by themselves**: at 12:00 noon Dakar on the day they end, or at their end if that is later. We set `status: 'unpublished'`, `active: false` and **NEW `experiences.takenDownAt`**. **NEW `experiences.takedownSkippedAt`** = the takedown time a person overrode by publishing again. Please hide on the phone by the same rule, unless `takedownSkippedAt` equals that time. Tickets, QR codes, Calendar and booking details must open without the listing. Please send no "new listing" push when one is published again.
+  - **NEW `config/newOnPalmera.picks`**: `[{ companyId, from, until, since }]`, array order = the order to show. `from` and `until` are `YYYY-MM-DD` or null, Dakar time, both days included. Skip businesses with nothing live; hide the row when empty. `since` is for "joined X days ago".
+  - **NEW `config/featured.picks[<area>]`**: `[{ experienceId, from, until }]`. `config/featured.byCity` still holds the one showing now, so the apps change nothing.
+- 2026-12-31 **Agreements and website emails (Arjun, Jordan's 108, 112, 114).** Nothing for the apps. No rules change; new server-only collections `standard_agreement`, `agreement_amendments`, `app_invites`, `app_invite_stops`. `signoff.agreementVersion` can now be `v2.2-2026-12` or start with `std-`. Emails to website guests are off until an admin turns them on, and stop once `customerId` is set on the booking.
 - 2026-12-29 **New subcollection `companies/{companyId}/activity` (Arjun, Jordan's Dec 24 to 28 list: 91).** The team activity log. Written and read only by the dashboard's server; no client access, no rules change. The apps have nothing to do.
 - 2026-12-29 ⚠ **Website photo, website-only switch, commission at cash-out (Arjun, Jordan's Dec 24 to 28 list: 95, 101, 102).** No rules change. The apps have nothing to do for the first two.
   - **NEW `experiences.webPhoto`, `experiences.webPhotoPhone`** (URL or null): photos for palmeraexp.com only. **Please never show them in the apps**; the apps keep `img`.
