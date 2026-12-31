@@ -24,7 +24,7 @@ import { bookingSource, sourceLabel, sourceLine, type BookingSource } from '@/li
 import { guestLabel, partyCells } from '@/lib/party'
 import { PartyList, fetchParties, useParties } from '@/components/partner/PartyList'
 import ReservationCard from '@/components/partner/ReservationCard'
-import { formatAmount, formatDate } from '@/lib/money'
+import { formatAmount, formatDate as dateText } from '@/lib/money'
 import { Clock } from 'lucide-react'
 
 type Filter = 'all' | 'action' | 'upcoming' | 'done' | 'cancelled' | 'noshow'
@@ -36,6 +36,7 @@ export default function ReservationsScreen() {
   // Every listing, live or not: a past event comes off by itself (Dec 29 #109).
   useEffect(() => { if (!company?.id) return; const id = company.id; getExperiencesByCompany(company.providerId, id).catch(() => getPublishedExperiencesByCompany(id)).then((x) => setEnds(eventEnds(x))).catch(() => {}) }, [company?.id, company?.providerId])
   const L = (k: string) => t(locale, k)
+  const formatDate = (v: unknown, withTime = false) => dateText(v, withTime, locale === 'fr' ? 'fr' : 'en')
   // Jordan: the page must OPEN on what's coming next, past excluded.
   const [filter, setFilter] = useState<Filter>('upcoming')
   const [source, setSource] = useState<'' | BookingSource>('')
@@ -374,9 +375,9 @@ export default function ReservationsScreen() {
             <>
               <div className="pf-glass" style={{ borderRadius: '16px', padding: '16px 14px', marginBottom: '16px' }}>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '12px', padding: '0 4px' }}>
-                  <button onClick={() => shiftMonth(-1)} aria-label="Previous month" style={{ width: '30px', height: '30px', borderRadius: '8px', border: '1px solid var(--pf-border)', background: 'transparent', color: 'var(--pf-gold)', cursor: 'pointer' }}>‹</button>
+                  <button onClick={() => shiftMonth(-1)} aria-label={L('month_prev')} style={{ width: '30px', height: '30px', borderRadius: '8px', border: '1px solid var(--pf-border)', background: 'transparent', color: 'var(--pf-gold)', cursor: 'pointer' }}>‹</button>
                   <span style={{ fontFamily: 'var(--font-display)', color: 'var(--pf-head)', fontSize: '15px', letterSpacing: '0.04em', textTransform: 'capitalize' }}>{monthLabel}</span>
-                  <button onClick={() => shiftMonth(1)} aria-label="Next month" style={{ width: '30px', height: '30px', borderRadius: '8px', border: '1px solid var(--pf-border)', background: 'transparent', color: 'var(--pf-gold)', cursor: 'pointer' }}>›</button>
+                  <button onClick={() => shiftMonth(1)} aria-label={L('month_next')} style={{ width: '30px', height: '30px', borderRadius: '8px', border: '1px solid var(--pf-border)', background: 'transparent', color: 'var(--pf-gold)', cursor: 'pointer' }}>›</button>
                 </div>
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: '4px', marginBottom: '4px' }}>
                   {weekdays.map((w, i) => <div key={i} style={{ ...eyebrow, textAlign: 'center', fontSize: '10px' }}>{w}</div>)}
@@ -517,7 +518,7 @@ export default function ReservationsScreen() {
               style={{ background: 'var(--pf-sheet)', border: '1px solid var(--pf-border)', borderRadius: '18px 18px 0 0', padding: '20px', width: '100%', maxWidth: '30rem', maxHeight: '85vh', overflowY: 'auto' }}>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', marginBottom: '10px' }}>
                 <div style={{ ...eyebrow, color: 'var(--pf-eyebrow)' }}>{L('dt_title')}</div>
-                <button onClick={() => setDetail(null)} aria-label="Close" style={{ background: 'transparent', border: 'none', color: 'var(--pf-faint)', fontSize: '18px', cursor: 'pointer', lineHeight: 1, width: '40px', height: '40px' }}>×</button>
+                <button onClick={() => setDetail(null)} aria-label={L('close')} style={{ background: 'transparent', border: 'none', color: 'var(--pf-faint)', fontSize: '18px', cursor: 'pointer', lineHeight: 1, width: '40px', height: '40px' }}>×</button>
               </div>
               <div style={{ fontFamily: 'var(--font-display)', color: 'var(--pf-head)', fontSize: '1.25rem', letterSpacing: '0.03em', marginBottom: '12px' }}>{b.title}</div>
               {row(L('status_lbl'), <Chip tone={b.status === 'confirmed' ? 'green' : b.status === 'pending' ? 'gold' : 'neutral'}>{L({ pending: 'f_pending', confirmed: 'f_confirmed', completed: 'f_done', declined: 'st_declined', cancelled: 'st_cancelled', no_show: 'st_noshow' }[b.status] || b.status)}</Chip>)}
@@ -637,7 +638,7 @@ export default function ReservationsScreen() {
                           const msg = encodeURIComponent(L('wa_prefill').replace('{company}', company?.name || 'Palmera').replace('{title}', b.title).replace('{date}', when ? formatDate(when) : ''))
                           return (
                             <a href={`https://wa.me/${digits}?text=${msg}`} target="_blank" rel="noopener noreferrer"
-                              style={{ fontFamily: 'var(--font-sans)', fontSize: '11.5px', color: '#25D366', display: 'inline-flex', alignItems: 'center', gap: '5px', textDecoration: 'none', border: '1px solid rgba(37,211,102,0.35)', borderRadius: '999px', padding: '3px 10px' }}>
+                              style={{ fontFamily: 'var(--font-sans)', fontSize: '11.5px', color: 'var(--pf-green)', display: 'inline-flex', alignItems: 'center', gap: '5px', textDecoration: 'none', border: '1px solid var(--pf-border-strong)', borderRadius: '999px', padding: '3px 10px' }}>
                               <MessageCircle size={12} strokeWidth={1.75} /> {L('wa_btn')}
                             </a>
                           )

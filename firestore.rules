@@ -500,7 +500,7 @@ service cloud.firestore {
       // Guideline 1.2: `hidden` is stamped by moderation (Admin SDK); the author
       // may edit or delete but not clear the takedown.
       allow update: if signedIn() && resource.data.user_id == request.auth.uid
-                    && keep('hidden');
+                    && keep('hidden') && keep('hiddenPhotos');
       allow delete: if signedIn() && resource.data.user_id == request.auth.uid;
     }
     // points_ledger — TIGHTENED: read your own (+admin); append-only, and

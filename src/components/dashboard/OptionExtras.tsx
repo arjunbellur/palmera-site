@@ -56,7 +56,7 @@ export default function OptionExtras({ o, kind, locale, experienceId, onChange, 
   const [customOpen, setCustomOpen] = useState(custom)
   const text: React.CSSProperties = { fontFamily: 'var(--font-sans)', fontSize: '0.75rem', color: 'var(--db-text)' }
   const mini: React.CSSProperties = { ...text, display: 'block', fontSize: '0.6875rem', color: 'var(--db-text-muted)', marginBottom: '0.25rem' }
-  const box: React.CSSProperties = { ...text, background: 'var(--db-input-bg, transparent)', border: '1px solid var(--db-border)', borderRadius: '0.5rem', padding: '0.375rem 0.5rem', minHeight: '1.875rem' }
+  const box: React.CSSProperties = { ...text, background: 'var(--db-bg-input)', border: '1px solid var(--db-border)', borderRadius: '0.5rem', padding: '0.375rem 0.5rem', minHeight: '1.875rem' }
   const check = (label: string, on: boolean, set: (v: boolean) => void) => (
     <label style={{ ...text, display: 'flex', gap: '0.375rem', alignItems: 'center', cursor: 'pointer', minHeight: '1.875rem' }}>
       <input type="checkbox" checked={on} style={{ accentColor: 'var(--db-gold)' }} onChange={(e) => set(e.target.checked)} />{label}

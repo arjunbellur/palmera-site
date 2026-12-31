@@ -8,7 +8,7 @@ import { t } from '../i18n'
 import { getLedgerByProvider, getLedgerByCompany, getPayoutsByProvider, getCompanyAdmin, getExperiencesByCompany } from '@/lib/firestore'
 import { useSWRLite } from '@/lib/swr-lite'
 import type { Booking, LedgerEntry, LedgerEntryType, Payout, PayoutStatus } from '@/lib/schema'
-import { formatAmount, formatDate, toDate, isDelivered, isUpcoming, moneySplit, payoutTimeline } from '@/lib/money'
+import { formatAmount, formatDate as dateText, toDate, isDelivered, isUpcoming, moneySplit, payoutTimeline } from '@/lib/money'
 import { ScreenHeader, Money, EmptyState, Disclosure, Skeleton, card, cardShape, eyebrow } from '@/components/partner/ui'
 import { BarChart, RankPills } from '@/components/charts'
 import { CalendarClock, TrendingUp, Wallet, Clock, Check } from 'lucide-react'
@@ -40,6 +40,7 @@ function CircleStat({ icon, label, value, tone = 'var(--pf-gold)' }: { icon: Rea
 export default function EarningsScreen() {
   const { uid, role, company, locale, bookings: allBookings, atCashout } = usePartner()
   const L = (k: string) => t(locale, k)
+  const formatDate = (v: unknown, withTime = false) => dateText(v, withTime, locale === 'fr' ? 'fr' : 'en')
   const [period, setPeriod] = useState<'all' | 'month' | 'last' | '30'>('all')
 
   // Cached across visits (stale-while-revalidate): the hero paints at once

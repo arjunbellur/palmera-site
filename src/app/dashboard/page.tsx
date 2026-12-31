@@ -131,7 +131,7 @@ export default function DashboardPage() {
         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', marginBottom: '2.5rem' }}>
           <img src="/images/brand/palmera-palm-192.png" alt="Palmera" width={52} height={52} style={{ objectFit: 'contain', marginBottom: '0.875rem', display: 'block' }} />
           <h1 style={{ fontFamily: 'var(--font-display)', color: 'var(--pf-text)', fontSize: '1.5rem', fontWeight: 400, letterSpacing: '0.14em', margin: '0 0 0.375rem', textAlign: 'center' }}>PALMERA</h1>
-          <p style={{ fontFamily: 'var(--font-serif)', color: 'rgba(190,154,86,0.8)', fontSize: '0.875rem', margin: 0, letterSpacing: '0.06em', textAlign: 'center' }}>{t('partnerPortal')}</p>
+          <p style={{ fontFamily: 'var(--font-serif)', color: 'var(--pf-gold)', fontSize: '0.875rem', margin: 0, letterSpacing: '0.06em', textAlign: 'center' }}>{t('partnerPortal')}</p>
         </div>
 
         <div className="pf-glass" style={{ borderRadius: '18px', padding: '2.25rem 2rem' }}>

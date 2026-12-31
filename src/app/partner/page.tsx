@@ -5,7 +5,7 @@ import { usePartner } from './PartnerContext'
 import { t } from './i18n'
 import { getLedgerByProvider, getLedgerByCompany, getPayoutsByProvider, getExperiencesByCompany, getPayoutProfile } from '@/lib/firestore'
 import type { Experience, LedgerEntry, Payout } from '@/lib/schema'
-import { formatAmount, formatDate, toDate, isDelivered, isUpcoming } from '@/lib/money'
+import { formatAmount, formatDate as dateText, toDate, isDelivered, isUpcoming } from '@/lib/money'
 import { ScreenHeader, StatTile, Money, EmptyState, SectionTitle, Skeleton, card, cardShape, eyebrow } from '@/components/partner/ui'
 import ReservationCard from '@/components/partner/ReservationCard'
 import { Clock, Wallet, LayoutGrid, Image as ImageIcon, Sparkles } from 'lucide-react'
@@ -28,6 +28,7 @@ function CircleStatHome({ label, value }: { label: string; value: string }) {
 export default function PartnerHome() {
   const { uid, role, company, provider, locale, bookings, startTour } = usePartner()
   const L = (k: string) => t(locale, k)
+  const formatDate = (v: unknown, withTime = false) => dateText(v, withTime, locale === 'fr' ? 'fr' : 'en')
   const [ledger, setLedger] = useState<LedgerEntry[]>([])
   const [payouts, setPayouts] = useState<Payout[]>([])
   const [experiences, setExperiences] = useState<Experience[]>([])

@@ -171,8 +171,8 @@ export function Spinner() {
 }
 
 /** Search box used by every filterable list — icon, clear button, 40px. */
-export function SearchInput({ value, onChange, placeholder, ariaLabel }: {
-  value: string; onChange: (v: string) => void; placeholder?: string; ariaLabel?: string
+export function SearchInput({ value, onChange, placeholder, ariaLabel, clearLabel = 'Clear search' }: {
+  value: string; onChange: (v: string) => void; placeholder?: string; ariaLabel?: string; clearLabel?: string
 }) {
   return (
     <div style={{ position: 'relative', flex: '1 1 14rem', maxWidth: '22rem' }}>
@@ -184,7 +184,7 @@ export function SearchInput({ value, onChange, placeholder, ariaLabel }: {
         aria-label={ariaLabel || placeholder || 'Search'} className="pf-cap-field"
         style={{ ...fieldStyle, borderRadius: '999px', paddingLeft: '34px', paddingRight: value ? '34px' : '12px' }} />
       {value && (
-        <button onClick={() => onChange('')} aria-label="Clear search"
+        <button onClick={() => onChange('')} aria-label={clearLabel}
           style={{ position: 'absolute', right: '4px', top: '50%', transform: 'translateY(-50%)', width: '32px', height: '32px', border: 'none', background: 'transparent', color: 'var(--pf-faint)', cursor: 'pointer', fontSize: '14px', lineHeight: 1 }}>×</button>
       )}
     </div>

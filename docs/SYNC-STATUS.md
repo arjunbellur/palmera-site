@@ -69,6 +69,12 @@ day) is the backstop keyed on missing `notified.*` stamps, and sends the
 time-based mails (12h partner reminder, member day-before reminder).
 
 ## Rules sync log
+- 2026-12-31 ⚠ **Guest photos, French texts, codes, table blocks, deleting a partner (Arjun, Jordan's 54, 69, 70, 72, 73, 74, 83).** One rules line (deploy after pulling `main`): a review's author cannot clear `hiddenPhotos`, same as `hidden`.
+  - **Reviews**: always write `exp_doc_id`. `photos` and `video_url` as Palmera Storage links, video files ending in .mp4, .mov, .m4v or .webm. Keep the file when a review is deleted: a listing may use the same link. The website now shows a business's reviews.
+  - **French texts**: the dashboard now also writes `titleFr`, `includesFr`, `highlightsFr`, option `nameFr` / `descriptionFr`, `optionGroups[].nameFr` / `nameFrSrc`, `i18nAuto.fields`, `groupsFrAuto`. Please never overwrite a text a person typed. **PROPOSED for listings written in French**: `titleEn`, `includesEn`, `highlightsEn`, option `nameEn` / `descriptionEn`, `optionGroups[].nameEn`.
+  - **`discount_codes/{companyId}__{CODE}/uses/{paymentId}`**: one document per use. `expiresAt` is the first moment the code no longer works.
+  - **`table_holds` blocked by hand**: never reset `at` on a document with `blocked: true`. Bottles count as chosen when the booking has the `vip-bottles` lines named "Bottle N: ...".
+  - **NEW, ours only, no client access**: `client_lists`, `client_invites`, `deleted_partners`. When a partner is deleted, kept bookings read "Former partner" / "Former listing".
 - 2026-12-31 ⚠ **What the dashboard needs from the apps and the server, all in one place (Samson, evening).** The full list with the reasons is in the document Arjun sent on Dec 31; this is the contract. No rules or index change.
   - **Pushes that open a listing (97, 112), server only**: `onPushRequestCreated` and `sendScheduledPushes` should also pass `expId: d.experienceId` and `expStableId: p3StableIds(d.experienceId).ios` to `createNotification`. Both apps route on `exp_id` / `exp_stable_id`.
   - **Pushes that arrive twice (98)**: send once per phone token, not once per account. The dashboard now asks before it sends the same message, or the same listing within 30 minutes, to people who already got it (`src/lib/push-repeat.ts`).

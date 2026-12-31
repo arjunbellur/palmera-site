@@ -9,11 +9,12 @@ import { useEffect, useRef, useState, Suspense } from 'react'
 import { useRouter, usePathname, useSearchParams } from 'next/navigation'
 import {
   subscribeAllProviders, subscribeAllCompanies, getAllExperiencesAdmin,
-  getProviderAdmin, getCountersignature, deleteCompanyCascade, deleteProviderAccountCascade,
+  getProviderAdmin, getCountersignature, deleteCompanyCascade,
 } from '@/lib/firestore'
 import { isAdminEmail } from '@/lib/admin'
 import ConfirmDialog from '@/components/dashboard/ConfirmDialog'
 import { AddPartnerDialog } from '@/components/admin/PartnerSetup'
+import { DeletePartnerDialog } from '@/components/admin/DeletePartner'
 import { ScreenHeader, Chip, EmptyState, Skeleton, GhostButton, PrimaryButton, eyebrow } from '@/components/partner/ui'
 import { CountTile, FilterChip, DangerButton, inputStyle, formatDate, glass } from '../ui'
 import type { Company, Provider } from '@/lib/schema'
@@ -61,7 +62,6 @@ function AdminDirectory() {
   const [deleting, setDeleting] = useState(false)
   const [deleteError, setDeleteError] = useState('')
   const [toDeleteProvider, setToDeleteProvider] = useState<Provider | null>(null)
-  const [deletingProvider, setDeletingProvider] = useState(false)
   // Admin sets a partner up on their behalf: `true` = a new partner, an
   // object = another company under that existing partner.
   const [adding, setAdding] = useState<true | { uid: string; name: string } | null>(null)
@@ -129,13 +129,6 @@ function AdminDirectory() {
     try { await deleteCompanyCascade(toDelete.id); setToDelete(null); setDeleting(false) }
     catch { setDeleteError('Could not delete this company. Please try again.'); setDeleting(false) }
   }
-  const handleDeleteProvider = async () => {
-    if (!toDeleteProvider) return
-    setDeletingProvider(true); setDeleteError('')
-    try { await deleteProviderAccountCascade(toDeleteProvider.uid); setToDeleteProvider(null); setDeletingProvider(false) }
-    catch { setDeleteError('Could not delete this account. Please try again.'); setDeletingProvider(false) }
-  }
-
   // ── Filters (same predicate as the old page) ──
   const q = search.trim().toLowerCase()
   const shown = providers.filter((p) => {
@@ -268,7 +261,7 @@ function AdminDirectory() {
                       <span>{p.signoff ? `Agreement signed ${formatDate(p.signoff.signedAt)}` : 'Agreement not signed'}</span>
                       {p.role && <span style={{ textTransform: 'capitalize' }}>{p.role}</span>}
                     </div>
-                    <DangerButton onClick={() => { setDeleteError(''); setToDeleteProvider(p) }}>Delete entire account</DangerButton>
+                    <DangerButton onClick={() => setToDeleteProvider(p)}>Delete partner</DangerButton>
                   </div>
                 )}
               </div>
@@ -294,14 +287,7 @@ function AdminDirectory() {
           onCreated={(companyId) => router.push(`/admin/companies/${companyId}`)} />
       )}
       {toDeleteProvider && (
-        <ConfirmDialog
-          locale="en"
-          title="Delete this partner account?"
-          note="Removes ALL their companies, listings, payout details, countersignature, and the provider record. Their login is NOT deleted — signing in again starts a fresh, blank account."
-          error={deleteError} confirmLabel="Delete account" busyLabel="Deleting…" busy={deletingProvider}
-          onConfirm={handleDeleteProvider} onCancel={() => setToDeleteProvider(null)}>
-          You&apos;re about to erase <strong style={{ color: 'var(--db-text)' }}>{toDeleteProvider.fullName || toDeleteProvider.email}</strong> — {companiesOf(toDeleteProvider.uid).length} company(ies) included. This cannot be undone.
-        </ConfirmDialog>
+        <DeletePartnerDialog uid={toDeleteProvider.uid} onClose={() => setToDeleteProvider(null)} onDeleted={() => setToDeleteProvider(null)} />
       )}
       {toDelete && (
         <ConfirmDialog

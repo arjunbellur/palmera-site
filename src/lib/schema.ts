@@ -262,6 +262,9 @@ export interface OptionGroup {
   allowQuantity: boolean
   sortOrder: number
   kind?: OptionGroupKind | null
+  /** The name in French; `nameFrSrc` is the name it was translated from. */
+  nameFr?: string | null
+  nameFrSrc?: string | null
 }
 
 export interface Experience {
@@ -350,6 +353,15 @@ export interface Experience {
   /** The description in the other language. The apps show
    *  `descriptionI18n[lang]` when present, else `description`. */
   descriptionI18n?: { en?: string; fr?: string } | null
+  /** French texts the apps show to members reading in French. Left empty, the
+   *  app's server fills them after a save. `i18nAuto.fields` lists the ones a
+   *  machine wrote; a field not listed was typed by a person and is kept. */
+  titleFr?: string | null
+  includesFr?: string[] | null
+  highlightsFr?: string[] | null
+  i18nAuto?: { fields?: string[] } | null
+  /** Option sets (ids) whose `nameFr` a machine wrote. */
+  groupsFrAuto?: string[] | null
   /** P3-6: nightly room price by number of guests (adults and children),
    *  replacing `price` for that party size. A season adds its difference
    *  from `price` on top. */
@@ -443,6 +455,10 @@ export interface Option {
   groupId: string                 // → parent optionGroups.id
   name: string
   description: string
+  /** In French; same rule as the listing's `titleFr`. */
+  nameFr?: string | null
+  descriptionFr?: string | null
+  i18nAuto?: { fields?: string[] } | null
   img: string | null              // v3.2 main/thumbnail
   gallery: string[]               // v3.2
   price: number                   // 0 = free; additive; tax-inclusive

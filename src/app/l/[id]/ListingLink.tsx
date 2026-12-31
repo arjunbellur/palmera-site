@@ -13,7 +13,7 @@ import { db } from '@/lib/firebase'
 const APP_STORE = 'https://apps.apple.com/app/palmera/id6784757513'
 const PLAY = 'https://play.google.com/store/apps/details?id=com.palmeraexp.app'
 
-type Listing = { womenOnly?: boolean; minAge?: number; title: string; city?: string; image?: string; location?: string }
+type Listing = { womenOnly?: boolean; minAge?: number; title: string; titleFr?: string; city?: string; image?: string; location?: string }
 
 function platform(): 'ios' | 'android' | 'other' {
   if (typeof navigator === 'undefined') return 'other'
@@ -40,7 +40,7 @@ export default function ListingLink({ children }: { children?: ReactNode }) {
       const pics = (d.gallery || d.images || d.photos) as string[] | undefined
       setListing({
         womenOnly: d.womenOnly === true, minAge: Number(d.minAge) > 0 ? Number(d.minAge) : undefined,
-        title: String(d.title || 'Palmera'),
+        title: String(d.title || 'Palmera'), titleFr: d.titleFr ? String(d.titleFr) : undefined,
         city: d.city ? String(d.city) : undefined,
         location: d.locationName ? String(d.locationName) : (d.location ? String(d.location) : undefined),
         image: (Array.isArray(pics) && pics[0]) || (d.img as string) || (d.image as string) || (d.imageUrl as string) || undefined,
@@ -91,7 +91,7 @@ export default function ListingLink({ children }: { children?: ReactNode }) {
           <img src={listing.image} alt="" style={{ width: '100%', aspectRatio: '4 / 3', objectFit: 'cover', borderRadius: 12 }} />
         )}
         <h1 style={{ fontSize: 28, lineHeight: 1.2, margin: '18px 0 6px', fontFamily: 'var(--font-serif), serif' }}>
-          {missing ? (fr ? 'Annonce introuvable' : 'Listing not found') : (listing?.title || '…')}
+          {missing ? (fr ? 'Annonce introuvable' : 'Listing not found') : ((fr && listing?.titleFr) || listing?.title || '…')}
         </h1>
         {(listing?.womenOnly || listing?.minAge) && (
           <p style={{ display: 'flex', gap: 8, margin: '0 0 10px' }}>

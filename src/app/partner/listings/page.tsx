@@ -195,7 +195,7 @@ export default function ListingsScreen() {
           ))}
         </div>
         <div style={{ display: 'flex', gap: '10px', alignItems: 'center', flexWrap: 'wrap' }}>
-          <SearchInput value={q} onChange={setQ} placeholder={L('search_listings')} />
+          <SearchInput value={q} onChange={setQ} clearLabel={L('search_clear')} placeholder={L('search_listings')} />
           <GhostButton onClick={() => router.push('/partner/listings/photos')}>{L('guest_photos')}</GhostButton>
           <PrimaryButton onClick={openNew}>+ {L('new_listing')}</PrimaryButton>
         </div>
@@ -267,7 +267,7 @@ export default function ListingsScreen() {
                       {e.status === 'published' && (
                         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '6px' }}>
                           <button onClick={() => { void navigator.clipboard?.writeText(listingLink(e.id!)); setCopiedId(e.id!); setTimeout(() => setCopiedId(''), 1500) }} style={cardBtn}>{copiedId === e.id ? (fr ? 'Copié' : 'Copied') : (fr ? 'Copier le lien' : 'Copy link')}</button>
-                          <button onClick={() => void downloadQr(listingLink(e.id!), e.title)} style={cardBtn}>QR code</button>
+                          <button onClick={() => void downloadQr(listingLink(e.id!), e.title)} style={cardBtn}>{fr ? 'Code QR' : 'QR code'}</button>
                         </div>
                       )}
                       {e.status === 'published' ? (
@@ -304,7 +304,7 @@ export default function ListingsScreen() {
           <div role="dialog" aria-modal="true" aria-label={L('preview_guest')} onClick={ev => ev.stopPropagation()} className="pf-glass" style={{ width: 'min(30rem, 100%)', maxHeight: '90dvh', overflowY: 'auto', borderRadius: '18px', padding: '20px' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px' }}>
               <span style={eyebrow}>{L('preview_guest')}</span>
-              <button onClick={() => setPreview(null)} aria-label="Close" style={{ background: 'transparent', border: 'none', color: 'var(--pf-faint)', cursor: 'pointer', width: '40px', height: '40px', display: 'grid', placeItems: 'center' }}><X size={16} strokeWidth={1.75} /></button>
+              <button onClick={() => setPreview(null)} aria-label={L('close')} style={{ background: 'transparent', border: 'none', color: 'var(--pf-faint)', cursor: 'pointer', width: '40px', height: '40px', display: 'grid', placeItems: 'center' }}><X size={16} strokeWidth={1.75} /></button>
             </div>
             <ListingPreview exp={preview} companyName={company?.name} locale={locale} />
           </div>

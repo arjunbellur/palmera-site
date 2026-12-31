@@ -6,7 +6,7 @@ import { useRouter } from 'next/navigation'
 import { usePartner } from '../PartnerContext'
 import { t } from '../i18n'
 import { useTheme } from '@/lib/theme'
-import { formatDate } from '@/lib/money'
+import { formatDate as dateText } from '@/lib/money'
 import { changePassword, resendVerification, refreshVerified } from '@/lib/auth'
 import { auth } from '@/lib/firebase'
 import { MailCheck, MailWarning, Mail, MessageCircle, Languages, Wallet, Sparkles } from 'lucide-react'
@@ -35,6 +35,7 @@ export default function SettingsScreen() {
   const { uid, me, role, provider, email, company, companies, locale, setLocale, setCompanyId, refresh, startTour } = usePartner()
   const { theme, toggle } = useTheme()
   const L = (k: string) => t(locale, k)
+  const formatDate = (v: unknown, withTime = false) => dateText(v, withTime, locale === 'fr' ? 'fr' : 'en')
   // Notifications: the switches live on the provider, absent = on.
   const prefs = provider?.notificationPrefs || {}
   const setPref = async (patch: Partial<NonNullable<typeof prefs>>) => {

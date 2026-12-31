@@ -489,24 +489,6 @@ export const deleteCompanyCascade = async (companyId: string) => {
   await deleteDoc(doc(db, COLLECTIONS.companies, companyId))
 }
 
-/**
- * Admin-only: delete the ENTIRE partner account's Firestore footprint —
- * every company (full cascade), the countersignature, the provider's private
- * subcollection, and the provider doc itself.
- *
- * What this CANNOT do from the browser: remove the Firebase Auth login or
- * Storage uploads. The login survives; on next sign-in the self-heal creates
- * a fresh provider doc, so the account restarts onboarding from zero.
- */
-export const deleteProviderAccountCascade = async (uid: string) => {
-  const companies = await getCompanies(uid)
-  for (const c of companies) await deleteCompanyCascade(c.id!)
-  await deleteDoc(doc(db, 'countersignatures', uid)).catch(() => {})
-  const priv = await getDocs(collection(db, COLLECTIONS.providers, uid, SUB.privateAdmin.col))
-  await Promise.all(priv.docs.map((d) => deleteDoc(d.ref)))
-  await deleteDoc(doc(db, COLLECTIONS.providers, uid))
-}
-
 // ══════════════════════════════════════════════════════════════════════════
 // v3.3 — reservations & money (READ-ONLY from the dashboard).
 // All queries are providerId-anchored so they pass the read rules, and degrade

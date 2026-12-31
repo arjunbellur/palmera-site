@@ -63,7 +63,7 @@ export default function DashboardHome() {
   if (loading) return null
   const signed = !!provider?.signoff?.signedAt
 
-  const eyebrow: React.CSSProperties = { fontFamily: 'var(--font-sans)', color: 'rgba(190,154,86,0.8)', fontSize: '0.75rem', letterSpacing: '0.1em', textTransform: 'uppercase', margin: '0 0 0.5rem' }
+  const eyebrow: React.CSSProperties = { fontFamily: 'var(--font-sans)', color: 'var(--pf-gold)', fontSize: '0.75rem', letterSpacing: '0.1em', textTransform: 'uppercase', margin: '0 0 0.5rem' }
   const addBtn: React.CSSProperties = { display: 'inline-flex', alignItems: 'center', gap: '0.5rem', padding: '0.625rem 1.25rem', background: 'var(--db-gold-deep)', border: 'none', borderRadius: '0.375rem', color: '#ebe8db', fontSize: '0.8125rem', fontFamily: 'var(--font-sans)', letterSpacing: '0.04em', cursor: 'pointer', textDecoration: 'none' }
 
   return (

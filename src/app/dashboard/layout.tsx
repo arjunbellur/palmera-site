@@ -146,7 +146,7 @@ function DashboardInner({ children }: { children: React.ReactNode }) {
   )
   const Controls = (
     <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-      <IconButton onClick={toggleTheme} label="Toggle theme" tone="gold">{theme === 'dark' ? <Moon size={15} strokeWidth={1.75} /> : <Sun size={15} strokeWidth={1.75} />}</IconButton>
+      <IconButton onClick={toggleTheme} label={locale === 'fr' ? 'Changer de thème' : 'Toggle theme'} tone="gold">{theme === 'dark' ? <Moon size={15} strokeWidth={1.75} /> : <Sun size={15} strokeWidth={1.75} />}</IconButton>
       <IconButton onClick={signOut} label={locale === 'fr' ? 'Déconnexion' : 'Sign out'}><LogOut size={15} strokeWidth={1.75} /></IconButton>
     </div>
   )
@@ -157,7 +157,7 @@ function DashboardInner({ children }: { children: React.ReactNode }) {
         {Brand}{Controls}
       </header>
       <main className="pf-scroll pf-ambient" style={{ flex: 1, padding: '20px 18px 84px' }}>{children}</main>
-      <nav aria-label="Onboarding" style={{ position: 'fixed', bottom: 0, left: 0, right: 0, display: 'flex', background: 'var(--pf-nav)', borderTop: '1px solid var(--pf-border)', zIndex: 30 }}>
+      <nav aria-label="Navigation" style={{ position: 'fixed', bottom: 0, left: 0, right: 0, display: 'flex', background: 'var(--pf-nav)', borderTop: '1px solid var(--pf-border)', zIndex: 30 }}>
         {NAV_ITEMS.map(n => navLink(n, true))}
       </nav>
     </div>
