@@ -17,10 +17,13 @@
 //             pending / confirmed / completed booking on that listing
 //   sendAt    when to send (timestamp); null = as soon as possible
 //   status    scheduled → sent | failed | cancelled   (+ sentAt, sentCount)
+// Messages by interest go to a THIRD one, `push_targeted`, for the same reason
+// (src/lib/push-interests.ts).
 // They are accepted only once the app's server reads that collection:
 // `admin_settings/push.scheduledLive == true`.
 import { FieldValue } from 'firebase-admin/firestore'
 import { adminDb } from '@/lib/firebase-admin'
+import { interestLabel, interestsLive, membersFor, readInterest, INTEREST_MAX_MEMBERS } from '@/lib/push-interests'
 
 export class PushError extends Error { constructor(message: string, public status = 400) { super(message) } }
 /** Each member gets the text in their app's language (the app's server picks:
@@ -35,13 +38,14 @@ export function pushTexts(a: { title?: unknown; body?: unknown; titleEn?: unknow
   return one
 }
 export type PushStatus = 'queued' | 'scheduled' | 'sent' | 'failed' | 'cancelled'
-export interface PushView { id: string; scope: 'admin' | 'company'; companyId: string | null; companyName: string; audience: string; title: string; body: string; /** The English text, when the push has both languages (then title/body are the French). */ en: { title: string; body: string } | null; experienceId: string | null; status: PushStatus; sentCount: number | null; sendAt?: string | null; experienceTitle?: string | null; byAdmin?: boolean; createdAt: string | null; sentAt: string | null }
+export interface PushView { id: string; scope: 'admin' | 'company'; companyId: string | null; companyName: string; audience: string; title: string; body: string; /** The English text, when the push has both languages (then title/body are the French). */ en: { title: string; body: string } | null; experienceId: string | null; status: PushStatus; sentCount: number | null; sendAt?: string | null; experienceTitle?: string | null; /** By interest: who it is for, in words. */ audienceText?: string | null; byAdmin?: boolean; createdAt: string | null; sentAt: string | null }
 export const PUSH_TITLE_MAX = 50, PUSH_BODY_MAX = 150
 /** A business may ask for this many pushes in any 7 days. */
 export const PUSH_WEEKLY_LIMIT = 2
 
 const COL = 'push_requests'
 const LATER = 'push_scheduled'
+const TARGETED = 'push_targeted'
 /** Admin: turn scheduled and per-event messages on or off. Turning them off
  *  stops new ones; messages already scheduled still go out. */
 export async function setScheduledLive(on: boolean, by: string): Promise<boolean> {
@@ -57,7 +61,7 @@ export async function scheduledLive(): Promise<boolean> {
 const text = (v: unknown, max: number) => String(v ?? '').replace(/[\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max)
 const iso = (v: unknown) => { const t = v as { toDate?: () => Date } | null; return t && typeof t.toDate === 'function' ? t.toDate().toISOString() : null }
 const view = (id: string, d: FirebaseFirestore.DocumentData): PushView => ({ id, scope: d.scope === 'company' ? 'company' : 'admin', companyId: d.companyId ?? null, companyName: String(d.companyName || ''), audience: String(d.audience || ''),
-  title: String(d.title || ''), body: String(d.body || ''), en: d.titleEn && d.titleFr ? { title: String(d.titleEn), body: String(d.bodyEn || '') } : null, byAdmin: d.byAdmin === true, experienceId: d.experienceId ?? null, status: (d.status || 'queued') as PushStatus, sentCount: typeof d.sentCount === 'number' ? d.sentCount : null, createdAt: iso(d.createdAt), sentAt: iso(d.sentAt), sendAt: d.sendAt instanceof Date ? d.sendAt.toISOString() : iso(d.sendAt), experienceTitle: d.experienceTitle ? String(d.experienceTitle) : null })
+  title: String(d.title || ''), body: String(d.body || ''), en: d.titleEn && d.titleFr ? { title: String(d.titleEn), body: String(d.bodyEn || '') } : null, byAdmin: d.byAdmin === true, experienceId: d.experienceId ?? null, status: (d.status || 'queued') as PushStatus, sentCount: typeof d.sentCount === 'number' ? d.sentCount : null, createdAt: iso(d.createdAt), sentAt: iso(d.sentAt), sendAt: d.sendAt instanceof Date ? d.sendAt.toISOString() : iso(d.sendAt), experienceTitle: d.experienceTitle ? String(d.experienceTitle) : null, audienceText: d.interest ? interestLabel(d.interest) : null })
 
 export interface FollowerView { name: string; handle: string | null; since: string | null }
 /** Who follows a business (its "followers" audience): the count, and the
@@ -84,17 +88,36 @@ export async function guestCount(companyId: string): Promise<number> {
 export async function listPushes(companyId: string | null): Promise<PushView[]> {
   const col = adminDb().collection(COL)
   const later = adminDb().collection(LATER)
-  const [snap, snap2] = await Promise.all([
+  const [mine, now, later2] = await Promise.all([
+    companyId ? Promise.resolve(null) : adminDb().collection(TARGETED).limit(100).get(),
     (companyId ? col.where('companyId', '==', companyId) : col.where('scope', '==', 'admin')).limit(100).get(),
     (companyId ? later.where('companyId', '==', companyId) : later.where('scope', '==', 'admin')).limit(100).get(),
   ])
-  return [...snap.docs, ...snap2.docs].map((d) => view(d.id, d.data())).sort((a, b) => (b.createdAt || '9').localeCompare(a.createdAt || '9'))
+  return [...now.docs, ...later2.docs, ...(mine?.docs ?? [])].map((d) => view(d.id, d.data())).sort((a, b) => (b.createdAt || '9').localeCompare(a.createdAt || '9'))
 }
 
-export async function requestPush(args: { by: string; companyId: string | null; audience: unknown; title?: unknown; body?: unknown; titleEn?: unknown; titleFr?: unknown; bodyEn?: unknown; bodyFr?: unknown; experienceId?: unknown; sendAt?: unknown; admin?: boolean }): Promise<PushView> {
+export async function requestPush(args: { by: string; companyId: string | null; audience: unknown; title?: unknown; body?: unknown; titleEn?: unknown; titleFr?: unknown; bodyEn?: unknown; bodyFr?: unknown; experienceId?: unknown; sendAt?: unknown; interest?: unknown; admin?: boolean }): Promise<PushView> {
   const db = adminDb()
   const sendAt = args.sendAt ? new Date(String(args.sendAt)) : null
   const toEvent = String(args.audience ?? '').toLowerCase() === 'event'
+  if (String(args.audience ?? '').toLowerCase() === 'interest') {
+    if (args.companyId || args.admin !== true) throw new PushError('only Palmera can write to members by interest', 403)
+    const interest = readInterest(args.interest)
+    if (!interest) throw new PushError('choose at least one category, and how members are matched to it')
+    if (!(await interestsLive())) throw new PushError('Messages by interest are not live yet: they need the next app server update.', 409)
+    if (sendAt && (Number.isNaN(sendAt.getTime()) || sendAt.getTime() < Date.now() + 60_000 || sendAt.getTime() > Date.now() + 60 * 86400_000)) throw new PushError('choose a time between a minute and 60 days from now')
+    const words = pushTexts(args)
+    const experienceId = text(args.experienceId, 40).replace(/[^A-Za-z0-9_-]/g, '') || null
+    if (experienceId && !(await db.collection('experiences').doc(experienceId).get()).exists) throw new PushError('that listing does not exist')
+    const recipientUids = await membersFor(interest)
+    if (!recipientUids.length) throw new PushError('nobody matches this audience')
+    if (recipientUids.length > INTEREST_MAX_MEMBERS) throw new PushError('this audience is too large: send it to everyone or to a city')
+    const ref = db.collection(TARGETED).doc()
+    const doc = { scope: 'admin', companyId: null, companyName: '', audience: 'interest', interest, recipientUids, audienceSize: recipientUids.length, ...words, experienceId, sendAt, status: (sendAt ? 'scheduled' : 'queued') as PushStatus, sentCount: null, byAdmin: true, createdBy: args.by, createdAt: FieldValue.serverTimestamp(), sentAt: null }
+    await ref.set(doc)
+    db.collection('admin_actions').add({ kind: 'push_requested', by: args.by, pushId: ref.id, companyId: null, audience: interestLabel(interest), at: new Date() }).catch(() => {})
+    return view(ref.id, { ...doc, createdAt: { toDate: () => new Date() } })
+  }
   if (sendAt || toEvent) {
     if (!(await scheduledLive())) throw new PushError('Scheduled and per-event messages are not live yet: they need the next app server update.', 409)
     if (sendAt && (Number.isNaN(sendAt.getTime()) || sendAt.getTime() < Date.now() + 60_000 || sendAt.getTime() > Date.now() + 60 * 86400_000)) throw new PushError('choose a time between a minute and 60 days from now')
@@ -139,6 +162,7 @@ export async function cancelPush(args: { pushId: string; by: string; companyId: 
   let ref = adminDb().collection(COL).doc(args.pushId)
   let snap = await ref.get()
   if (!snap.exists) { ref = adminDb().collection(LATER).doc(args.pushId); snap = await ref.get() }
+  if (!snap.exists) { ref = adminDb().collection(TARGETED).doc(args.pushId); snap = await ref.get() }
   const d = snap.data()
   if (!snap.exists || !d || (args.companyId ? d.companyId !== args.companyId : d.scope !== 'admin')) throw new PushError('that message does not exist', 404)
   if (d.status !== 'queued' && d.status !== 'scheduled') throw new PushError('this message has already gone out')

@@ -15,6 +15,7 @@ import { buildListing, inputFromExisting, publishBlockers, DAYS, LISTING_LANGUAG
 import { logAudit, type AiKeyCtx, type AiScope } from './keys'
 import { BUSINESS_TOOLS } from './business'
 import { ADMIN_TOOLS } from './admin-tools'
+import { INTEREST_SCHEMA } from './interest-schema'
 import { IntakeError, createIntakeLink, intakeForCompany } from '@/lib/partner-intake'
 import { MediaError, importMenu, importPhoto, isOwnMedia, photosOnPage } from '@/lib/media-import'
 import { findPlace, resolveMapsLink } from '@/lib/maps-resolve'
@@ -922,13 +923,13 @@ export const TOOLS: ToolDef[] = [
   },
   {
     name: 'send_push', title: 'Send or schedule a push message', scope: 'publish',
-    description: `Send a push notification to members' phones, now or at a set time. This reaches real people and cannot be taken back once sent: show the user the exact title, message, audience and time, and get their yes first. Write it in BOTH languages (titleEn, bodyEn, titleFr, bodyFr): each member gets the one their app is set to. title and body alone go to everyone as written. Titles up to ${PUSH_TITLE_MAX} characters, bodies up to ${PUSH_BODY_MAX}. audience: "all" (every member), "city:<market id>", "event" (everyone with a booking on the listing in listingId), or with companyId "guests" / "followers" of that business. sendAt: an ISO time (with time zone) to schedule it, between a minute and 60 days ahead; left out = as soon as possible. listingId also makes the push open that listing. A scheduled message can be cancelled with cancel_push until it goes out.`,
-    inputSchema: { type: 'object', additionalProperties: false, required: ['audience'], properties: { audience: { type: 'string' }, titleEn: { type: 'string' }, bodyEn: { type: 'string' }, titleFr: { type: 'string' }, bodyFr: { type: 'string' }, title: { type: 'string', description: 'Only when it is the same text for everyone.' }, body: { type: 'string' }, companyId: { type: 'string' }, listingId: { type: 'string' }, sendAt: { type: 'string' } } },
+    description: `Send a push notification to members' phones, now or at a set time. This reaches real people and cannot be taken back once sent: show the user the exact title, message, audience and time, and get their yes first. Write it in BOTH languages (titleEn, bodyEn, titleFr, bodyFr): each member gets the one their app is set to. title and body alone go to everyone as written. Titles up to ${PUSH_TITLE_MAX} characters, bodies up to ${PUSH_BODY_MAX}. audience: "all" (every member), "city:<market id>", "event" (everyone with a booking on the listing in listingId), "interest" with interest: { categories, sources, city } (check it with push_audience_size first and tell the user how many members that is), or with companyId "guests" / "followers" of that business. sendAt: an ISO time (with time zone) to schedule it, between a minute and 60 days ahead; left out = as soon as possible. listingId also makes the push open that listing. A scheduled message can be cancelled with cancel_push until it goes out.`,
+    inputSchema: { type: 'object', additionalProperties: false, required: ['audience'], properties: { audience: { type: 'string' }, titleEn: { type: 'string' }, bodyEn: { type: 'string' }, titleFr: { type: 'string' }, bodyFr: { type: 'string' }, title: { type: 'string', description: 'Only when it is the same text for everyone.' }, body: { type: 'string' }, companyId: { type: 'string' }, listingId: { type: 'string' }, sendAt: { type: 'string' }, interest: INTEREST_SCHEMA } },
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false },
     run: async (a, key) => {
       try {
-        const push = await requestPush({ by: `ai-connector:${key.name}`, companyId: a.companyId ? idArg(a.companyId, 'companyId') : null, audience: a.audience, title: a.title, body: a.body, titleEn: a.titleEn, titleFr: a.titleFr, bodyEn: a.bodyEn, bodyFr: a.bodyFr, experienceId: a.listingId, sendAt: a.sendAt, admin: true })
-        await logAudit(key, 'send_push', { audience: a.audience, companyId: a.companyId, listingId: a.listingId, sendAt: a.sendAt }, { ok: true, summary: `Push "${push.title}" to ${push.audience}${push.sendAt ? ` at ${push.sendAt}` : ''}`, targetId: push.id })
+        const push = await requestPush({ interest: a.interest, by: `ai-connector:${key.name}`, companyId: a.companyId ? idArg(a.companyId, 'companyId') : null, audience: a.audience, title: a.title, body: a.body, titleEn: a.titleEn, titleFr: a.titleFr, bodyEn: a.bodyEn, bodyFr: a.bodyFr, experienceId: a.listingId, sendAt: a.sendAt, admin: true })
+        await logAudit(key, 'send_push', { audience: a.audience, companyId: a.companyId, listingId: a.listingId, sendAt: a.sendAt, interest: a.interest }, { ok: true, summary: `Push "${push.title}" to ${push.audienceText || push.audience}${push.sendAt ? ` at ${push.sendAt}` : ''}`, targetId: push.id })
         return push
       } catch (e) { if (e instanceof PushError) throw new ToolError(e.message); throw e }
     },

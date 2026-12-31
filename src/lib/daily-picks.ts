@@ -7,7 +7,7 @@ import { adminDb } from '@/lib/firebase-admin'
 import { PushError } from '@/lib/push-requests'
 
 /** What members tick in the app → our main categories. */
-const PREF: Record<string, string> = {
+export const PREF: Record<string, string> = {
   dining: 'dining', hotels: 'stay', stay: 'stay', villas: 'stay', rentals: 'rentals',
   yachts: 'experiences', islands: 'experiences', safari: 'experiences', activities: 'experiences', experiences: 'experiences',
   'sports & wellness': 'sports_wellness', sports: 'sports_wellness', wellness: 'sports_wellness',

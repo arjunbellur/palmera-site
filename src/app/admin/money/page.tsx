@@ -8,7 +8,7 @@ import { useSWRLite } from '@/lib/swr-lite'
 // the URL so a view can be shared or reloaded.
 import { useEffect, useState, Suspense } from 'react'
 import { useRouter, usePathname, useSearchParams } from 'next/navigation'
-import { getCompanyAdmin, getAllBookingsAdmin, getAllCompanies, getAppProfiles, getPayoutProfile, markRefundedManually, settlePayoutAdjustment, markCopayRefundedManually, getAllExperiencesAdmin, getAllSupplyOrders, getSupplierLedger } from '@/lib/firestore'
+import { getCompanyAdmin, getAllBookingsAdmin, getAllCompanies, getAppProfiles, getPayoutProfile, markRefundedManually, settlePayoutAdjustment, markCopayRefundedManually, getAllExperiencesAdmin, getAllSupplyOrders, getSupplierLedger, getPayoutRecords } from '@/lib/firestore'
 import { MAIN_CATEGORIES, classifyListing, isMainCategoryId } from '@/lib/categories'
 import { refundSummary, refundKindLabel, refundTone, isCancelledPaid, refundDue, refundDeadline, refundFailureText, type RefundKind } from '@/lib/refunds'
 import { shortSplits, copayManualRefunds, splitReasonLabel } from '@/lib/splits'
@@ -18,6 +18,13 @@ import { ScreenHeader, Chip, Skeleton, Money, EmptyState, Disclosure, card, eyeb
 import { BarChart, RankPills, Donut } from '@/components/charts'
 import EventMoney from '@/components/partner/EventMoney'
 import MoneyOverview from '@/components/admin/MoneyOverview'
+import OwedToPartners from '@/components/admin/OwedToPartners'
+import PaymentRefs from '@/components/admin/PaymentRefs'
+import RetryRefund from '@/components/admin/RetryRefund'
+import { adminApi } from '@/lib/admin-client'
+import { payoutIds } from '@/lib/partner-money'
+import { walletFor } from '@/lib/payment-ref'
+import type { RetryState } from '@/lib/refund-retry'
 import { FilterChip, inputStyle, formatDate, glass } from '../ui'
 import type { Booking, BookingStatus, Company, AppProfile, CompanyPayoutProfile } from '@/lib/schema'
 import { Wallet, CalendarDays, Undo2, Users } from 'lucide-react'
@@ -51,7 +58,7 @@ function AdminMoney() {
   // on the way back from another tab and refreshes behind.
   const { email: adminEmail } = useAdmin()
   const { data, loaded, setData } = useSWRLite('admin:money', async () => {
-    const [bs, cos, ps, exps, orders, ledger] = await Promise.all([getAllBookingsAdmin(), getAllCompanies(), getAppProfiles(), getAllExperiencesAdmin(), getAllSupplyOrders().catch(() => []), getSupplierLedger().catch(() => [])])
+    const [bs, cos, ps, exps, orders, ledger, records] = await Promise.all([getAllBookingsAdmin(), getAllCompanies(), getAppProfiles(), getAllExperiencesAdmin(), getAllSupplyOrders().catch(() => []), getSupplierLedger().catch(() => []), getPayoutRecords().catch((e) => { console.error('payout records failed:', e); return null })])
     const real = bs.filter(isRealBooking)
     // Payout-detail presence, only for companies that have completed money.
     const owedIds = [...new Set(real.filter((b) => b.status === 'completed').map((b) => b.companyId))]
@@ -59,7 +66,7 @@ function AdminMoney() {
     // Businesses taking bookings with no commission rate saved (Dec 21 #75).
     const live = cos.filter((c) => c.id && exps.some((e) => e.companyId === c.id && e.status === 'published'))
     const noRate = (await Promise.all(live.map(async (c) => ((await getCompanyAdmin(c.id!).catch(() => null))?.commissionRate == null ? [{ id: c.id!, name: c.name || 'Untitled' }] : [])))).flat()
-    return { noRate, bookings: real, orphans: bs.length - real.length, companies: cos, profiles: ps, experiences: exps, orders, ledger, payoutProfiles: Object.fromEntries(entries) as Record<string, CompanyPayoutProfile | null> }
+    return { noRate, bookings: real, orphans: bs.length - real.length, companies: cos, profiles: ps, experiences: exps, orders, ledger, records, payoutProfiles: Object.fromEntries(entries) as Record<string, CompanyPayoutProfile | null> }
   })
   const bookings: Booking[] = data?.bookings ?? []
   const orphans = data?.orphans ?? 0
@@ -117,7 +124,15 @@ function AdminMoney() {
     if (loaded && window.location.hash === '#refunds') document.getElementById('refunds')?.scrollIntoView({ block: 'start' })
   }, [loaded])
 
+  // Failed refunds: what has been tried, the wallet, and whether the payment
+  // server takes a retry yet. Optional: without it the page is as before.
+  const [retry, setRetry] = useState<RetryState | null>(null)
+  useEffect(() => { adminApi<RetryState>('GET', '/api/admin/refund-retry').then(setRetry).catch(() => {}) }, [])
+
   if (!loaded) return <MoneySkeleton />
+
+  const walletOf = (r: Booking['payment']) => walletFor(retry?.wallets ?? [], r)
+  const asked = (key: string) => (st: RetryState['requests'][string]) => setRetry((x) => (x ? { ...x, requests: { ...x.requests, [key]: st } } : x))
 
   const eventGroups = new Map(experiences.map((e) => [e.id!, e.optionGroups || []] as const))
   const coName = new Map(companies.map((c) => [c.id, c.name || 'Untitled']))
@@ -226,7 +241,7 @@ function AdminMoney() {
           <div style={{ fontFamily: 'var(--font-sans)', fontSize: '10.5px', color: 'var(--pf-muted)', marginTop: '8px' }}>{fmt(commMonth)} XOF this month · GMV {fmt(gmvAll)}</div>
         </div>
         <div className="pf-glass" style={glass}>
-          <div style={eyebrow}>Owed to partners · delivered</div>
+          <div style={eyebrow}>Partners’ part · delivered</div>
           <div style={{ marginTop: '8px' }}><Money amount={fmt(owedAll)} size={30} /></div>
           <div style={{ fontFamily: 'var(--font-sans)', fontSize: '10.5px', color: 'var(--pf-muted)', marginTop: '8px' }}>within 7 business days of free cancellation ending</div>
         </div>
@@ -240,7 +255,11 @@ function AdminMoney() {
       <div style={{ height: '6px' }} />
 
       <Disclosure id="money.events" title="By event and payment method" defaultOpen>
-        <EventMoney bookings={counted.filter((b) => (b.bookingTotal || 0) > 0)} groups={eventGroups} locale="en" businesses={coName} fileName="palmera-money" />
+        <EventMoney bookings={counted.filter((b) => (b.bookingTotal || 0) > 0)} groups={eventGroups} paidIds={data?.records ? payoutIds(data.records.ledger, data.records.payouts).paid : undefined} locale="en" businesses={coName} fileName="palmera-money" />
+      </Disclosure>
+
+      <Disclosure id="money.owed" title="Owed to partners" defaultOpen>
+        <OwedToPartners bookings={counted} records={data?.records ?? null} names={coName} />
       </Disclosure>
 
       <Disclosure id="money.commission" title="Commission by month" defaultOpen
@@ -398,9 +417,10 @@ function AdminMoney() {
                         </span>
                       </span>
                       <span style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                        <Chip tone="alert">{canCloseByHand(c.b.copayPayments?.[c.uid]) ? 'Refund needs Palmera' : 'Waiting for pawaPay'}</Chip>
+                        <Chip tone="alert">{canCloseByHand(c.b.copayPayments?.[c.uid]) ? 'Refund needs Palmera' : 'Refund failed'}</Chip>
                         <Money amount={fmt(c.amount)} size={18} />
                         {canCloseByHand(c.b.copayPayments?.[c.uid]) && adjFor !== `${c.b.id}:${c.uid}` && <button onClick={() => openSettle(`${c.b.id}:${c.uid}`, 0)} className="pf-cap pf-cap-ghost" style={{ padding: '7px 12px', border: '1px solid var(--pf-border-strong)', background: 'transparent', color: 'var(--pf-gold)', fontFamily: 'var(--font-sans)', fontSize: '11px', cursor: 'pointer' }}>Refunded by hand…</button>}
+                        <RetryRefund state={retry} bookingId={c.b.id!} payer={c.uid} amount={c.amount} wallet={walletOf(c.b.copayPayments?.[c.uid])} marked={!!c.b.copayRefundManual?.[c.uid]} onAsked={asked(`${c.b.id}__${c.uid}`)} />
                       </span>
                     </div>
                     {adjFor === `${c.b.id}:${c.uid}` && form(() => closeCopay(c.b.id!, c.uid), `Confirm ${fmt(c.amount)} XOF sent`, false)}
@@ -465,6 +485,9 @@ function AdminMoney() {
               <div className={count('manual') ? 'pf-glass pf-glass-gold' : 'pf-glass'} style={glass}><div style={eyebrow}>Needs Palmera</div><div style={{ marginTop: '8px' }}><Money amount={fmt(sum('manual'))} size={26} /></div><div style={{ fontFamily: 'var(--font-sans)', fontSize: '10.5px', color: count('manual') ? 'var(--pf-alert)' : 'var(--pf-muted)', marginTop: '8px' }}>{count('manual')} refund(s) to send by hand</div></div>
               <div className="pf-glass" style={glass}><div style={eyebrow}>Kept by partners</div><div style={{ marginTop: '8px' }}><Money amount={fmt(sum('kept'))} size={26} /></div><div style={{ fontFamily: 'var(--font-sans)', fontSize: '10.5px', color: 'var(--pf-muted)', marginTop: '8px' }}>{count('kept')} late cancellation(s), no refund</div></div>
             </div>
+            {(retry?.wallets.length ?? 0) > 0 && (
+              <p style={{ fontFamily: 'var(--font-sans)', fontSize: '12px', color: 'var(--pf-muted)', margin: '0 0 12px' }}>pawaPay wallet: {retry!.wallets.map((w) => `${fmt(w.balance)} ${w.currency}`).join(' · ')}{retry!.walletAt ? ` · ${formatDate(retry!.walletAt)}` : ''}</p>
+            )}
             {rows.length === 0 ? (
               <EmptyState icon={<Undo2 size={22} strokeWidth={1.75} />} title="No cancelled paid bookings" body={`Cancellations of paid bookings will show here with what happened to the money.${unpaidCancelled ? ` ${unpaidCancelled} checkout(s) were cancelled before any payment landed.` : ''}`} />
             ) : (
@@ -476,12 +499,15 @@ function AdminMoney() {
                         <span style={{ fontFamily: 'var(--font-serif)', color: 'var(--pf-text)', fontSize: '13.5px', display: 'block', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{b.title} <span style={{ color: 'var(--pf-muted)' }}>· {coName.get(b.companyId) || '—'}</span></span>
                         <span style={{ fontFamily: 'var(--font-sans)', fontSize: '10.5px', color: 'var(--pf-faint)' }}>
                           {handleOf(b.customerId) || b.customerName || 'guest'} · {b.status} {formatDate(b.cancelledAt)} · {r.method}{r.charged ? ` (charged ${r.charged})` : ''}{r.copays.length ? ` · ${r.copays.length} guest share(s)` : ''}{b.payment?.refundState === 'refunded' && r.when ? ` · refunded ${formatDate(r.when)}` : ''}{r.kind === 'manual' ? ` · ${refundFailureText(b.payment?.refundFailureCode)}` : (refundDue(b)?.slow ?? 0) > 0 ? ' · started over 6 hours ago and has not arrived: check it with the processor' : ''}{(() => { const due = refundDue(b); if (!due) return null; const d = refundDeadline(due); return <strong style={{ fontWeight: 600, color: d.overdue ? 'var(--pf-alert)' : 'var(--pf-gold)' }}> · {d.text}</strong> })()}
+                          {r.kind === 'manual' && (retry?.attempts[b.id!]?.n ?? 0) > 0 && ` · tried ${retry!.attempts[b.id!].n} time${retry!.attempts[b.id!].n === 1 ? '' : 's'}, last ${formatDate(retry!.attempts[b.id!].last)}`}
                         </span>
+                        <PaymentRefs booking={b} />
                       </span>
                       <span style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                        <Chip tone={refundTone(r.kind)}>{r.kind === 'manual' && !canCloseByHand(b.payment) ? 'Waiting for pawaPay' : refundKindLabel(r.kind, 'en')}</Chip>
+                        <Chip tone={refundTone(r.kind)}>{r.kind === 'manual' && !canCloseByHand(b.payment) ? 'Refund failed' : refundKindLabel(r.kind, 'en')}</Chip>
                         <Money amount={fmt(r.kind === 'kept' ? r.amount : r.total || r.amount)} size={18} />
                         {(r.kind === 'manual' || refundDue(b) !== null) && canCloseByHand(b.payment) && manualFor !== b.id && <button onClick={() => { setManualFor(b.id!); setManualNote(''); setManualError('') }} className="pf-cap pf-cap-ghost" style={{ padding: '7px 12px', border: '1px solid var(--pf-border-strong)', background: 'transparent', color: 'var(--pf-gold)', fontFamily: 'var(--font-sans)', fontSize: '11px', cursor: 'pointer' }}>Refunded by hand…</button>}
+                        {r.kind === 'manual' && <RetryRefund state={retry} bookingId={b.id!} payer="host" amount={r.amount} wallet={walletOf(b.payment)} marked={!!b.payment?.refundManual} onAsked={asked(`${b.id}__host`)} />}
                       </span>
                     </div>
                     {manualFor === b.id && (
@@ -550,6 +576,10 @@ function AdminMoney() {
                   <div style={{ fontFamily: 'var(--font-sans)', fontSize: '10px', color: 'var(--pf-faint)', marginTop: '3px' }}>
                     {d ? formatDate(d.toISOString()) : '—'} · {b.customerName || 'Guest'}{handle ? ` (${handle})` : ''} · {b.guestCount || 1} guest(s){b.payment ? ` · ${paymentMethodAndNumber(b.payment)}` : ''}
                   </div>
+                  {b.payment && b.bookingTotal > 0 && (
+                    <div style={{ fontFamily: 'var(--font-sans)', fontSize: '11px', color: 'var(--pf-muted)', marginTop: '3px' }}>Paid {fmt(b.bookingTotal)} · Commission {fmt(b.commissionAmount)} · Business {fmt(b.payoutAmount)}</div>
+                  )}
+                  <PaymentRefs booking={b} />
                 </div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexShrink: 0 }}>
                   {b.bookingTotal > 0 && <span style={{ fontFamily: 'var(--font-sans)', fontSize: '11.5px', color: 'var(--pf-gold)' }}>{fmt(b.bookingTotal)}</span>}

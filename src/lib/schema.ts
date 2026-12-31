@@ -611,6 +611,10 @@ export type PaymentReceipt = (
   pawapayRefundId?: string
   refundFailureCode?: string
   refundSettledAt?: TS
+  /** Card payments: where the money is after Stripe ('bank' = Palmera's
+   *  account, 'wallet' = the pawaPay wallet). Written by the payment server;
+   *  absent = not recorded, and the dashboard then says nothing. */
+  cardMoneyAt?: 'bank' | 'wallet' | null
   /** Written by the dashboard when an admin sent the refund by hand. It
    *  outranks a later 'manual_review', except on pawaPay, where only
    *  pawaPay's own answer counts (see refundStateOf in payments.ts). */

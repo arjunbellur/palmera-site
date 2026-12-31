@@ -14,6 +14,11 @@ import { MediaError, importPhoto } from '@/lib/media-import'
 import { PartnerError, deleteCompany, loginStatus, updatePerson } from '@/lib/admin-partners'
 import { logAudit, type AiKeyCtx } from './keys'
 import { ToolError, type ToolDef } from './tools'
+import { INTEREST_SCHEMA } from './interest-schema'
+import { interestLabel, interestsLive, membersFor, readInterest } from '@/lib/push-interests'
+import { RetryError, requestRetry, retryKey, retryState } from '@/lib/refund-retry'
+import { paymentRef } from '@/lib/payment-ref'
+import { receiptAmountXof, refundSummary } from '@/lib/refunds'
 
 type Doc = FirebaseFirestore.DocumentData
 type Json = Record<string, unknown>
@@ -318,4 +323,53 @@ const deleteTool: ToolDef = {
   },
 }
 
-export const ADMIN_TOOLS: ToolDef[] = [...websiteTools, ...settingsTools, deleteTool]
+// ── members by interest, and failed refunds ─────────────────────────────────
+const careTools: ToolDef[] = [
+  {
+    name: 'push_audience_size', title: 'Size of a push audience by interest', scope: 'read',
+    description: 'How many members a push by interest would reach, before anything is sent. A member counts when any of the sources matches any of the categories and, if a city is given, their profile names that city. canSend says whether the app can send to this audience yet.',
+    inputSchema: { type: 'object', additionalProperties: false, required: ['interest'], properties: { interest: INTEREST_SCHEMA } },
+    annotations: { readOnlyHint: true },
+    run: async (a) => {
+      const i = readInterest(a.interest)
+      if (!i) throw new ToolError('Give at least one category and one source, from the listed values.')
+      return { audience: interestLabel(i), members: (await membersFor(i)).length, canSend: await interestsLive() }
+    },
+  },
+  {
+    name: 'list_failed_refunds', title: 'Refunds that did not reach the guest', scope: 'read',
+    description: 'Every refund that failed: the booking, the amount, the Stripe or pawaPay reference, how many times it was tried, and the pawaPay wallet when known. payer is "host" for the person who booked, or a co-payer\'s id. canRetry says whether retry_refund works yet.',
+    inputSchema: { type: 'object', additionalProperties: false, properties: {} },
+    annotations: { readOnlyHint: true },
+    run: async () => {
+      const [state, snap] = await Promise.all([retryState(), adminDb().collection('bookings').get()])
+      const out = snap.docs.flatMap((d) => {
+        const b = { ...d.data(), id: d.id } as Booking, rows: Json[] = []
+        const add = (payer: string, r: Booking['payment'], amountXof: number) => rows.push({ bookingId: d.id, payer, booking: b.title, amountXof, provider: r?.provider, reference: paymentRef(r)?.id ?? null, tried: state.attempts[d.id]?.n ?? 0, lastTry: state.attempts[d.id]?.last ?? null, request: state.requests[retryKey(d.id, payer)] ?? null })
+        const s = refundSummary(b)
+        if (s.kind === 'manual') add('host', b.payment, s.amount)
+        for (const [uid, r] of Object.entries(b.copayPayments ?? {})) if (uid !== b.customerId && b.copayRefunds?.[uid] === 'manual_review' && !b.copayRefundManual?.[uid]) add(uid, r, receiptAmountXof(r, 0))
+        return rows
+      })
+      return { refunds: out, wallets: state.wallets, walletAt: state.walletAt, canRetry: state.live }
+    },
+  },
+  {
+    name: 'retry_refund', title: 'Send a failed refund again', scope: 'publish',
+    description: 'Ask the payment server to send a failed refund to the guest again. This moves real money. Take bookingId and payer from list_failed_refunds. A share that is already being sent, was sent, or was closed by hand is refused, so a guest cannot be paid twice. First call without confirm; after the user\'s yes, call again with confirm: true.',
+    inputSchema: { type: 'object', additionalProperties: false, required: ['bookingId'], properties: { bookingId: { type: 'string' }, payer: { type: 'string' }, confirm: CONFIRM } },
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true },
+    run: async (a, key: AiKeyCtx) => {
+      const bookingId = id(a.bookingId, 'bookingId'), payer = a.payer ? id(a.payer, 'payer') : 'host'
+      if (!(await retryState()).live) throw new ToolError('Trying a refund again is not live yet: it needs the next payment server update.')
+      if (a.confirm !== true) return { asked: false, wouldRetry: { bookingId, payer }, next: ASK }
+      try {
+        const r = await requestRetry({ bookingId, payer, by: `ai-connector:${key.name}` })
+        await logAudit(key, 'retry_refund', { bookingId, payer }, { ok: true, summary: `Refund of ${r.amountXof} XOF asked again for booking ${bookingId}`, targetId: bookingId })
+        return { asked: true, ...r }
+      } catch (e) { if (e instanceof RetryError) throw new ToolError(e.message); throw e }
+    },
+  },
+]
+
+export const ADMIN_TOOLS: ToolDef[] = [...websiteTools, ...settingsTools, ...careTools, deleteTool]

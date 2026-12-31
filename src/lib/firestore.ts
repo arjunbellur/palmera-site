@@ -335,6 +335,13 @@ export const getAppReviews = () => readAll<AppDoc>('reviews')
 export const getAppPointsLedger = () => readAll<AppDoc>('points_ledger')
 export const getAppChatMessages = () => readAll<AppDoc>('chat_messages')
 
+/** Every ledger row and payout, for Palmera's Money page. Throws when it
+ *  cannot be read: an empty answer would say that nobody was ever paid. */
+export const getPayoutRecords = async (): Promise<{ ledger: LedgerEntry[]; payouts: Payout[] }> => {
+  const [l, p] = await Promise.all([getDocs(collection(db, COLLECTIONS.ledger)), getDocs(collection(db, COLLECTIONS.payouts))])
+  return { ledger: l.docs.map((d) => ({ ...(d.data() as object), id: d.id })) as LedgerEntry[], payouts: p.docs.map((d) => ({ ...(d.data() as object), id: d.id })) as Payout[] }
+}
+
 /** LIVE app-user roster for the admin Pulse — a signup appears the moment
  *  the app writes the profile. */
 export const subscribeAppProfiles = (cb: (ps: AppProfile[]) => void): (() => void) =>
