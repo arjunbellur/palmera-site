@@ -32,6 +32,7 @@ import type { ContractState } from '@/lib/partner-contract'
 import { ScreenHeader, Chip, EmptyState, Skeleton, PrimaryButton, GhostButton, card, bodyText, Switch } from '@/components/partner/ui'
 import { Field, Grid, SectionHeading, DangerButton, inputStyle, formatDate } from '../../ui'
 import { useAdmin } from '../../AdminContext'
+import TableNight from '@/components/partner/TableNight'
 import { PersonEditor, PayoutEditor } from '@/components/admin/PartnerSetup'
 import PartnerFormPanel from '@/components/admin/PartnerFormPanel'
 import BillsPanel from '@/components/admin/BillsPanel'
@@ -193,6 +194,7 @@ export default function AdminCompanyDetailPage({ params }: { params: Promise<{ c
   // partner's behalf. Same editor, same single save path as the partner uses.
   const [showExpModal, setShowExpModal] = useState(false)
   const [editingExp, setEditingExp] = useState<Experience | undefined>()
+  const [tablesOf, setTablesOf] = useState<Experience | null>(null)
   const [editingOptions, setEditingOptions] = useState<Option[]>([])
   const openNewExp = () => { setEditingExp(undefined); setEditingOptions([]); setShowExpModal(true) }
   const openEditExp = async (e: Experience) => {
@@ -490,6 +492,7 @@ export default function AdminCompanyDetailPage({ params }: { params: Promise<{ c
               </div>
               <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginTop: '12px', flexWrap: 'wrap' }}>
                 <GhostButton onClick={() => openEditExp(e)}>Edit</GhostButton>
+                {e.optionGroups?.some((g) => g.kind === 'tables') && <GhostButton onClick={() => setTablesOf(e)}>Tables</GhostButton>}
                 {e.comingSoon
                   ? <GhostButton tone="gold" onClick={() => handleComingSoon(e, false)}>Open bookings</GhostButton>
                   : e.status !== 'published' && <GhostButton onClick={() => handleComingSoon(e, true)}>Show as coming soon</GhostButton>}
@@ -581,6 +584,7 @@ export default function AdminCompanyDetailPage({ params }: { params: Promise<{ c
         </div>
       )}
 
+      {tablesOf && <TableNight expId={tablesOf.id!} title={tablesOf.title} locale="en" onClose={() => setTablesOf(null)} />}
       {showExpModal && company && (
         <ExperienceModal
           commissionRate={companyAdmin?.commissionRate ?? null}

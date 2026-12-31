@@ -13,6 +13,7 @@ import type { Experience, ExperienceStatus, Option, OptionGroup } from '@/lib/sc
 import { formatAmount } from '@/lib/money'
 import { ScreenHeader, EmptyState, PrimaryButton, Skeleton, card, cardShape, eyebrow, Chip, SearchInput, type Tone } from '@/components/partner/ui'
 import dynamic from 'next/dynamic'
+const TableNight = dynamic(() => import('@/components/partner/TableNight'), { ssr: false })
 const ExperienceModal = dynamic(() => import('@/components/dashboard/ExperienceModal'), { ssr: false })
 import { LayoutGrid, Eye, Copy, X } from 'lucide-react'
 import ListingPreview from '@/components/dashboard/ListingPreview'
@@ -57,6 +58,7 @@ export default function ListingsScreen() {
   const [catFilter, setCatFilter] = useState<string>('all')
   const [preview, setPreview] = useState<Experience | null>(null)
   useEscape(() => setPreview(null), !!preview)
+  const [tablesOf, setTablesOf] = useState<Experience | null>(null)
   const [q, setQ] = useState('')
   const [statusFilter, setStatusFilter] = useState<'all' | 'published' | 'draft' | 'unpublished'>('all')
   const [toDelete, setToDelete] = useState<Experience | null>(null)
@@ -276,6 +278,7 @@ export default function ListingsScreen() {
                       {(e.status === 'draft' || e.status === 'unpublished') && !!e.img && (
                         <button onClick={() => changeComingSoon(e, true)} disabled={statusBusyId === e.id} style={cardBtn}>{fr ? 'Afficher « Bientôt disponible »' : 'Show as coming soon'}</button>
                       )}
+                      {e.optionGroups?.some((g) => g.kind === 'tables') && <button onClick={() => setTablesOf(e)} style={cardBtn}>Tables</button>}
                       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '6px' }}>
                         <button onClick={() => openEdit(e)} style={cardBtn}>{fr ? 'Modifier' : 'Edit'}</button>
                         <button onClick={() => setPreview(e)} style={cardBtn}><Eye size={12} strokeWidth={1.75} /> {fr ? 'Aperçu' : 'Preview'}</button>
@@ -290,6 +293,8 @@ export default function ListingsScreen() {
           })}
         </div>
       )}
+
+      {tablesOf && <TableNight expId={tablesOf.id!} title={tablesOf.title} locale={fr ? 'fr' : 'en'} onClose={() => setTablesOf(null)} />}
 
       {preview && (
         <div onClick={() => setPreview(null)} style={{ position: 'fixed', inset: 0, zIndex: 90, background: 'var(--pf-scrim)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '18px' }}>
