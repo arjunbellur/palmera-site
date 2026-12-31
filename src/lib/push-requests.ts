@@ -26,8 +26,11 @@ import { adminDb } from '@/lib/firebase-admin'
 import { interestLabel, interestsLive, membersFor, readInterest, INTEREST_MAX_MEMBERS } from '@/lib/push-interests'
 
 import { inApp } from '@/lib/listing-window'
+import { repeatOf, type PastPush } from '@/lib/push-repeat'
 
 export class PushError extends Error { constructor(message: string, public status = 400) { super(message) } }
+/** Some of these people already got this push. Sent only when asked again with `again: true`. */
+export class PushRepeat extends PushError { constructor(public push: { title: string; audience: string; at: string; reached: number | null }) { super('some of these members already got this message', 409) } }
 /** Each member gets the text in their app's language (the app's server picks:
  *  `titleEn`, `titleFr`, `bodyEn`, `bodyFr`). One language left empty = the
  *  other goes to everyone. `title` and `body` stay for older readers. */
@@ -99,7 +102,24 @@ export async function listPushes(companyId: string | null): Promise<PushView[]> 
   return [...now.docs, ...later2.docs, ...(mine?.docs ?? [])].map((d) => view(d.id, d.data())).sort((a, b) => (b.createdAt || '9').localeCompare(a.createdAt || '9'))
 }
 
-export async function requestPush(args: { by: string; companyId: string | null; audience: unknown; title?: unknown; body?: unknown; titleEn?: unknown; titleFr?: unknown; bodyEn?: unknown; bodyFr?: unknown; experienceId?: unknown; sendAt?: unknown; interest?: unknown; admin?: boolean }): Promise<PushView> {
+/** Stop before the same people get the same push twice. A business is only
+ *  compared with its own messages, so it never learns about Palmera's. */
+export async function refuseRepeat(args: { companyId: string | null; again?: boolean }, next: { words: ReturnType<typeof pushTexts>; audience: string; experienceId: string | null; sendAt: Date | null }) {
+  if (args.again === true) return
+  const db = adminDb(), since = new Date(Date.now() - 48 * 3600_000)
+  const snaps = await Promise.all([COL, LATER, TARGETED].map((c) => db.collection(c).where('createdAt', '>=', since).get().then((s) => s.docs.map((d) => ({ d: d.data(), id: d.id })))))
+  // One scheduled days ago for tomorrow counts as well.
+  const waiting = (await Promise.all([LATER, TARGETED].map((c) => db.collection(c).where('status', '==', 'scheduled').get()))).flatMap((s) => s.docs.map((d) => ({ d: d.data(), id: d.id })))
+  const all = new Map([...snaps.flat(), ...waiting].map((x) => [x.id, x.d]))
+  const past = [...all].filter(([, d]) => !args.companyId || d.companyId === args.companyId).map(([id, d]): PastPush => ({
+    id, title: String(d.title || ''), titleEn: d.titleEn ?? null, audience: String(d.audience || ''), companyId: d.companyId ?? null, experienceId: d.experienceId ?? null, status: String(d.status || ''), sentCount: typeof d.sentCount === 'number' ? d.sentCount : null,
+    at: Date.parse(iso(d.sendAt) ?? iso(d.createdAt) ?? '') || Date.now() }))
+  const w = next.words as { title: string; titleEn?: string; titleFr?: string }
+  const hit = repeatOf({ titles: [w.title, w.titleEn ?? '', w.titleFr ?? ''], audience: next.audience, companyId: args.companyId, experienceId: next.experienceId, at: next.sendAt?.getTime() ?? Date.now() }, past)
+  if (hit) throw new PushRepeat({ title: hit.title, audience: hit.audience, at: new Date(hit.at).toISOString(), reached: hit.sentCount })
+}
+
+export async function requestPush(args: { again?: boolean;  by: string; companyId: string | null; audience: unknown; title?: unknown; body?: unknown; titleEn?: unknown; titleFr?: unknown; bodyEn?: unknown; bodyFr?: unknown; experienceId?: unknown; sendAt?: unknown; interest?: unknown; admin?: boolean }): Promise<PushView> {
   const db = adminDb()
   const sendAt = args.sendAt ? new Date(String(args.sendAt)) : null
   const toEvent = String(args.audience ?? '').toLowerCase() === 'event'
@@ -117,6 +137,7 @@ export async function requestPush(args: { by: string; companyId: string | null; 
     const recipientUids = await membersFor(interest)
     if (!recipientUids.length) throw new PushError('nobody matches this audience')
     if (recipientUids.length > INTEREST_MAX_MEMBERS) throw new PushError('this audience is too large: send it to everyone or to a city')
+    await refuseRepeat(args, { words, audience: 'interest', experienceId, sendAt })
     const ref = db.collection(TARGETED).doc()
     const doc = { scope: 'admin', companyId: null, companyName: '', audience: 'interest', interest, recipientUids, audienceSize: recipientUids.length, ...words, experienceId, sendAt, status: (sendAt ? 'scheduled' : 'queued') as PushStatus, sentCount: null, byAdmin: true, createdBy: args.by, createdAt: FieldValue.serverTimestamp(), sentAt: null }
     await ref.set(doc)
@@ -136,6 +157,7 @@ export async function requestPush(args: { by: string; companyId: string | null; 
     if (toEvent && args.companyId && exp!.data()?.companyId !== args.companyId) throw new PushError('that listing belongs to another business', 403)
     if (!toEvent && (args.companyId ? !['guests', 'followers'].includes(audience) : audience !== 'all' && !/^city:[a-z0-9_-]{2,40}$/.test(audience))) throw new PushError('unknown audience')
     const co = args.companyId ? await db.collection('companies').doc(args.companyId).get() : null
+    await refuseRepeat(args, { words, audience, experienceId, sendAt })
     const ref = db.collection(LATER).doc()
     const doc = { scope: args.companyId ? 'company' : 'admin', companyId: args.companyId, companyName: String(co?.data()?.name || ''), audience, ...words, experienceId, experienceTitle: String(exp?.data()?.title || ''), sendAt, status: 'scheduled' as PushStatus, sentCount: null, byAdmin: args.admin === true, createdBy: args.by, createdAt: FieldValue.serverTimestamp(), sentAt: null }
     await ref.set(doc)
@@ -158,6 +180,7 @@ export async function requestPush(args: { by: string; companyId: string | null; 
   const shown = experienceId ? await db.collection('experiences').doc(experienceId).get() : null
   if (shown && !shown.exists) throw new PushError('that listing does not exist')
   if (shown && !inApp(shown.data() ?? {})) throw new PushError(WEB_ONLY)
+  await refuseRepeat(args, { words, audience, experienceId, sendAt: null })
   const ref = db.collection(COL).doc()
   const doc = { scope: args.companyId ? 'company' : 'admin', companyId: args.companyId, companyName, audience, ...words, experienceId, status: 'queued' as PushStatus, sentCount: null, byAdmin: args.admin === true, createdBy: args.by, createdAt: FieldValue.serverTimestamp(), sentAt: null }
   await ref.set(doc)

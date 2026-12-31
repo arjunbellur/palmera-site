@@ -10,9 +10,9 @@ import { INTEREST_CATEGORIES, INTEREST_SOURCES, readInterest, type InterestCateg
 
 const STR = {
   en: { title: 'Title', body: 'Message', to: 'To', send: 'Send', sending: 'Sending…', none: 'Nothing sent yet', cancel: 'Cancel', guests: (n: number | null) => `Guests who booked with you${n == null ? '' : ` (${n})`}`, followers: 'Followers', followersN: (n: number | null) => `Followers${n == null ? '' : ` (${n})`}`, noFollowers: 'No followers yet', sent: 'Sent', privateN: (n: number) => `${n} in private mode`, all: 'Every member',
-    status: { queued: 'Waiting to go out', scheduled: 'Scheduled', sent: 'Sent', failed: 'Failed', cancelled: 'Cancelled' } as Record<PushStatus, string>, event: 'Guests of an event', when: 'Send at', now: 'Now', schedule: 'Schedule', reached: (n: number) => `${n} reached` },
+    status: { queued: 'Waiting to go out', scheduled: 'Scheduled', sent: 'Sent', failed: 'Failed', cancelled: 'Cancelled' } as Record<PushStatus, string>, event: 'Guests of an event', when: 'Send at', now: 'Now', schedule: 'Schedule', reached: (n: number) => `${n} reached`, twice: 'Some of these people already got this', again: 'Send again' },
   fr: { title: 'Titre', body: 'Message', to: 'À', send: 'Envoyer', sending: 'Envoi…', none: 'Rien d’envoyé pour l’instant', cancel: 'Annuler', guests: (n: number | null) => `Clients ayant réservé chez vous${n == null ? '' : ` (${n})`}`, followers: 'Abonnés', followersN: (n: number | null) => `Abonnés${n == null ? '' : ` (${n})`}`, noFollowers: 'Pas encore d’abonnés', sent: 'Envoyés', privateN: (n: number) => `${n} en mode privé`, all: 'Tous les membres',
-    status: { queued: 'En attente d’envoi', scheduled: 'Programmé', sent: 'Envoyé', failed: 'Échec', cancelled: 'Annulé' } as Record<PushStatus, string>, event: 'Participants d’un événement', when: 'Envoyer le', now: 'Maintenant', schedule: 'Programmer', reached: (n: number) => `${n} touchés` },
+    status: { queued: 'En attente d’envoi', scheduled: 'Programmé', sent: 'Envoyé', failed: 'Échec', cancelled: 'Annulé' } as Record<PushStatus, string>, event: 'Participants d’un événement', when: 'Envoyer le', now: 'Maintenant', schedule: 'Programmer', reached: (n: number) => `${n} touchés`, twice: 'Certaines de ces personnes l’ont déjà reçu', again: 'Envoyer à nouveau' },
 }
 const TONE: Record<PushStatus, 'neutral' | 'gold' | 'green' | 'alert'> = { queued: 'gold', scheduled: 'gold', sent: 'green', failed: 'alert', cancelled: 'neutral' }
 const f: React.CSSProperties = { ...fieldStyle, minHeight: '40px', padding: '9px 12px', fontSize: '13.5px' }
@@ -58,6 +58,8 @@ export default function PushPanel({ api, companyId = '', cities = [], events = [
   const [eventId, setEventId] = useState('')
   const [sendAt, setSendAt] = useState('')
   const [error, setError] = useState('')
+  // A push some of these people already got: named, and sent only on a second yes.
+  const [repeat, setRepeat] = useState<{ title: string; audience: string; at: string; reached: number | null } | null>(null)
   // Palmera only: members by what they like. The size is shown before sending;
   // sending opens once the app's server takes this audience.
   const [interests, setInterests] = useState(false)
@@ -78,12 +80,12 @@ export default function PushPanel({ api, companyId = '', cities = [], events = [
       .then((r) => { setPushes(r.pushes); setGuests(r.guests); setFollowers(r.followers ?? null); setFollowerList(r.followerList ?? []); setScheduling(!!r.scheduling); setInterests(!!r.interests) }).catch((e) => { setPushes([]); setError((e as Error).message) })
   }, [api, companyId])
 
-  const send = async () => {
-    setBusy(true); setError('')
+  const send = async (again = false) => {
+    setBusy(true); setError(''); setRepeat(null)
     try {
-      const r = await adminApi<{ push: PushView }>('POST', api, { companyId, audience, titleEn: words.en.title, bodyEn: words.en.body, titleFr: words.fr.title, bodyFr: words.fr.body, ...(audience === 'event' ? { experienceId: eventId } : {}), ...(interest ? { interest } : {}), ...(sendAt ? { sendAt: new Date(sendAt).toISOString() } : {}) })
+      const r = await adminApi<{ push: PushView }>('POST', api, { companyId, audience, titleEn: words.en.title, bodyEn: words.en.body, titleFr: words.fr.title, bodyFr: words.fr.body, ...(audience === 'event' ? { experienceId: eventId } : {}), ...(interest ? { interest } : {}), ...(sendAt ? { sendAt: new Date(sendAt).toISOString() } : {}), ...(again ? { again: true } : {}) })
       setPushes((p) => [r.push, ...(p || [])]); setWords({ fr: { title: '', body: '' }, en: { title: '', body: '' } }); setSendAt('')
-    } catch (e) { setError((e as Error).message) }
+    } catch (e) { const twice = (e as { data?: { repeat?: typeof repeat } }).data?.repeat; if (twice) setRepeat(twice); else setError((e as Error).message) }
     setBusy(false)
   }
   const cancel = async (id: string) => {
@@ -172,8 +174,18 @@ export default function PushPanel({ api, companyId = '', cities = [], events = [
               <input type="datetime-local" value={sendAt} onChange={(e) => setSendAt(e.target.value)} style={{ ...f, width: 'auto', colorScheme: 'dark' }} />
             </label>
           )}
-          {audience === 'interest' && !interests ? <Chip>Sending opens with the next app server update</Chip> : <PrimaryButton onClick={send} disabled={busy || !wordsOk || (audience === 'event' && !eventId) || (audience === 'interest' && !size)}>{busy ? S.sending : sendAt ? S.schedule : S.send}</PrimaryButton>}
+          {audience === 'interest' && !interests ? <Chip>Sending opens with the next app server update</Chip> : <PrimaryButton onClick={() => send()} disabled={busy || !wordsOk || (audience === 'event' && !eventId) || (audience === 'interest' && !size)}>{busy ? S.sending : sendAt ? S.schedule : S.send}</PrimaryButton>}
         </div>
+        {repeat && (
+          <div role="alert" style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap', marginTop: '14px', paddingTop: '14px', borderTop: '1px solid var(--pf-border)' }}>
+            <div style={{ flex: '1 1 16rem', minWidth: 0 }}>
+              <div style={{ fontFamily: 'var(--font-sans)', fontSize: '13.5px', fontWeight: 600, color: 'var(--pf-alert)' }}>{S.twice}</div>
+              <div style={faint}>{[repeat.title, audienceLabel(repeat.audience), new Date(repeat.at).toLocaleString(locale === 'fr' ? 'fr-FR' : 'en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }), repeat.reached == null ? '' : S.reached(repeat.reached)].filter(Boolean).join(' · ')}</div>
+            </div>
+            <GhostButton onClick={() => setRepeat(null)}>{S.cancel}</GhostButton>
+            <PrimaryButton onClick={() => send(true)} disabled={busy}>{S.again}</PrimaryButton>
+          </div>
+        )}
         {error && <p role="alert" style={{ ...faint, color: 'var(--pf-alert)', margin: '12px 0 0' }}>{error}</p>}
       </div>
       {companyId && followers != null && (
