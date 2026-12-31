@@ -1,5 +1,5 @@
-// Upload links: how files reach the AI connector. A chat assistant cannot
-// pass a file through a tool call, only text. So the assistant makes a
+// Upload links: how files reach the AI connector. Claude cannot pass a file
+// through a tool call here, only text (ChatGPT can: see saveChatFiles). So the assistant makes a
 // link, the person opens it and drops their photos or PDFs on the page, and
 // the files land in Palmera's storage. The assistant then reads the stored
 // links (get_uploads) and uses them like any other photo or menu link.
@@ -7,7 +7,7 @@
 import { createHash, randomBytes } from 'crypto'
 import { FieldValue } from 'firebase-admin/firestore'
 import { adminDb } from '@/lib/firebase-admin'
-import { MAX_UPLOAD_BYTES, imageType } from '@/lib/media-import'
+import { MAX_UPLOAD_BYTES, MediaError, fetchFile, imageType } from '@/lib/media-import'
 import { storeImage } from '@/lib/partner-intake'
 
 export class UploadError extends Error {
@@ -47,12 +47,40 @@ export async function readUploadLink(token: string) {
   return { note: String(d.note || ''), files: filesOf(d), max: UPLOAD_MAX_FILES }
 }
 
-export async function addUpload(token: string, buf: Buffer, name: unknown) {
-  const { ref, d, id } = await load(token)
-  if (buf.length === 0 || buf.length > MAX_UPLOAD_BYTES) throw new UploadError('That file is too large (4 MB at most).', 413)
+/** What a file is, by its first bytes and never by its name. */
+function typeOf(buf: Buffer) {
   const isPdf = buf.subarray(0, 1024).includes('%PDF-')
   const type = isPdf ? { ext: 'pdf', contentType: 'application/pdf' } : imageType(buf)
   if (!type) throw new UploadError('Only JPEG, PNG or WebP photos and PDF files can be added.', 415)
+  return { ...type, isPdf }
+}
+
+/** Files attached to a ChatGPT chat: fetched from the links it gives the
+ *  tool, checked like an upload, and stored. */
+export const CHAT_FILES_MAX = 6
+const CHAT_FILE_BYTES = 15 * 1024 * 1024   // the same as a photo given by link
+export async function saveChatFiles(files: unknown): Promise<{ files: UploadedFile[]; notSaved: { name: string; why: string }[] }> {
+  const list = (Array.isArray(files) ? files : []).filter((f): f is Record<string, unknown> => !!f && typeof f === 'object' && typeof (f as Record<string, unknown>).download_url === 'string')
+  if (!list.length) throw new UploadError('No file came through. Use create_upload_link instead.')
+  if (list.length > CHAT_FILES_MAX) throw new UploadError(`${CHAT_FILES_MAX} files at a time.`)
+  const batch = randomBytes(12).toString('hex')
+  const out = { files: [] as UploadedFile[], notSaved: [] as { name: string; why: string }[] }
+  for (const [i, r] of (await Promise.allSettled(list.map(async (f) => {
+    const buf = await fetchFile(String(f.download_url), CHAT_FILE_BYTES), t = typeOf(buf)
+    const url = await storeImage(`partners/unassigned/uploads_${batch}/${Date.now()}_${randomBytes(6).toString('hex')}.${t.ext}`, buf, t.contentType)
+    return { url, kind: t.isPdf ? 'pdf' as const : 'image' as const, name: cleanName(f.file_name) }
+  }))).entries()) {
+    if (r.status === 'fulfilled') out.files.push(r.value)
+    // The link itself is private to the chat: only the name is repeated.
+    else out.notSaved.push({ name: cleanName(list[i].file_name), why: r.reason instanceof MediaError || r.reason instanceof UploadError ? r.reason.message : 'could not be saved' })
+  }
+  return out
+}
+
+export async function addUpload(token: string, buf: Buffer, name: unknown) {
+  const { ref, d, id } = await load(token)
+  if (buf.length === 0 || buf.length > MAX_UPLOAD_BYTES) throw new UploadError('That file is too large (4 MB at most).', 413)
+  const { isPdf, ...type } = typeOf(buf)
   const before = filesOf(d)
   if (before.length >= UPLOAD_MAX_FILES) throw new UploadError(`This link already holds ${UPLOAD_MAX_FILES} files. Ask the assistant for a new one.`)
   const url = await storeImage(`partners/unassigned/uploads_${id.slice(0, 24)}/${Date.now()}_${randomBytes(6).toString('hex')}.${type.ext}`, buf, type.contentType)

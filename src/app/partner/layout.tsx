@@ -192,7 +192,7 @@ function Shell({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (loading || unverified || !selected) return
     const tab = NAV.find((n) => n.href !== '/partner' && pathname.startsWith(n.href))?.href
-    const ownerOnly = ['/partner/agreement', '/partner/bills', '/partner/push'].some((h) => pathname.startsWith(h))
+    const ownerOnly = ['/partner/agreement', '/partner/bills', '/partner/push', '/partner/clients', '/partner/codes'].some((h) => pathname.startsWith(h))
     if ((tab && !allowed.includes(tab)) || (ownerOnly && role !== 'owner')) router.replace('/partner')
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loading, unverified, pathname, role, selected?.id])

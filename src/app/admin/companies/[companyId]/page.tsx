@@ -45,12 +45,14 @@ import ActivityLog from '@/components/partner/ActivityLog'
 import NewCustomers from '@/components/partner/NewCustomers'
 import CompanyReservations from '@/components/admin/CompanyReservations'
 import PushPanel from '@/components/admin/PushPanel'
+import ClientsPanel from '@/components/partner/ClientsPanel'
+import CodesPanel from '@/components/partner/CodesPanel'
 import { adminApi } from '@/lib/admin-client'
 import { DEFAULT_COMMISSION_RATE } from '@/lib/money'
 import { notifyDashboard } from '@/lib/notify-client'
 import type { Company, Provider, CompanyPrivateAdmin, CompanyPayoutProfile, Experience, Option, OptionGroup } from '@/lib/schema'
 
-type Tab = 'overview' | 'reservations' | 'photos' | 'team' | 'activity' | 'push' | 'experiences' | 'bills' | 'form' | 'signoff' | 'admin'
+type Tab = 'overview' | 'reservations' | 'photos' | 'team' | 'activity' | 'push' | 'clients' | 'experiences' | 'bills' | 'form' | 'signoff' | 'admin'
 
 /** 0.118 → "11.8" (no rounding, no trailing zeros). Jordan sets rates like
  *  11.8% — Math.round was showing them as 12%. */
@@ -84,7 +86,7 @@ export default function AdminCompanyDetailPage({ params }: { params: Promise<{ c
   // ?tab=photos (or team, …) opens that tab straight away.
   useEffect(() => {
     const t = new URLSearchParams(window.location.search).get('tab')
-    if (t && ['overview', 'reservations', 'photos', 'team', 'push', 'experiences', 'bills', 'form', 'signoff', 'admin'].includes(t)) setTab(t as Tab)
+    if (t && ['overview', 'reservations', 'photos', 'team', 'push', 'clients', 'experiences', 'bills', 'form', 'signoff', 'admin'].includes(t)) setTab(t as Tab)
   }, [])
 
   const [confirmDelete, setConfirmDelete] = useState(false)
@@ -344,6 +346,7 @@ export default function AdminCompanyDetailPage({ params }: { params: Promise<{ c
     { key: 'team', label: 'Team' },
     { key: 'activity', label: 'Activity log' },
     { key: 'push', label: 'Followers and messages' },
+    { key: 'clients', label: 'Clients and codes' },
     { key: 'experiences', label: `Experiences (${experiences.length})` },
     { key: 'bills', label: 'Bills' },
     { key: 'form', label: 'Partner form' },
@@ -455,6 +458,8 @@ export default function AdminCompanyDetailPage({ params }: { params: Promise<{ c
       {tab === 'activity' && <ActivityLog key={companyId} companyId={companyId} lang="en" />}
 
       {tab === 'push' && <PushPanel key={companyId} api="/api/admin/push" companyId={companyId} events={experiences.filter((e) => e.status === 'published' && inApp(e)).map((e) => ({ id: e.id!, title: e.title }))} templates companyName={company?.name || ''} />}
+
+      {tab === 'clients' && <><ClientsPanel key={`l-${companyId}`} companyId={companyId} locale="en" /><CodesPanel key={`c-${companyId}`} companyId={companyId} locale="en" /></>}
 
       {tab === 'experiences' && (
         <div>

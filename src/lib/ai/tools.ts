@@ -32,7 +32,7 @@ import { RewardsError, getRewardsPartners, saveRewardsPartners } from '@/lib/rew
 import { PushError, PushRepeat, PUSH_BODY_MAX, PUSH_TITLE_MAX, cancelPush, listPushes, requestPush } from '@/lib/push-requests'
 import { onWebsite, publishFields, shownOnOf } from '@/lib/listing-window'
 import { CurationError, getHandpickedPicks, getNotes, saveHandpickedPicks, setHandpicked, removeHandpicked, getOrdering, saveOrdering } from '@/lib/curation'
-import { UploadError, createUploadLink, uploadsById, UPLOAD_LINK_HOURS, UPLOAD_MAX_FILES } from '@/lib/upload-links'
+import { CHAT_FILES_MAX, UploadError, createUploadLink, saveChatFiles, uploadsById, UPLOAD_LINK_HOURS, UPLOAD_MAX_FILES } from '@/lib/upload-links'
 import { PartnerError, addCompany, createPartner, deleteListing, partnerByEmail, setCompanyMedia, updateCompanyProfile, COMPANY_FIELDS, COMPANY_GALLERY_MAX } from '@/lib/admin-partners'
 
 type Doc = FirebaseFirestore.DocumentData
@@ -58,6 +58,8 @@ export interface ToolDef {
   /** Exists only for a business's own connection. */
   businessOnly?: boolean
   inputSchema: Json
+  /** Client-specific notes on the tool, sent as `_meta`. */
+  meta?: Json
   annotations: { readOnlyHint?: boolean; destructiveHint?: boolean; idempotentHint?: boolean; openWorldHint?: boolean }
   run: (args: Json, key: AiKeyCtx) => Promise<unknown>
 }
@@ -429,13 +431,31 @@ export const TOOLS: ToolDef[] = [
   },
   {
     name: 'create_upload_link', title: 'Make an upload link for files', scope: 'write',
-    description: `Use this when the user has photos, logos or a PDF menu as FILES (attached to the chat or on their computer) and no link to them: a file attached to a chat cannot be passed to these tools. It makes a private Palmera page where the user drops the files. Give them the link, wait until they say the files are in, then call get_uploads with the uploadId to get a stored link for each file. Those stored links work in set_company_media, set_listing_media and set_listing_menu. Up to ${UPLOAD_MAX_FILES} files, 4 MB each; the link works for ${UPLOAD_LINK_HOURS} hours. The page attaches nothing by itself.`,
+    description: `Use this when the user has photos, logos or a PDF menu as FILES (attached to the chat or on their computer) and no link to them, and save_chat_files is not possible: only ChatGPT can pass a file attached to a chat, Claude cannot. It makes a private Palmera page where the user drops the files. Give them the link, wait until they say the files are in, then call get_uploads with the uploadId to get a stored link for each file. Those stored links work in set_company_media, set_listing_media and set_listing_menu. Up to ${UPLOAD_MAX_FILES} files, 4 MB each; the link works for ${UPLOAD_LINK_HOURS} hours. The page attaches nothing by itself.`,
     inputSchema: { type: 'object', additionalProperties: false, properties: { note: { type: 'string', maxLength: 80, description: 'One short line shown on the page, saying what to add. For example: "Logos for the 15 businesses".' } } },
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
     run: async (a, key) => {
       const r = await createUploadLink({ by: `ai-connector:${key.name}`, origin: 'https://www.palmeraexp.com', note: a.note ? str(a.note, 80) : '' })
       await logAudit(key, 'create_upload_link', {}, { ok: true, summary: 'Made an upload link', targetId: r.uploadId })
       return { link: r.url, uploadId: r.uploadId, expiresAt: r.expiresAt, next: 'Give the user the link. When they say the files are in, call get_uploads with this uploadId.' }
+    },
+  },
+  {
+    // ChatGPT passes a file attached to the chat as { download_url, file_id }
+    // (Apps SDK reference, "Define file inputs"). Claude sends files only to
+    // connectors listed in its directory with approved hosts
+    // (claude.com/docs/connectors/building/files), which this one is not.
+    name: 'save_chat_files', title: 'Save files attached to the chat', scope: 'write',
+    description: `ChatGPT only. Save photos, logos or PDF menus the user attached to THIS chat into Palmera's storage and get a stored link for each, to use at once in set_listing_media, set_listing_menu or set_company_media. JPEG, PNG, WebP or PDF, ${CHAT_FILES_MAX} files at most, 15 MB each. In Claude, or when the files do not come through, use create_upload_link instead.`,
+    inputSchema: { type: 'object', additionalProperties: false, required: ['files'], properties: { files: { type: 'array', minItems: 1, maxItems: CHAT_FILES_MAX, description: 'The files attached to the chat.',
+      items: { type: 'object', additionalProperties: false, required: ['download_url', 'file_id'], properties: { download_url: { type: 'string' }, file_id: { type: 'string' }, mime_type: { type: 'string' }, file_name: { type: 'string' } } } } } },
+    meta: { 'openai/fileParams': ['files'] },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+    run: async (a, key) => {
+      const r = await saveChatFiles(a.files).catch((e) => { if (e instanceof UploadError) throw new ToolError(e.message); throw e })
+      await logAudit(key, 'save_chat_files', { files: r.files.length, notSaved: r.notSaved.length }, { ok: r.files.length > 0, summary: `Saved ${r.files.length} file(s) from the chat` })
+      if (!r.files.length) throw new ToolError(`Nothing was saved: ${r.notSaved.map((f) => `${f.name}: ${f.why}`).join('; ')}`)
+      return { ...r, next: 'Use the stored links in set_listing_media, set_listing_menu or set_company_media.' }
     },
   },
   {
