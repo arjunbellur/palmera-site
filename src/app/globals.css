@@ -611,3 +611,7 @@ h1, h2, .pf-title-sheen { font-weight: 500; }
 /* A photo made for the website is shown whole, never cropped. */
 .web-event .web-own { aspect-ratio: auto; height: auto; }
 @media (max-width: 760px) { .web-event .web-own-phone { aspect-ratio: auto; height: auto; } }
+
+/* New on Palmera (src/components/NewOnPalmera.tsx): a row to swipe on phones. */
+.web-new { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr)); gap: clamp(1.5rem, 3vw, 2.5rem); }
+@media (max-width: 760px) { .web-new { display: flex; gap: 1rem; overflow-x: auto; scroll-snap-type: x mandatory; padding-bottom: 0.75rem; } .web-new > li { flex: 0 0 85%; scroll-snap-align: start; } .web-new > li:only-child { flex-basis: 100%; } }

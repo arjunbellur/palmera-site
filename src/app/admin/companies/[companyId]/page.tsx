@@ -2,6 +2,7 @@
 import SisterBusinesses from '@/components/admin/SisterBusinesses'
 import ExperienceRates from '@/components/admin/ExperienceRates'
 import { confirmGoLive } from '@/lib/publish-warning'
+import { inApp, publishFields } from '@/lib/listing-window'
 import BusinessAi from '@/components/partner/BusinessAi'
 import Link from 'next/link'
 // Company detail — the admin's working view of one company: profile,
@@ -229,7 +230,7 @@ export default function AdminCompanyDetailPage({ params }: { params: Promise<{ c
       if (!confirmGoLive(e, 'en')) return
     }
     await setExperienceStatus(id, status)
-    setExperiences((prev) => prev.map((e) => (e.id === id ? { ...e, status, active: status === 'published' } : e)))
+    setExperiences((prev) => prev.map((e) => (e.id === id ? { ...e, status, active: status === 'published', ...(status === 'published' ? publishFields(e) : {}) } : e)))
   }
   const handleComingSoon = async (e: Experience, on: boolean) => {
     setPublishError('')
@@ -449,7 +450,7 @@ export default function AdminCompanyDetailPage({ params }: { params: Promise<{ c
 
       {tab === 'activity' && <ActivityLog key={companyId} companyId={companyId} lang="en" />}
 
-      {tab === 'push' && <PushPanel key={companyId} api="/api/admin/push" companyId={companyId} events={experiences.filter((e) => e.status === 'published').map((e) => ({ id: e.id!, title: e.title }))} templates companyName={company?.name || ''} />}
+      {tab === 'push' && <PushPanel key={companyId} api="/api/admin/push" companyId={companyId} events={experiences.filter((e) => e.status === 'published' && inApp(e)).map((e) => ({ id: e.id!, title: e.title }))} templates companyName={company?.name || ''} />}
 
       {tab === 'experiences' && (
         <div>
@@ -465,6 +466,8 @@ export default function AdminCompanyDetailPage({ params }: { params: Promise<{ c
               <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '12px', flexWrap: 'wrap' }}>
                 <p style={{ fontFamily: 'var(--font-serif)', color: 'var(--pf-text)', fontSize: '15px', margin: 0 }}>{e.title || 'Untitled'}</p>
                 <Chip tone={e.status === 'published' ? 'green' : 'neutral'}>{e.status}</Chip>
+                {e.status === 'unpublished' && e.takenDownAt && <Chip tone="gold">Taken down automatically</Chip>}
+                {e.shownOn === 'website' && <Chip tone="neutral">Website only</Chip>}
                 {e.comingSoon && <Chip tone="gold">Coming soon · booking off</Chip>}
                 {(e.needsReview?.length ?? 0) > 0 && (
                   <Chip tone="alert">Needs review: {e.needsReview!.join(', ')}</Chip>
@@ -501,7 +504,7 @@ export default function AdminCompanyDetailPage({ params }: { params: Promise<{ c
                       {blockers.map((b) => <Chip key={b} tone="alert">needs {b}</Chip>)}
                     </>
                   ) : (
-                    <PrimaryButton onClick={() => handlePublish(e.id!, 'published')}>Publish</PrimaryButton>
+                    <PrimaryButton onClick={() => handlePublish(e.id!, 'published')}>{e.status === 'unpublished' && e.takenDownAt ? 'Republish' : 'Publish'}</PrimaryButton>
                   )
                 })()}
                 <input defaultValue={e.tag || ''} placeholder="Curation tag" onBlur={(ev) => { if (ev.target.value !== (e.tag || '')) handleTag(e.id!, ev.target.value) }}

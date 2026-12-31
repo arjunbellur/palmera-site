@@ -320,6 +320,15 @@ export interface Experience {
   palmeraCurated?: boolean | null
   /** Dec 21 #55: a one-off event shown on palmeraexp.com. Admin only. */
   webCheckout?: boolean | null
+  /** Dec 28 #103: where the listing shows. Missing = the app, and the website
+   *  when `webCheckout` is on. 'website' = the apps and every push must leave
+   *  it out. Saved together with `webCheckout` (listing-window.ts). */
+  shownOn?: 'app' | 'website' | 'both' | null
+  /** Dec 29 #109: when the job unpublished this past event. Null once a
+   *  person publishes it again. */
+  takenDownAt?: TS | Date | null
+  /** The takedown time a person overrode by publishing the past event again. */
+  takedownSkippedAt?: TS | Date | null
   /** Dec 28 #95: photos for palmeraexp.com only; the apps never show them.
    *  Phone falls back to desktop, desktop to the main photo. */
   webPhoto?: string | null
@@ -532,7 +541,11 @@ export interface CategoriesConfig {
  *  back to its own derived pick when a city has no entry (or the chosen
  *  listing is no longer published). ⚠ shared contract — see SYNC-STATUS. */
 export interface FeaturedConfig {
+  /** What shows right now, one per area. Kept in step with `picks`. */
   byCity: Record<string, { experienceId: string }>
+  /** Every booked spot per area, in order; the first one whose dates include
+   *  today shows (Dec 28 #88). */
+  picks?: Record<string, { experienceId: string; from: string | null; until: string | null }[]>
   updatedAt?: TS
   updatedByEmail?: string
 }

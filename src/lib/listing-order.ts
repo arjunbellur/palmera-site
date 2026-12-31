@@ -4,6 +4,7 @@
 // then everyday listings; an event whose date has passed drops off.
 // Pure and shared by the admin, the connector and (as a contract) the apps.
 import { MAIN_CATEGORY_IDS } from '@/lib/categories'
+import { inApp, isTakenDown, toMs as ms } from '@/lib/listing-window'
 
 export type OrderList = 'trending' | 'category' | 'company'
 export const ORDER_MAX = 200
@@ -24,29 +25,16 @@ export function validOrderKey(key: string): boolean {
 }
 
 interface Listing { id?: string; title?: string; status?: string; city?: string | null; mainCategory?: string | null; companyId?: string | null; scheduleType?: string | null; eventDate?: unknown; eventEnd?: unknown }
-const ms = (v: unknown): number | null => {
-  if (!v) return null
-  const t = v as { toMillis?: () => number; toDate?: () => Date; seconds?: number; _seconds?: number }
-  if (typeof t.toMillis === 'function') return t.toMillis()
-  if (typeof t.toDate === 'function') return t.toDate().getTime()
-  const s = t.seconds ?? t._seconds
-  if (typeof s === 'number') return s * 1000
-  const d = new Date(v as string | number | Date).getTime()
-  return Number.isNaN(d) ? null : d
-}
-
 /** A dated event's start, in ms. null = an everyday listing. */
 export function eventStart(e: Listing): number | null { return e.scheduleType === 'one_time' ? ms(e.eventDate) : null }
-/** Is this a dated event that is already over? (It ends at eventEnd, else 12 h after it starts.) */
+/** Is this a dated event that has come off? (Noon on the day it ends, or its end if later.) */
 export function isPastEvent(e: Listing, now = Date.now()): boolean {
-  const start = eventStart(e)
-  if (start === null) return false
-  return (ms(e.eventEnd) ?? start + 12 * 3600 * 1000) < now
+  return isTakenDown(e as Parameters<typeof isTakenDown>[0], now)
 }
 /** Which live listings belong to a list. */
 export function inList<T extends Listing>(all: T[], key: string): T[] {
   const [list, x, y] = key.split(':')
-  return all.filter((e) => e.status === 'published' && (
+  return all.filter((e) => e.status === 'published' && inApp(e as Parameters<typeof inApp>[0]) && (
     list === 'company' ? e.companyId === x
       : (x === 'all' || String(e.city || '').toLowerCase() === x) && (list === 'trending' || e.mainCategory === y)))
 }

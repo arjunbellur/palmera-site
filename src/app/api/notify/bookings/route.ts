@@ -45,6 +45,7 @@ import {
 import { sweepMobileMoney } from '@/lib/web-pay-server'
 import { alertRefundsDue } from '@/lib/refund-alerts'
 import { whatsappBackstop } from '@/lib/whatsapp'
+import { runListingJobs } from '@/lib/listing-jobs'
 import { retireDemoListings } from '@/lib/demo-listings'
 import { COMMISSION_FROM, applyCommission } from '@/lib/commission-server'
 
@@ -259,7 +260,9 @@ export async function POST(req: NextRequest) {
     }
     // ── pass 6: demo listings leave the app by themselves (Dec 21 #61) ──
     const demos = await retireDemoListings(db, { dry, now }).catch((e) => { console.error('demo pass failed', e); return { seen: 0, unpublished: [] as string[], failed: true } })
-    return NextResponse.json({ ok: true, dry, demos, commission, checked: bookings.length, checkedTomorrow: tomorrow.length, sent, reminders, memberReminders, whatsapp, refunds, webMobileMoney })
+    // ── pass 8: past events come off, paid spots follow their dates ──
+    const listings = await runListingJobs(db, { dry, now }).catch((e) => { console.error('listing jobs failed', e); return { failed: ['all'] } })
+    return NextResponse.json({ ok: true, dry, demos, listings, commission, checked: bookings.length, checkedTomorrow: tomorrow.length, sent, reminders, memberReminders, whatsapp, refunds, webMobileMoney })
   } catch (e) {
     console.error('notify/bookings failed:', e)
     // The reason (no payload, no addresses) so the Actions log says WHY.

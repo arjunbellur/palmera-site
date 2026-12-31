@@ -14,6 +14,9 @@ import { MediaError, importPhoto } from '@/lib/media-import'
 import { PartnerError, deleteCompany, loginStatus, updatePerson } from '@/lib/admin-partners'
 import { logAudit, type AiKeyCtx } from './keys'
 import { ToolError, type ToolDef } from './tools'
+import { CurationError, getFeatured, getNotes, newOnPalmera, placeSpot, saveFeaturedPicks, saveNewPicks } from '@/lib/curation'
+import { NOTE_MAX, SUGGEST_DAYS, activeOn, dakarDay } from '@/lib/placements'
+import { SHOWN_ON, onWebsite, shownOnFields, shownOnOf, type ShownOn } from '@/lib/listing-window'
 
 type Doc = FirebaseFirestore.DocumentData
 type Json = Record<string, unknown>
@@ -24,7 +27,7 @@ const id = (v: unknown, what: string) => {
   return s
 }
 const asTool = async <T>(run: () => Promise<T>): Promise<T> => {
-  try { return await run() } catch (e) { if (e instanceof PartnerError) throw new ToolError(e.message); throw e }
+  try { return await run() } catch (e) { if (e instanceof PartnerError || e instanceof CurationError) throw new ToolError(e.message); throw e }
 }
 const CONFIRM = { type: 'boolean', description: 'Leave out on the first call: nothing is saved and you get back what would change. Send true only after the user has seen exactly that and said yes in the chat.' }
 const ASK = 'Nothing was changed. Show the user exactly this and ask them to approve. When they say yes, call again with the same values and confirm: true.'
@@ -110,7 +113,8 @@ const websiteTools: ToolDef[] = [
       const [snap, opts] = await Promise.all([ref.get(), ref.collection('options').get()])
       if (!snap.exists) throw new ToolError(`listing ${listingId} not found (call list_listings)`)
       const e = snap.data() as Doc, now = Date.now()
-      const out: Json = { listingId, title: e.title || '', onWebsiteNow: e.webCheckout === true }
+      const out: Json = { listingId, title: e.title || '', onWebsiteNow: onWebsite(e) }
+      if (!a.on && e.shownOn === 'website') throw new ToolError(`"${e.title}" is shown on the website only, so taking it off there would put it in the app. Use set_listing_shown_on with "app" if that is what the user wants, or set_listing_status to unpublish it. Nothing was changed.`)
       if (a.on) {
         const why = websiteBlockers(e, now)
         if (why.length) throw new ToolError(`"${e.title}" cannot be on the website: ${why.join(', ')}. Nothing was changed.`)
@@ -119,9 +123,35 @@ const websiteTools: ToolDef[] = [
         Object.assign(out, { guestPays: p.rows, ...(p.warning ? { warning: p.warning } : {}) })
       }
       if (a.confirm !== true) return { saved: false, ...out, wouldBeOnWebsite: a.on, next: ASK }
-      await ref.update({ webCheckout: a.on, updatedAt: FieldValue.serverTimestamp() })
+      await ref.update({ webCheckout: a.on, ...(e.shownOn && e.shownOn !== 'website' ? { shownOn: a.on ? 'both' : 'app' } : {}), updatedAt: FieldValue.serverTimestamp() })
       await logAudit(key, 'set_website_event', a, { ok: true, summary: `"${e.title}" ${a.on ? 'put on' : 'taken off'} the website`, targetId: listingId })
       return { saved: true, ...out, onWebsiteNow: a.on, ...(a.on ? { link: `https://www.palmeraexp.com/events/${listingId}` } : {}) }
+    },
+  },
+  {
+    name: 'set_listing_shown_on', title: 'Shown on: app, website or both', scope: 'publish',
+    description: 'Where a listing is shown: "app", "website" or "both". Only a one-off event with a date can be on the website. "website" keeps it out of our pushes, Featured, Handpicked and the ordered lists; the apps themselves hide it only after their next update, so tell the user that. First call without confirm.',
+    inputSchema: { type: 'object', additionalProperties: false, required: ['listingId', 'shownOn'], properties: { listingId: { type: 'string', description: 'From list_listings.' }, shownOn: { type: 'string', enum: [...SHOWN_ON] }, confirm: CONFIRM } },
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true },
+    run: async (a, key) => {
+      const listingId = id(a.listingId, 'listingId'), to = a.shownOn as ShownOn
+      if (!SHOWN_ON.includes(to)) throw new ToolError('shownOn must be app, website or both')
+      const ref = adminDb().collection('experiences').doc(listingId)
+      const [snap, opts] = await Promise.all([ref.get(), ref.collection('options').get()])
+      if (!snap.exists) throw new ToolError(`listing ${listingId} not found (call list_listings)`)
+      const e = snap.data() as Doc, now = Date.now(), out: Json = { listingId, title: e.title || '', from: shownOnOf(e), to }
+      if (to !== 'app') {
+        const why = websiteBlockers(e, now)
+        if (why.length) throw new ToolError(`"${e.title}" cannot be on the website: ${why.join(', ')}. Nothing was changed.`)
+        const p = websitePrices(e, opts.docs.map((d) => ({ id: d.id, o: d.data() as Doc })), now)
+        if (!p.rows.some((r) => !r.soldOut)) throw new ToolError(`"${e.title}" has no ticket or table on sale that the website can sell. Nothing was changed.`)
+        Object.assign(out, { guestPays: p.rows, ...(p.warning ? { warning: p.warning } : {}) })
+      }
+      if (to === 'website') out.note = 'Members keep seeing it in the app until the next app update.'
+      if (a.confirm !== true) return { saved: false, ...out, next: ASK }
+      await ref.update({ ...shownOnFields(to), updatedAt: FieldValue.serverTimestamp() })
+      await logAudit(key, 'set_listing_shown_on', a, { ok: true, summary: `"${e.title}" shown on: ${out.from} → ${to}`, targetId: listingId })
+      return { saved: true, ...out }
     },
   },
   {
@@ -318,4 +348,103 @@ const deleteTool: ToolDef = {
   },
 }
 
-export const ADMIN_TOOLS: ToolDef[] = [...websiteTools, ...settingsTools, deleteTool]
+// ── paid spots: New on Palmera and Featured tonight ─────────────────────────
+// (Handpicked is in ./tools.ts, with the same dates and note.)
+const DATES = {
+  from: { type: ['string', 'null'], description: 'First day, YYYY-MM-DD. null = no start limit.' }, until: { type: ['string', 'null'], description: 'Last day, YYYY-MM-DD. null = no end limit.' },
+  note: { type: ['string', 'null'], maxLength: NOTE_MAX, description: 'Palmera\'s own record, such as "paid 25.000 F, 2 weeks". Members and businesses never see it.' },
+  position: { type: 'integer', minimum: 1, description: 'Where to show it, 1 = first.' },
+}
+/** Only what was sent: a date or note left out stays as it is. */
+const changes = (a: Json) => ({ ...('from' in a ? { from: a.from ? day(a.from, 'from') : null } : {}), ...('until' in a ? { until: a.until ? day(a.until, 'until') : null } : {}), ...('note' in a ? { note: a.note === null ? '' : text(a.note, NOTE_MAX) } : {}) })
+const newRows = (v: Awaited<ReturnType<typeof newOnPalmera>>) => v.picks.map((p, i) => ({ position: i + 1, companyId: p.companyId, name: p.name, from: p.from, until: p.until, note: p.note || null, showingToday: activeOn(p, dakarDay()) && p.live > 0, liveListings: p.live }))
+const spotTools: ToolDef[] = [
+  {
+    name: 'get_new_on_palmera', title: 'New on Palmera', scope: 'read',
+    description: `The businesses in the "New on Palmera" row, in the order shown, with dates and Palmera's private note, and the businesses to suggest: first listing live in the last ${SUGGEST_DAYS} days and not in the row yet.`,
+    inputSchema: { type: 'object', additionalProperties: false, properties: {} }, annotations: { readOnlyHint: true },
+    run: async () => { const v = await newOnPalmera(); return { businesses: newRows(v), suggested: v.suggested } },
+  },
+  {
+    name: 'set_new_on_palmera', title: 'Add or change a business in New on Palmera', scope: 'publish',
+    description: 'Add a business to "New on Palmera", or move it, change its dates or its note. The others stay. A new one goes to the end unless position is given. Members see it on the website now, and in the app once the app reads this list. Say what will change and get a yes first.',
+    inputSchema: { type: 'object', additionalProperties: false, required: ['companyId'], properties: { companyId: { type: 'string', description: 'From list_companies.' }, ...DATES } },
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true },
+    run: async (a, key) => {
+      const companyId = id(a.companyId, 'companyId'), cur = (await newOnPalmera()).picks.map(({ companyId: c, from, until }) => ({ companyId: c, from, until }))
+      await asTool(() => saveNewPicks({ picks: placeSpot(cur, (p) => p.companyId === companyId, { companyId, from: null, until: null }, changes(a), a.position), by: `ai-connector:${key.name}` }))
+      const businesses = newRows(await newOnPalmera())
+      await logAudit(key, 'set_new_on_palmera', a, { ok: true, summary: `New on Palmera: ${businesses.map((b) => b.name).join(' > ')}`, targetId: companyId })
+      return { saved: true, businesses }
+    },
+  },
+  {
+    name: 'set_new_on_palmera_order', title: 'Set the New on Palmera order', scope: 'publish',
+    description: 'Replace "New on Palmera" with exactly these businesses, in this order. One left out is removed; one already there keeps its dates and note. An empty list hides the row. Call get_new_on_palmera first and show the user the new order.',
+    inputSchema: { type: 'object', additionalProperties: false, required: ['companyIds'], properties: { companyIds: { type: 'array', maxItems: 60, items: { type: 'string' } } } },
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true },
+    run: async (a, key) => {
+      if (!Array.isArray(a.companyIds)) throw new ToolError('companyIds must be a list')
+      const cur = new Map((await newOnPalmera()).picks.map((p) => [p.companyId, p]))
+      await asTool(() => saveNewPicks({ picks: (a.companyIds as unknown[]).map((x) => id(x, 'companyIds')).map((c) => ({ companyId: c, from: cur.get(c)?.from ?? null, until: cur.get(c)?.until ?? null })), by: `ai-connector:${key.name}` }))
+      const businesses = newRows(await newOnPalmera())
+      await logAudit(key, 'set_new_on_palmera_order', a, { ok: true, summary: `New on Palmera: ${businesses.map((b) => b.name).join(' > ') || 'empty'}` })
+      return { saved: true, businesses }
+    },
+  },
+  {
+    name: 'remove_new_on_palmera', title: 'Remove a business from New on Palmera', scope: 'publish',
+    description: 'Take one business out of "New on Palmera". The others keep their order. Its listings are not touched.',
+    inputSchema: { type: 'object', additionalProperties: false, required: ['companyId'], properties: { companyId: { type: 'string' } } },
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true },
+    run: async (a, key) => {
+      const companyId = id(a.companyId, 'companyId'), cur = (await newOnPalmera()).picks
+      if (!cur.some((p) => p.companyId === companyId)) throw new ToolError('that business is not in New on Palmera')
+      await asTool(() => saveNewPicks({ picks: cur.filter((p) => p.companyId !== companyId).map(({ companyId: c, from, until }) => ({ companyId: c, from, until })), by: `ai-connector:${key.name}` }))
+      await logAudit(key, 'remove_new_on_palmera', a, { ok: true, summary: 'Removed a business from New on Palmera', targetId: companyId })
+      return { saved: true, businesses: newRows(await newOnPalmera()) }
+    },
+  },
+  {
+    name: 'get_featured', title: 'Featured tonight', scope: 'read',
+    description: 'The listings booked for "Featured tonight" (the top of the app) in each area, in order, with dates and Palmera\'s private note. One shows at a time: the first whose dates include today.',
+    inputSchema: { type: 'object', additionalProperties: false, properties: {} }, annotations: { readOnlyHint: true },
+    run: async () => {
+      const [f, notes] = await Promise.all([getFeatured(), getNotes()]), db = adminDb()
+      const ids = [...new Set(Object.values(f.picks).flatMap((l) => l.map((p) => p.experienceId)))]
+      const docs = ids.length ? await db.getAll(...ids.map((i) => db.collection('experiences').doc(i))) : []
+      const title = new Map(docs.map((d) => [d.id, d.exists ? `${d.data()?.title} (${d.data()?.status})` : 'deleted listing']))
+      return Object.entries(f.picks).flatMap(([city, l]) => l.map((p, i) => ({ city, position: i + 1, listingId: p.experienceId, listing: title.get(p.experienceId), from: p.from, until: p.until, note: notes[`featured:${city}:${p.experienceId}`] ?? null, showingNow: f.now[city] === p.experienceId })))
+    },
+  },
+  {
+    name: 'set_featured', title: 'Set Featured tonight', scope: 'publish',
+    description: 'Feature a listing at the top of the app in one area, or move it, change its dates or its note. One shows at a time: the first in the list whose dates include today. Without position a new listing goes first, so it shows at once if its dates allow; the others stay booked behind it. listingId null empties the area, and the app picks its own. The listing must be published and in that city. Members see the change at once.',
+    inputSchema: { type: 'object', additionalProperties: false, required: ['city', 'listingId'], properties: { city: { type: 'string', description: 'Enabled market id, lowercase, or "all" for all of Senegal (what a member sees with no city chosen).' }, listingId: { type: ['string', 'null'] }, ...DATES } },
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true },
+    run: async (a, key) => {
+      const city = text(a.city, 60).toLowerCase(), listingId = a.listingId === null ? null : id(a.listingId, 'listingId')
+      const cur = (await getFeatured()).picks[city] ?? []
+      const picks = listingId ? placeSpot(cur, (p) => p.experienceId === listingId, { experienceId: listingId, from: null, until: null }, changes(a), a.position, true) : []
+      const r = await asTool(() => saveFeaturedPicks({ city, picks, by: `ai-connector:${key.name}` }))
+      if (listingId && !r.picks.some((p) => p.experienceId === listingId)) throw new ToolError('that listing is no longer live, so it was taken out of Featured')
+      await logAudit(key, 'set_featured', a, { ok: true, summary: listingId ? `Featured tonight in ${city}: "${r.picks.find((p) => p.experienceId === listingId)?.title}"` : `Cleared Featured tonight for ${city}`, ...(listingId ? { targetId: listingId } : {}) })
+      return { saved: true, city, listingId, showingNow: r.showing, picks: r.picks.map((p, i) => ({ position: i + 1, listingId: p.experienceId, title: p.title, from: p.from, until: p.until })) }
+    },
+  },
+  {
+    name: 'remove_featured', title: 'Remove a Featured listing', scope: 'publish',
+    description: 'Take one listing out of "Featured tonight" in one area. The others stay booked.',
+    inputSchema: { type: 'object', additionalProperties: false, required: ['city', 'listingId'], properties: { city: { type: 'string' }, listingId: { type: 'string' } } },
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true },
+    run: async (a, key) => {
+      const city = text(a.city, 60).toLowerCase(), listingId = id(a.listingId, 'listingId'), cur = (await getFeatured()).picks[city] ?? []
+      if (!cur.some((p) => p.experienceId === listingId)) throw new ToolError('that listing is not featured in this area')
+      const r = await asTool(() => saveFeaturedPicks({ city, picks: cur.filter((p) => p.experienceId !== listingId), by: `ai-connector:${key.name}` }))
+      await logAudit(key, 'remove_featured', a, { ok: true, summary: `Removed a Featured listing in ${city}`, targetId: listingId })
+      return { saved: true, city, showingNow: r.showing, remaining: r.picks.length }
+    },
+  },
+]
+
+export const ADMIN_TOOLS: ToolDef[] = [...websiteTools, ...settingsTools, ...spotTools, deleteTool]

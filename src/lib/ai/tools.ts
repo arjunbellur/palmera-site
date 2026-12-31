@@ -27,7 +27,8 @@ import { contractState, saveContract, resetContract } from '@/lib/partner-contra
 import { ContractError, standardContract, type ContractPair } from '@/lib/contract-shape'
 import { RewardsError, getRewardsPartners, saveRewardsPartners } from '@/lib/rewards-partners'
 import { PushError, PUSH_BODY_MAX, PUSH_TITLE_MAX, cancelPush, listPushes, requestPush } from '@/lib/push-requests'
-import { CurationError, getHandpickedPicks, saveHandpickedPicks, setHandpicked, removeHandpicked, getOrdering, saveOrdering } from '@/lib/curation'
+import { onWebsite, publishFields, shownOnOf } from '@/lib/listing-window'
+import { CurationError, getHandpickedPicks, getNotes, saveHandpickedPicks, setHandpicked, removeHandpicked, getOrdering, saveOrdering } from '@/lib/curation'
 import { UploadError, createUploadLink, uploadsById, UPLOAD_LINK_HOURS, UPLOAD_MAX_FILES } from '@/lib/upload-links'
 import { PartnerError, addCompany, createPartner, deleteListing, partnerByEmail, setCompanyMedia, updateCompanyProfile, COMPANY_FIELDS, COMPANY_GALLERY_MAX } from '@/lib/admin-partners'
 
@@ -542,7 +543,7 @@ export const TOOLS: ToolDef[] = [
     run: async (a) => {
       const id = idArg(a.listingId, 'listingId')
       const { e, options } = await loadListing(id)
-      return { ...listingRow(id, e), fields: inputFromExisting(e as Partial<Experience>, options), photos: { main: e.img || null, gallery: Array.isArray(e.gallery) ? e.gallery : [], ...(e.webPhoto || e.webPhotoPhone ? { website: { desktop: e.webPhoto || null, phone: e.webPhotoPhone || null } } : {}) }, menu: e.menuUrl ? { url: String(e.menuUrl), type: e.menuType === 'pdf' ? 'pdf' : 'image' } : null, canHaveMenu: takesMenu(e), onWebsite: e.webCheckout === true, updatedAt: iso(e.updatedAt), createdVia: e.createdVia ?? 'dashboard' }
+      return { ...listingRow(id, e), fields: inputFromExisting(e as Partial<Experience>, options), photos: { main: e.img || null, gallery: Array.isArray(e.gallery) ? e.gallery : [], ...(e.webPhoto || e.webPhotoPhone ? { website: { desktop: e.webPhoto || null, phone: e.webPhotoPhone || null } } : {}) }, menu: e.menuUrl ? { url: String(e.menuUrl), type: e.menuType === 'pdf' ? 'pdf' : 'image' } : null, canHaveMenu: takesMenu(e), shownOn: shownOnOf(e), onWebsite: onWebsite(e), ...(e.status === 'unpublished' && e.takenDownAt ? { takenDownAutomatically: iso(e.takenDownAt) } : {}), updatedAt: iso(e.updatedAt), createdVia: e.createdVia ?? 'dashboard' }
     },
   },
   {
@@ -781,51 +782,9 @@ export const TOOLS: ToolDef[] = [
       }
       // A business's own assistant publishes only after the person said yes (Dec 21 #56).
       if (key.companyId && (status === 'published' || e.status === 'published')) needLiveConfirm(a, `"${e.title}"`, [`${e.status} → ${status}`])
-      await ref.update({ status, active: status === 'published', updatedAt: FieldValue.serverTimestamp() })
+      await ref.update({ status, active: status === 'published', ...(status === 'published' && e.status !== 'published' ? publishFields(e) : {}), updatedAt: FieldValue.serverTimestamp() })
       await logAudit(key, 'set_listing_status', a, { ok: true, summary: `"${e.title}": ${e.status} → ${status}`, targetId: id })
       return { saved: true, listingId: id, title: e.title, from: e.status, status }
-    },
-  },
-  {
-    name: 'get_featured', title: 'Featured tonight', scope: 'read',
-    description: 'The listing featured at the top of the app in each city ("Featured tonight").',
-    inputSchema: { type: 'object', additionalProperties: false, properties: {} },
-    annotations: { readOnlyHint: true },
-    run: async () => {
-      const db = adminDb()
-      const snap = await db.collection('config').doc('featured').get()
-      const byCity = (snap.data()?.byCity ?? {}) as Record<string, { experienceId?: string }>
-      const ids = [...new Set(Object.values(byCity).map((v) => v?.experienceId).filter(Boolean))] as string[]
-      const docs = ids.length ? await db.getAll(...ids.map((i) => db.collection('experiences').doc(i))) : []
-      const title = new Map(docs.map((d) => [d.id, d.exists ? `${d.data()?.title} (${d.data()?.status})` : 'deleted listing']))
-      return Object.entries(byCity).map(([city, v]) => ({ city, listingId: v?.experienceId ?? null, listing: v?.experienceId ? title.get(v.experienceId) : null }))
-    },
-  },
-  {
-    name: 'set_featured', title: 'Set Featured tonight', scope: 'publish',
-    description: 'Choose the listing featured at the top of the app for a city, or clear it (listingId null) so the app falls back to its own pick. The listing must be published and in that city. Members see the change at once.',
-    inputSchema: { type: 'object', additionalProperties: false, required: ['city', 'listingId'], properties: { city: { type: 'string', description: 'Enabled market id, lowercase, or "all" for all of Senegal (what a member sees with no city chosen).' }, listingId: { type: ['string', 'null'] } } },
-    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true },
-    run: async (a, key) => {
-      const db = adminDb()
-      const city = str(a.city, 60).toLowerCase()
-      const markets = await db.collection('config').doc('markets').get()
-      const enabled = ((markets.data()?.cities ?? []) as { id: string; enabled?: boolean }[]).filter((c) => c.enabled).map((c) => String(c.id).toLowerCase())
-      enabled.push('all')
-      if (!enabled.includes(city)) throw new ToolError(`city "${city}" is not an enabled market: ${enabled.join(', ')}`)
-      const ref = db.collection('config').doc('featured')
-      if (a.listingId === null) {
-        await ref.set({ byCity: { [city]: FieldValue.delete() }, updatedAt: FieldValue.serverTimestamp(), updatedByEmail: `ai-connector:${key.name}` }, { merge: true })
-        await logAudit(key, 'set_featured', a, { ok: true, summary: `Cleared Featured tonight for ${city}` })
-        return { saved: true, city, listingId: null }
-      }
-      const id = idArg(a.listingId, 'listingId')
-      const { e } = await loadListing(id)
-      if (e.status !== 'published') throw new ToolError(`"${e.title}" is ${e.status}; only a published listing can be featured`)
-      if (city !== 'all' && String(e.city || '').toLowerCase() !== city) throw new ToolError(`"${e.title}" is in ${e.city}, not ${city}`)
-      await ref.set({ byCity: { [city]: { experienceId: id } }, updatedAt: FieldValue.serverTimestamp(), updatedByEmail: `ai-connector:${key.name}` }, { merge: true })
-      await logAudit(key, 'set_featured', a, { ok: true, summary: `Featured tonight in ${city}: "${e.title}"`, targetId: id })
-      return { saved: true, city, listingId: id, title: e.title }
     },
   },
   {
@@ -983,12 +942,12 @@ export const TOOLS: ToolDef[] = [
   },
   {
     name: 'get_handpicked', title: 'Handpicked for You', scope: 'read',
-    description: 'The listings placed in "Handpicked for You" for each area, in the order members see them (position 1 first), with their category and dates. Several listings of one category are allowed. A paid placement.',
+    description: 'The listings placed in "Handpicked for You" for each area, in the order members see them (position 1 first), with their category, dates and Palmera\'s private note. Several listings of one category are allowed. A paid placement.',
     inputSchema: { type: 'object', additionalProperties: false, properties: {} },
     annotations: { readOnlyHint: true },
     run: async () => {
-      const picks = await getHandpickedPicks()
-      const rows = Object.entries(picks).flatMap(([city, list]) => list.map((s, i) => ({ city, position: i + 1, category: s.category, listingId: s.experienceId, from: s.from ?? null, until: s.until ?? null })))
+      const [picks, notes] = await Promise.all([getHandpickedPicks(), getNotes()])
+      const rows = Object.entries(picks).flatMap(([city, list]) => list.map((s, i) => ({ city, position: i + 1, category: s.category, listingId: s.experienceId, from: s.from ?? null, until: s.until ?? null, note: notes[`handpicked:${city}:${s.experienceId}`] ?? null })))
       const ids = [...new Set(rows.map((r) => r.listingId).filter(Boolean))] as string[]
       const docs = ids.length ? await adminDb().getAll(...ids.map((i) => adminDb().collection('experiences').doc(i))) : []
       const title = new Map(docs.map((d) => [d.id, d.exists ? `${d.data()?.title} (${d.data()?.status})` : 'deleted listing']))
@@ -1001,12 +960,13 @@ export const TOOLS: ToolDef[] = [
     inputSchema: { type: 'object', additionalProperties: false, required: ['city', 'listingId'], properties: {
       city: { type: 'string', description: 'Enabled market id, lowercase, or "all".' }, category: { type: 'string', enum: [...MAIN_CATEGORY_IDS], description: 'Only needed with listingId null.' }, listingId: { type: ['string', 'null'] },
       position: { type: 'integer', minimum: 1, description: 'Where to show it, 1 = first.' },
-      from: { type: ['string', 'null'], description: 'First day, YYYY-MM-DD. null = no start limit.' }, until: { type: ['string', 'null'], description: 'Last day, YYYY-MM-DD. null = no end limit.' } } },
+      from: { type: ['string', 'null'], description: 'First day, YYYY-MM-DD. null = no start limit.' }, until: { type: ['string', 'null'], description: 'Last day, YYYY-MM-DD. null = no end limit.' },
+      note: { type: ['string', 'null'], maxLength: 200, description: 'Palmera\'s own record, such as "paid 25.000 F, 2 weeks". Members and businesses never see it.' } } },
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true },
     run: async (a, key) => {
       try {
         const day = (v: unknown) => v === undefined ? undefined : v === null ? null : str(v, 10)
-        const r = await setHandpicked({ city: str(a.city, 60), category: a.category ? str(a.category, 40) : undefined, experienceId: a.listingId === null ? null : idArg(a.listingId, 'listingId'), from: day(a.from), until: day(a.until), position: typeof a.position === 'number' ? a.position : null, by: `ai-connector:${key.name}` })
+        const r = await setHandpicked({ city: str(a.city, 60), category: a.category ? str(a.category, 40) : undefined, experienceId: a.listingId === null ? null : idArg(a.listingId, 'listingId'), from: day(a.from), until: day(a.until), note: a.note === undefined ? undefined : a.note === null ? '' : str(a.note, 200), position: typeof a.position === 'number' ? a.position : null, by: `ai-connector:${key.name}` })
         await logAudit(key, 'set_handpicked', a, { ok: true, summary: r.slot ? `Handpicked in ${r.city}, position ${'position' in r ? r.position : '?'}: "${'title' in r ? r.title : ''}"` : `Cleared Handpicked ${r.category} in ${r.city}` })
         return { saved: true, ...r }
       } catch (e) { if (e instanceof CurationError) throw new ToolError(e.message); throw e }

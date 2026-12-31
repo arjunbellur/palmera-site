@@ -5,6 +5,7 @@
 import { getAllExperiencesAdmin } from '@/lib/firestore'
 import { useSWRLite } from '@/lib/swr-lite'
 import FeaturedPanel from '@/components/admin/FeaturedPanel'
+import NewOnPalmeraPanel from '@/components/admin/NewOnPalmeraPanel'
 import HandpickedPanel from '@/components/admin/HandpickedPanel'
 import OrderPanel from '@/components/admin/OrderPanel'
 import AppSettingsPanel from '@/components/admin/AppSettingsPanel'
@@ -15,6 +16,7 @@ export default function AdminCatalogue() {
   return (
     <>
       {experiences && <FeaturedPanel experiences={experiences} />}
+      <NewOnPalmeraPanel />
       {experiences && <HandpickedPanel experiences={experiences} />}
       {experiences && <OrderPanel experiences={experiences} />}
       <AppSettingsPanel />

@@ -22,6 +22,8 @@
 import { FieldValue } from 'firebase-admin/firestore'
 import { adminDb } from '@/lib/firebase-admin'
 
+import { inApp } from '@/lib/listing-window'
+
 export class PushError extends Error { constructor(message: string, public status = 400) { super(message) } }
 /** Each member gets the text in their app's language (the app's server picks:
  *  `titleEn`, `titleFr`, `bodyEn`, `bodyFr`). One language left empty = the
@@ -36,6 +38,7 @@ export function pushTexts(a: { title?: unknown; body?: unknown; titleEn?: unknow
 }
 export type PushStatus = 'queued' | 'scheduled' | 'sent' | 'failed' | 'cancelled'
 export interface PushView { id: string; scope: 'admin' | 'company'; companyId: string | null; companyName: string; audience: string; title: string; body: string; /** The English text, when the push has both languages (then title/body are the French). */ en: { title: string; body: string } | null; experienceId: string | null; status: PushStatus; sentCount: number | null; sendAt?: string | null; experienceTitle?: string | null; byAdmin?: boolean; createdAt: string | null; sentAt: string | null }
+const WEB_ONLY = 'this listing is on the website only, so no push can point to it'
 export const PUSH_TITLE_MAX = 50, PUSH_BODY_MAX = 150
 /** A business may ask for this many pushes in any 7 days. */
 export const PUSH_WEEKLY_LIMIT = 2
@@ -103,6 +106,7 @@ export async function requestPush(args: { by: string; companyId: string | null; 
     const experienceId = text(args.experienceId, 40).replace(/[^A-Za-z0-9_-]/g, '') || null
     const exp = experienceId ? await db.collection('experiences').doc(experienceId).get() : null
     if (experienceId && !exp?.exists) throw new PushError('that listing does not exist')
+    if (exp && !inApp(exp.data() ?? {})) throw new PushError(WEB_ONLY)
     if (toEvent && !exp) throw new PushError('choose the event whose guests get the message')
     if (toEvent && args.companyId && exp!.data()?.companyId !== args.companyId) throw new PushError('that listing belongs to another business', 403)
     if (!toEvent && (args.companyId ? !['guests', 'followers'].includes(audience) : audience !== 'all' && !/^city:[a-z0-9_-]{2,40}$/.test(audience))) throw new PushError('unknown audience')
@@ -126,7 +130,9 @@ export async function requestPush(args: { by: string; companyId: string | null; 
     if (!args.admin && recent.length >= PUSH_WEEKLY_LIMIT) throw new PushError(`A business can send ${PUSH_WEEKLY_LIMIT} messages a week. The next one opens ${new Date(Date.parse(recent[recent.length - 1].createdAt!) + 7 * 86400_000).toISOString().slice(0, 10)}.`, 429)
   } else if (audience !== 'all' && !/^city:[a-z0-9_-]{2,40}$/.test(audience)) throw new PushError('audience is "all" or "city:<market id>"')
   const experienceId = text(args.experienceId, 40).replace(/[^A-Za-z0-9_-]/g, '') || null
-  if (experienceId && !(await db.collection('experiences').doc(experienceId).get()).exists) throw new PushError('that listing does not exist')
+  const shown = experienceId ? await db.collection('experiences').doc(experienceId).get() : null
+  if (shown && !shown.exists) throw new PushError('that listing does not exist')
+  if (shown && !inApp(shown.data() ?? {})) throw new PushError(WEB_ONLY)
   const ref = db.collection(COL).doc()
   const doc = { scope: args.companyId ? 'company' : 'admin', companyId: args.companyId, companyName, audience, ...words, experienceId, status: 'queued' as PushStatus, sentCount: null, byAdmin: args.admin === true, createdBy: args.by, createdAt: FieldValue.serverTimestamp(), sentAt: null }
   await ref.set(doc)

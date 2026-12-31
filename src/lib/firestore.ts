@@ -24,7 +24,7 @@ import { notifyDashboard } from './notify-client'
 import { logActivity } from './activity-client'
 import { snapBooking, snapBusiness, snapListing, snapTeam, tracksBusiness, tracksListing, type Snapshot } from './activity'
 import {
-  COLLECTIONS, SUB, CONFIG_DOCS, type FeaturedConfig,
+  COLLECTIONS, SUB,
   type Provider, type ProviderPrivateAdmin,
   type Company, type CompanyPrivateAdmin,
   type Experience, type Option, type OptionGroup,
@@ -33,6 +33,7 @@ import {
   type Supplier, type SupplyProduct, type SupplyOrder, type StaffMember,
   type CompanyBilling, type SupplierLedgerEntry, type EventOrder,
 } from './schema'
+import { publishFields } from './listing-window'
 
 // ── Countersignature ─────────────────────────────────────────────
 // Palmera's manual approval of a partner's signed agreement. Stored in its own
@@ -411,23 +412,6 @@ export const getAllExperiencesAdmin = async (): Promise<Experience[]> => {
   return snap.docs.map((d) => ({ ...(d.data() as Experience), id: d.id }))
 }
 
-// ── config/featured — the "Featured tonight" hero per market ──────────────
-// ⚠ Shared contract with the app (SYNC-STATUS 2026-09-03): the app reads this
-// doc to pick its Discover hero and falls back to its own derived pick.
-// Uncached on purpose — the admin panel must always show the live value.
-export const getFeaturedConfig = async (): Promise<FeaturedConfig | null> => {
-  const snap = await getDoc(doc(db, COLLECTIONS.config, CONFIG_DOCS.featured))
-  return snap.exists() ? (snap.data() as FeaturedConfig) : null
-}
-export const setFeaturedCity = async (cityId: string, experienceId: string | null, adminEmail: string) => {
-  const snap = await getDoc(doc(db, COLLECTIONS.config, CONFIG_DOCS.featured))
-  const byCity = { ...((snap.data() as FeaturedConfig | undefined)?.byCity || {}) }
-  if (experienceId) byCity[cityId] = { experienceId }
-  else delete byCity[cityId]
-  await setDoc(doc(db, COLLECTIONS.config, CONFIG_DOCS.featured),
-    { byCity, updatedAt: serverTimestamp(), updatedByEmail: adminEmail })
-}
-
 /** All experiences under one company — admin use (bypasses the providerId-anchored query). */
 export const getExperiencesByCompanyIdAdmin = async (companyId: string): Promise<Experience[]> => {
   const q = query(collection(db, COLLECTIONS.experiences), where('companyId', '==', companyId))
@@ -465,7 +449,8 @@ export const setProviderStatus = async (uid: string, status: ProviderPrivateAdmi
 /** Admin-only: publish/unpublish an experience and set its curation tag. */
 export const setExperienceStatus = async (id: string, status: Experience['status']) => {
   const was = await listingBefore(id)
-  await updateDoc(doc(db, COLLECTIONS.experiences, id), { status, active: status === 'published', updatedAt: serverTimestamp() })
+  const e = status === 'published' ? await getExperience(id) : null
+  await updateDoc(doc(db, COLLECTIONS.experiences, id), { status, active: status === 'published', ...(e ? publishFields(e) : {}), updatedAt: serverTimestamp() })
   logListing(id, was)
 }
 
@@ -473,7 +458,8 @@ export const setExperienceStatus = async (id: string, status: Experience['status
  *  the label and booking off. Turning it off leaves the listing published. */
 export const setExperienceComingSoon = async (id: string, on: boolean) => {
   const was = await listingBefore(id)
-  await updateDoc(doc(db, COLLECTIONS.experiences, id), { comingSoon: on, ...(on ? { status: 'published', active: true } : {}), updatedAt: serverTimestamp() })
+  const e = on ? await getExperience(id) : null
+  await updateDoc(doc(db, COLLECTIONS.experiences, id), { comingSoon: on, ...(on ? { status: 'published', active: true } : {}), ...(e && e.status !== 'published' ? publishFields(e) : {}), updatedAt: serverTimestamp() })
   logListing(id, was)
 }
 
@@ -808,6 +794,10 @@ export const saveExperienceWithOptions = async (args: {
     if (now != null && now !== loadedUpdatedAt) throw new ListingChangedError()
   }
 
+  // Publishing here follows the same rule as the Publish button; any other
+  // save leaves the takedown marks to whoever wrote them last.
+  delete finalData.takenDownAt; delete finalData.takedownSkippedAt
+  if (finalData.status === 'published' && !(existingId && (await getExperience(existingId))?.status === 'published')) Object.assign(finalData, publishFields(finalData))
   const was = existingId ? await listingBefore(existingId) : null
   let id = existingId
   if (!id) { const ref = await addExperience(finalData); id = ref.id }

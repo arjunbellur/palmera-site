@@ -12,6 +12,7 @@
 //     will experience it.
 import { getPublishedExperiencesByCompany } from '@/lib/firestore'
 import { confirmGoLive } from '@/lib/publish-warning'
+import { shownOnFields, shownOnOf } from '@/lib/listing-window'
 import OptionExtras from './OptionExtras'
 import { useEffect, useState } from 'react'
 import PhotoUpload from './PhotoUpload'
@@ -798,7 +799,7 @@ export default function ExperienceModal({ providerId, storageUid, companyId, com
     const menus = menuRows.filter((m) => m.url).map((m) => ({ label: m.label.trim().slice(0, 40), url: m.url, type: m.type }))
     const invitedPhones = form.private ? [...new Set(invitedText.split(/[\n,;]+/).map((v) => v.replace(/[^\d+]/g, '')).filter((v) => /^\+?\d{7,15}$/.test(v)).map((v) => (v.startsWith('+') ? v : `+${v}`)))].slice(0, 500) : []
     const dayUse = isStay && form.dayUse && form.dayUse.prices.some((r) => r.price > 0) ? { from: form.dayUse.from || '09:00', until: form.dayUse.until || '18:00', prices: form.dayUse.prices.filter((r) => r.guests > 0 && r.price > 0).sort((a, b) => a.guests - b.guests) } : null
-    const extraFields = { private: !!form.private, invitedPhones, invitedUids: form.private ? invitedUids.slice(0, 2000) : [], dayUse, allowRecurring: !isOneTime && !!form.allowRecurring, womenOnly: !!form.womenOnly, guestsMustBeMembers: !!form.guestsMustBeMembers, requireTicketWhenNoFree: isOneTime ? form.requireTicketWhenNoFree !== false : null, ...(isAdmin && typeof form.palmeraCurated === 'boolean' ? { palmeraCurated: form.palmeraCurated } : {}), ...(isAdmin ? { demo: !!form.demo, webCheckout: isOneTime && !!form.webCheckout, visibleTo: form.visibleTo?.length ? form.visibleTo.slice(0, 500) : null } : {}), tablePlanUrl: form.tablePlanUrl || null, totalSpots: form.totalSpots && form.totalSpots > 0 ? Math.round(form.totalSpots) : null, spotsAlertEvery: form.spotsAlertEvery && form.spotsAlertEvery >= 5 ? Math.round(form.spotsAlertEvery) : null, locationId: form.locationId ?? null, locationName: form.locationId ? (form.locationName ?? null) : null }
+    const extraFields = { private: !!form.private, invitedPhones, invitedUids: form.private ? invitedUids.slice(0, 2000) : [], dayUse, allowRecurring: !isOneTime && !!form.allowRecurring, womenOnly: !!form.womenOnly, guestsMustBeMembers: !!form.guestsMustBeMembers, requireTicketWhenNoFree: isOneTime ? form.requireTicketWhenNoFree !== false : null, ...(isAdmin && typeof form.palmeraCurated === 'boolean' ? { palmeraCurated: form.palmeraCurated } : {}), ...(isAdmin ? { demo: !!form.demo, ...(form.shownOn ? shownOnFields(isOneTime ? form.shownOn : 'app') : { webCheckout: isOneTime && !!form.webCheckout }), visibleTo: form.visibleTo?.length ? form.visibleTo.slice(0, 500) : null } : {}), tablePlanUrl: form.tablePlanUrl || null, totalSpots: form.totalSpots && form.totalSpots > 0 ? Math.round(form.totalSpots) : null, spotsAlertEvery: form.spotsAlertEvery && form.spotsAlertEvery >= 5 ? Math.round(form.spotsAlertEvery) : null, locationId: form.locationId ?? null, locationName: form.locationId ? (form.locationName ?? null) : null }
     const menuFields = { menus, menuUrl: menus[0]?.url ?? null, menuType: menus[0]?.type ?? null }
     await onSave(
       { ...form, ...menuFields, ...extraFields, allowOthersJoining: form.allowOthersJoining !== false, scheduleType, minGuests, maxGuests, eventDate, eventEnd, schedule, optionGroups, providerId, companyId, status, active: status === 'published',
@@ -1117,10 +1118,17 @@ export default function ExperienceModal({ providerId, storageUid, companyId, com
         </div>
       )}
       {isAdmin && isOneTime && (
-        <label style={{ display: 'flex', gap: '0.625rem', alignItems: 'center', margin: '0 0 1rem', cursor: 'pointer', fontFamily: 'var(--font-sans)', fontSize: '0.8125rem', color: 'var(--db-text)' }}>
-        <input type="checkbox" checked={!!form.webCheckout} style={{ accentColor: 'var(--db-gold)' }}
-          onChange={(e) => set('webCheckout', e.target.checked)} />{'On palmeraexp.com, under Events'}
-      </label>
+        <fieldset style={{ border: 'none', padding: 0, margin: '0 0 1rem' }}>
+          <legend style={{ ...labelStyle, padding: 0 }}>Shown on</legend>
+          <div style={{ display: 'flex', gap: '1.25rem', flexWrap: 'wrap' }}>
+            {([['app', 'App'], ['website', 'Website'], ['both', 'Both']] as const).map(([v, label]) => (
+              <label key={v} style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', cursor: 'pointer', fontFamily: 'var(--font-sans)', fontSize: '0.8125rem', color: 'var(--db-text)' }}>
+                <input type="radio" name="shown-on" checked={shownOnOf(form) === v} style={{ accentColor: 'var(--db-gold)' }} onChange={() => { set('shownOn', v); set('webCheckout', v !== 'app') }} />{label}
+              </label>
+            ))}
+          </div>
+          {form.shownOn === 'website' && <p style={{ fontFamily: 'var(--font-sans)', fontSize: '0.75rem', color: 'var(--db-text-muted)', margin: '0.375rem 0 0' }}>The app hides it after its next update.</p>}
+        </fieldset>
       )}
       {/* Dec 7 checklist: a live "Spots left" counter in the app, and a push to
           followers and people who saved it each time it drops by N. */}

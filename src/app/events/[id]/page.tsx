@@ -27,7 +27,7 @@ export default async function EventPage({ params }: Props) {
     <main style={{ minHeight: '100svh', background: '#14244C', padding: 'clamp(1.25rem, 4vw, 2.5rem) 0 var(--section-y)' }}>
       <div className="site-container">
         <Link href="/" style={{ display: 'inline-block', fontFamily: 'var(--font-display)', textTransform: 'uppercase', fontSize: '1.5rem', letterSpacing: '0.02em', color: '#F5E8D2', textDecoration: 'none', marginBottom: 'var(--space-lg)' }}>Palmera</Link>
-        <EventCard e={e} locale={locale} first checkout={pay && pay.groups.length > 0 ? <EventCheckout mobile={mobile} experienceId={e.id} business={e.business} groups={pay.groups} base={pay.base} perPerson={pay.perPerson} minAge={pay.minAge} terms={refundTerms(pay.tier, locale === 'fr')} locale={locale} /> : undefined} />
+        <EventCard e={e} locale={locale} first checkout={pay && pay.groups.length > 0 ? <EventCheckout mobile={mobile} experienceId={e.id} business={e.business} groups={pay.groups} base={pay.base} perPerson={pay.perPerson} minAge={pay.minAge} plan={e.plan} terms={refundTerms(pay.tier, locale === 'fr')} locale={locale} /> : undefined} />
       </div>
     </main>
   )

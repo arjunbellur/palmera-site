@@ -133,7 +133,8 @@ async function eventNow(experienceId: string) {
   const db = adminDb(), ref = db.collection('experiences').doc(experienceId), now = Date.now()
   const [snap, opts, bks, open] = await Promise.all([ref.get(), ref.collection('options').get(), db.collection('bookings').where('experienceId', '==', experienceId).get(), db.collection(PAY).where('experienceId', '==', experienceId).get()])
   const e = snap.data()
-  if (!e || e.confirmationType === 'provider_confirmed' || !toWebEvent(experienceId, e, [], now)) throw new WebPayError('This event is not on sale here.', 404, 'Cet événement n’est pas en vente ici.')
+  const shown = e && toWebEvent(experienceId, e, [], now)
+  if (!e || e.confirmationType === 'provider_confirmed' || !shown || shown.ended) throw new WebPayError('This event is not on sale here.', 404, 'Cet événement n’est pas en vente ici.')
   const sold: Record<string, number> = {}
   const count = (lines: unknown) => { for (const s of (Array.isArray(lines) ? lines : []) as Doc[]) if (s?.optionId) sold[s.optionId] = (sold[s.optionId] || 0) + (Number(s.quantity) || 1) }
   for (const b of bks.docs) if (['pending', 'confirmed', 'completed', 'no_show'].includes(b.data().status)) count(b.data().selections)

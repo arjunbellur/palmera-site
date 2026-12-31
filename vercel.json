@@ -3,6 +3,10 @@
     {
       "path": "/api/notify/bookings",
       "schedule": "0 7 * * *"
+    },
+    {
+      "path": "/api/jobs/listings",
+      "schedule": "0 12 * * *"
     }
   ],
   "headers": [

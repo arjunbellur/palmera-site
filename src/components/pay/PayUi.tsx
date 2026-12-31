@@ -5,6 +5,7 @@
 import { useEffect, useState } from 'react'
 import { cheapestPick, usdMinor, type PayMethod, type WebGroup } from '@/lib/web-pay'
 import { fcfa } from './money'
+import TablePlan from './TablePlan'
 
 const NAVY = '#14244C', NUIT = '#0A1328', CREAM = '#F5E8D2', SAND = '#DACAB3'
 const T = {
@@ -62,7 +63,7 @@ function Checkout({ locale, total, business, mobile, request, ready = true }: { 
 }
 export const BillCheckout = ({ token, total, business, mobile, locale }: { token: string; total: number; business: string; mobile: boolean; locale: 'fr' | 'en' }) => <Checkout mobile={mobile} locale={locale} total={total} business={business} request={{ token }} />
 
-export function EventCheckout({ experienceId, business, groups, base, perPerson, minAge, terms, mobile, locale }: { mobile: boolean; experienceId: string; business: string; groups: WebGroup[]; base: number; perPerson: boolean; minAge: number | null; terms: string; locale: 'fr' | 'en' }) {
+export function EventCheckout({ experienceId, business, groups, base, perPerson, minAge, terms, plan, mobile, locale }: { mobile: boolean; /** The table plan, if the event has one. */ plan?: string; experienceId: string; business: string; groups: WebGroup[]; base: number; perPerson: boolean; minAge: number | null; terms: string; locale: 'fr' | 'en' }) {
   const s = T[locale]
   const [q, setQ] = useState<Record<string, number>>(() => cheapestPick(groups, base))
   const [age, setAge] = useState(false)
@@ -82,6 +83,7 @@ export function EventCheckout({ experienceId, business, groups, base, perPerson,
   const btn: React.CSSProperties = { width: '2.75rem', height: '2.75rem', borderRadius: '50%', border: `1px solid ${NAVY}`, background: 'transparent', color: NAVY, fontSize: '1.25rem', lineHeight: 1, cursor: 'pointer', padding: 0 }
   return (
     <div style={{ background: CREAM, color: NUIT, borderRadius: '1rem', padding: 'clamp(1.125rem, 4vw, 1.75rem)', display: 'grid', gap: '1.5rem' }}>
+      {plan && <TablePlan url={plan} locale={locale} />}
       {groups.map((g) => (
         <fieldset key={g.id} style={{ border: 'none', padding: 0, margin: 0, minWidth: 0 }}>
           <legend style={{ fontFamily: 'var(--font-serif)', fontSize: '1.25rem', padding: '0 0 0.5rem' }}>{g.name}</legend>

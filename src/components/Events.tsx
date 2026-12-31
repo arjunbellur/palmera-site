@@ -2,10 +2,11 @@
 // at once; each option opens the app's checkout with it picked. Paying on
 // the page itself waits for the payment server (docs/SYNC-STATUS.md).
 import type { WebEvent } from '@/lib/web-events'
+import TablePlan from '@/components/pay/TablePlan'
 
 const T = {
-  fr: { title: 'Événements', book: 'Réserver', free: 'Gratuit', women: 'Réservé aux femmes', none: 'Complet' },
-  en: { title: 'Events', book: 'Book', free: 'Free', women: 'Women only', none: 'Sold out' },
+  fr: { title: 'Événements', book: 'Réserver', free: 'Gratuit', women: 'Réservé aux femmes', none: 'Complet', ended: 'Terminé' },
+  en: { title: 'Events', book: 'Book', free: 'Free', women: 'Women only', none: 'Sold out', ended: 'This event has ended' },
 }
 const mono: React.CSSProperties = { fontFamily: 'var(--font-mono)', fontSize: '0.75rem', letterSpacing: '0.1em', textTransform: 'uppercase' }
 const price = (n: number) => `${String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '.')} FCFA`
@@ -34,8 +35,9 @@ export function EventCard({ e, locale, first = false, checkout }: { e: WebEvent;
             {e.minAge && <span style={{ ...mono, border: '1px solid rgba(245,232,210,0.45)', color: '#F5E8D2', padding: '0.1875rem 0.5rem', borderRadius: '0.375rem' }}>{e.minAge}+</span>}
           </p>
         )}
+        {!checkout && first && e.plan && !e.ended && <div style={{ marginTop: '1.5rem' }}><TablePlan url={e.plan} locale={locale} light /></div>}
         {checkout ? <div style={{ marginTop: '1.5rem' }}>{checkout}</div> : <ul style={{ listStyle: 'none', padding: 0, margin: '1.5rem 0 0' }}>
-          {e.options.length === 0 && <li style={{ ...mono, color: '#DACAB3' }}>{s.none}</li>}
+          {e.options.length === 0 && <li style={{ ...mono, color: '#DACAB3' }}>{e.ended ? s.ended : s.none}</li>}
           {e.options.map((o) => (
             <li key={o.id} style={{ display: 'flex', alignItems: 'center', gap: '0.75rem 1rem', padding: '0.75rem 0', borderTop: '1px solid rgba(245,232,210,0.16)' }}>
               <span style={{ flex: 1, minWidth: 0, fontFamily: 'var(--font-sans)', color: '#F5E8D2', fontSize: '1rem', lineHeight: 1.35 }}>{o.name}<span style={{ display: 'block', color: '#DACAB3', fontSize: '0.875rem', fontVariantNumeric: 'tabular-nums' }}>{o.price > 0 ? price(o.price) : s.free}</span></span>

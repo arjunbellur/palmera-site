@@ -5,9 +5,10 @@
 import { unstable_cache } from 'next/cache'
 import { adminDb } from './firebase-admin'
 import { basePerChoice } from './web-pay'
+import { isTakenDown, onWebsite } from './listing-window'
 
 export interface WebOption { id: string; name: string; description: string; price: number }
-export interface WebEvent { id: string; slug: string; title: string; business: string; place: string; image: string; /** Made for the website: shown whole. */ photo: string; photoPhone: string; start: string; end: string; minAge: number | null; womenOnly: boolean; options: WebOption[]; /** Card payment on the event's page. */ payHere?: boolean }
+export interface WebEvent { id: string; slug: string; title: string; business: string; place: string; image: string; /** Made for the website: shown whole. */ photo: string; photoPhone: string; start: string; end: string; minAge: number | null; womenOnly: boolean; options: WebOption[]; /** Card payment on the event's page. */ payHere?: boolean; /** The table plan, opened from the booking step only. */ plan: string; /** Over, and still up until its takedown: nothing is for sale. */ ended: boolean }
 
 const slugOf = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
 const HOUR = 3600e3
@@ -17,16 +18,17 @@ const ms = (v: unknown) => (v as { toMillis?: () => number } | null)?.toMillis?.
 /** Pure: whether a listing may be on the website now, and as what. */
 export function toWebEvent(id: string, e: Doc, options: { id: string; o: Doc }[], now: number): WebEvent | null {
   const start = ms(e.eventDate)
-  if (e.webCheckout !== true || e.status !== 'published' || e.demo === true || e.private === true || e.comingSoon === true || e.scheduleType !== 'one_time' || start === null) return null
+  if (!onWebsite(e) || e.status !== 'published' || e.demo === true || e.private === true || e.comingSoon === true || e.scheduleType !== 'one_time' || start === null) return null
   const end = Math.max(ms(e.eventEnd) ?? start + 6 * HOUR, start)
-  if (end + HOUR < now) return null
+  if (isTakenDown(e, now)) return null
+  const ended = end + HOUR < now
   // A base price charged once, with one required choice (La Base): each
   // choice is shown at what the guest really pays.
   const base = basePerChoice(e), lead = new Set(((e.optionGroups ?? []) as Doc[]).filter((g) => (g.required === true || g.minSelect > 0) && g.maxSelect === 1).map((g) => g.id))
-  const sale = options.filter(({ o }) => { const until = ms(o.availableUntil); return o.soldOnWebsite !== false && o.active !== false && o.soldOut !== true && o.salesPaused !== true && !(ms(o.soldOutAt) !== null && ms(o.soldOutAt)! <= now) && !o.addOnOnly && (until === null || until > now) })
+  const sale = options.filter(({ o }) => { const until = ms(o.availableUntil); return !ended && o.soldOnWebsite !== false && o.active !== false && o.soldOut !== true && o.salesPaused !== true && !(ms(o.soldOutAt) !== null && ms(o.soldOutAt)! <= now) && !o.addOnOnly && (until === null || until > now) })
     .map(({ id: oid, o }) => ({ id: oid, name: String(o.name || ''), description: String(o.description || ''), price: Math.max(0, Number(o.price) || 0) + (lead.has(o.groupId) ? base : 0) })).sort((a, b) => a.price - b.price)
   return { id, slug: slugOf(String(e.provider || '')), title: String(e.title || ''), business: String(e.provider || ''), place: String(e.locationName || e.location || ''), image: String(e.img || ''), photo: String(e.webPhoto || ''), photoPhone: String(e.webPhotoPhone || ''),
-    start: new Date(start).toISOString(), end: new Date(end).toISOString(), minAge: Number(e.minAge) > 0 ? Number(e.minAge) : null, womenOnly: e.womenOnly === true, options: sale }
+    start: new Date(start).toISOString(), end: new Date(end).toISOString(), minAge: Number(e.minAge) > 0 ? Number(e.minAge) : null, womenOnly: e.womenOnly === true, options: sale, plan: /^https:\/\//.test(String(e.tablePlanUrl || '')) ? String(e.tablePlanUrl) : '', ended }
 }
 
 /** Read now, for an event's own page: a new photo or price shows at once. */
@@ -39,7 +41,7 @@ export async function readWebEvents(): Promise<WebEvent[]> {
     return rows.filter((e): e is WebEvent => !!e).map((e) => ({ ...e, payHere })).sort((a, b) => a.start.localeCompare(b.start))
   } catch (e) { console.error('web events failed:', e); return [] }
 }
-export const getWebEvents = unstable_cache(readWebEvents, ['web-events-2'], { revalidate: 120 })
+export const getWebEvents = unstable_cache(readWebEvents, ['web-events-3'], { revalidate: 120 })
 
 /** By listing id, or by business (palmeraexp.com/events/la-base): its next event. */
 export const findWebEvent = (events: WebEvent[], key: string) => events.find((e) => e.id === key) ?? events.find((e) => e.slug === slugOf(key)) ?? null

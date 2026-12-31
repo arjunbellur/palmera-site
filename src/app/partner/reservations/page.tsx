@@ -1,6 +1,6 @@
 'use client'
 import { guestKey } from '@/lib/guest-key'
-import { getPublishedExperiencesByCompany } from '@/lib/firestore'
+import { getExperiencesByCompany, getPublishedExperiencesByCompany } from '@/lib/firestore'
 import { eventEnds, isOver } from '@/lib/booking-window'
 import Link from 'next/link'
 import { useEffect, useState, useMemo } from 'react'
@@ -30,7 +30,8 @@ export default function ReservationsScreen() {
   const { me, role, email, company, locale, bookings, bookingsLoaded: loaded, atCashout } = usePartner()
   const orders = useEventOrders(company?.id)
   const [ends, setEnds] = useState<ReturnType<typeof eventEnds>>(new Map())
-  useEffect(() => { if (!company?.id) return; getPublishedExperiencesByCompany(company.id).then((x) => setEnds(eventEnds(x))).catch(() => {}) }, [company?.id])
+  // Every listing, live or not: a past event comes off by itself (Dec 29 #109).
+  useEffect(() => { if (!company?.id) return; const id = company.id; getExperiencesByCompany(company.providerId, id).catch(() => getPublishedExperiencesByCompany(id)).then((x) => setEnds(eventEnds(x))).catch(() => {}) }, [company?.id, company?.providerId])
   const L = (k: string) => t(locale, k)
   // Jordan: the page must OPEN on what's coming next, past excluded.
   const [filter, setFilter] = useState<Filter>('upcoming')

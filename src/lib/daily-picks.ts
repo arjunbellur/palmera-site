@@ -5,6 +5,7 @@
 import { FieldValue } from 'firebase-admin/firestore'
 import { adminDb } from '@/lib/firebase-admin'
 import { PushError } from '@/lib/push-requests'
+import { inApp } from '@/lib/listing-window'
 
 /** What members tick in the app → our main categories. */
 const PREF: Record<string, string> = {
@@ -53,6 +54,7 @@ export async function setPicks(date: string, ids: unknown, by: string): Promise<
   const db = adminDb()
   const snaps = list.length ? await db.getAll(...list.map((id) => db.collection('experiences').doc(id))) : []
   if (snaps.some((s) => s.data()?.status !== 'published' || s.data()?.demo === true)) throw new PushError('only live listings can be picked')
+  if (snaps.some((s) => !inApp(s.data() ?? {}))) throw new PushError('a website-only listing cannot be pushed')
   // Never the same listing twice in a week.
   const day = Date.parse(`${date}T00:00:00Z`), at = (n: number) => new Date(day + n * 86400_000).toISOString().slice(0, 10)
   const near = await db.collection('push_daily').where('date', '>=', at(-6)).where('date', '<=', at(6)).get()

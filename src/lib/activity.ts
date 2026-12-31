@@ -16,7 +16,7 @@ export interface ActivityEntry {
 
 const LISTING = ['title', 'description', 'price', 'priceUnit', 'mode', 'status', 'confirmationType', 'comingSoon', 'priceOnRequest', 'minAge', 'eventDate', 'eventEnd',
   'schedule', 'closedDays', 'availability', 'minGuests', 'maxGuests', 'totalSpots', 'location', 'city', 'mapsLink', 'category', 'subcategory', 'img', 'gallery', 'webPhoto', 'webPhotoPhone',
-  'webCheckout', 'cancellationPolicy', 'cancelDeadlineHours', 'seasonalPrices', 'occupancyPrices', 'dayUse', 'includes', 'excludes', 'highlights', 'menus', 'menuUrl', 'womenOnly', 'private', 'orderAtEvent', 'dressCode'] as const
+  'webCheckout', 'shownOn', 'cancellationPolicy', 'cancelDeadlineHours', 'seasonalPrices', 'occupancyPrices', 'dayUse', 'includes', 'excludes', 'highlights', 'menus', 'menuUrl', 'womenOnly', 'private', 'orderAtEvent', 'dressCode'] as const
 const OPTION = ['name', 'description', 'price', 'active', 'soldOut', 'salesPaused', 'soldOnWebsite', 'stockPerNight', 'soldOutside', 'maxQuantityPerBooking', 'availableUntil', 'occupancyPrices', 'pricesByPlan', 'peopleIncluded', 'img'] as const
 const BUSINESS = ['name', 'legalName', 'description', 'phone', 'whatsapp', 'email', 'instagram', 'tiktok', 'websiteOrSocial', 'address', 'city', 'mapsLink', 'category', 'logo', 'heroPhoto', 'gallery', 'locations', 'operations', 'womenOnly', 'managerPages'] as const
 const BOOKING = ['status', 'scheduledFor', 'proposedTime', 'refundState'] as const

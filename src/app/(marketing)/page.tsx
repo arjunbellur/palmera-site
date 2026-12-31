@@ -1,6 +1,8 @@
 import { getLocale, getTranslations } from 'next-intl/server'
 import { getWebEvents } from '@/lib/web-events'
 import Events from '@/components/Events'
+import { getNewBusinesses } from '@/lib/new-businesses'
+import NewOnPalmera from '@/components/NewOnPalmera'
 import { getPlaceCounts } from '@/lib/place-counts'
 import NavbarWrapper from '@/components/NavbarWrapper'
 import BackgroundController from '@/components/BackgroundController'
@@ -13,7 +15,7 @@ import Footer from '@/components/Footer'
 
 export default async function Home() {
   const t = await getTranslations()
-  const [placeCounts, events, locale] = await Promise.all([getPlaceCounts(), getWebEvents(), getLocale()])
+  const [placeCounts, events, fresh, locale] = await Promise.all([getPlaceCounts(), getWebEvents(), getNewBusinesses(), getLocale()])
 
   const navMessages = {
     // In the menu only while there is an event to show.
@@ -33,6 +35,7 @@ export default async function Home() {
       <NavbarWrapper messages={navMessages} />
       <Hero />
       <Events events={events} locale={locale === 'en' ? 'en' : 'fr'} />
+      <NewOnPalmera businesses={fresh} locale={locale === 'en' ? 'en' : 'fr'} />
       <BaseSection />
       <Destinations counts={placeCounts} />
       <Services />

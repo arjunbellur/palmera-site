@@ -125,7 +125,7 @@ export default function ListingsScreen() {
     const ref = await addExperience({
       ...rest,
       title: `${e.title} (${L('dup_copy')})`,
-      status: 'draft', active: false, tag: null, rating: 0, reviews: 0,
+      status: 'draft', active: false, tag: null, rating: 0, reviews: 0, takenDownAt: null, takedownSkippedAt: null,
     })
     const opts = await getOptions(e.id)
     for (const o of opts) {
@@ -231,6 +231,7 @@ export default function ListingsScreen() {
                   <div style={{ fontFamily: 'var(--font-sans)', fontSize: '10.5px', color: 'var(--pf-muted)' }}>
                     {e.price != null ? `${L('from')} ${formatAmount(e.price)} XOF` : (locale === 'fr' ? 'Sur réservation' : 'Reservation only')}
                   </div>
+                  {e.status === 'unpublished' && e.takenDownAt && <div style={{ marginTop: '6px', fontFamily: 'var(--font-sans)', fontSize: '10.5px', color: 'var(--pf-gold)' }}>{fr ? 'Retiré automatiquement' : 'Taken down automatically'}</div>}
                   {e.status !== 'published' && publishNeeds(e).length > 0 && (
                     <div style={{ marginTop: '6px', fontFamily: 'var(--font-sans)', fontSize: '10.5px', color: 'var(--pf-alert)', lineHeight: 1.4 }}>
                       {fr ? 'Manque pour publier : ' : 'Missing to publish: '}{publishNeeds(e).join(', ')}
@@ -269,7 +270,7 @@ export default function ListingsScreen() {
                       ) : (e.status === 'draft' || e.status === 'unpublished') && (publishNeeds(e).length > 0 ? (
                         <button onClick={() => openEdit(e)} style={{ ...cardBtn, border: '1px solid var(--pf-gold)', color: 'var(--pf-gold)' }}>{fr ? 'Compléter pour publier' : 'Finish to publish'}</button>
                       ) : (
-                        <button onClick={() => changeStatus(e, 'published')} disabled={statusBusyId === e.id} style={{ ...cardBtn, border: 'none', background: 'var(--pf-gold-deep)', color: '#ebe8db' }}>{statusBusyId === e.id ? '…' : (fr ? 'Publier' : 'Publish')}</button>
+                        <button onClick={() => changeStatus(e, 'published')} disabled={statusBusyId === e.id} style={{ ...cardBtn, border: 'none', background: 'var(--pf-gold-deep)', color: '#ebe8db' }}>{statusBusyId === e.id ? '…' : e.status === 'unpublished' && e.takenDownAt ? (fr ? 'Republier' : 'Republish') : (fr ? 'Publier' : 'Publish')}</button>
                       ))}
                       {/* Coming soon (Eric, Dec 4): out with the label, booking off. Needs only the main photo. */}
                       {(e.status === 'draft' || e.status === 'unpublished') && !!e.img && (
