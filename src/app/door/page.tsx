@@ -16,6 +16,7 @@ import { isAdminEmail } from '@/lib/admin'
 import type { Booking, Experience, StaffMember } from '@/lib/schema'
 import type { Locale } from '@/app/partner/i18n'
 import { Chip, PrimaryButton, EmptyState, Spinner, IconButton, fieldStyle } from '@/components/partner/ui'
+import { PartyList, useParties } from '@/components/partner/PartyList'
 import VerifyEmailGate from '@/components/dashboard/VerifyEmailGate'
 import { ScanLine, LogOut, DoorOpen } from 'lucide-react'
 const TicketScanner = dynamic(() => import('@/components/partner/TicketScanner'), { ssr: false })
@@ -103,10 +104,12 @@ function Shell() {
   // Today's guest list: who is expected and who is already in.
   const guestList = bookings.filter(b => ['confirmed', 'completed'].includes(b.status) && isToday(b))
     .sort((a, b) => (when(a)?.getTime() ?? 0) - (when(b)?.getTime() ?? 0))
+  // Everyone in each group. Nothing below depends on it: without it the list is the bookings alone.
+  const parties = useParties(state === 'in' ? member?.companyId : undefined, guestList)
   // The backup when a guest cannot open their ticket (Dec 21 #50): find them by name, number or code.
   const digits = (v: unknown) => String(v ?? '').replace(/\D/g, '')
   const q = find.trim().toLowerCase()
-  const shownList = !q ? guestList : guestList.filter(b => `${b.customerName} ${b.id}`.toLowerCase().includes(q) || (digits(q).length >= 4 && digits(b.customerPhone ?? b.checkout?.customerPhone).includes(digits(q))))
+  const shownList = !q ? guestList : guestList.filter(b => `${b.customerName} ${b.id} ${(parties[b.id!]?.people ?? []).map(p => p.name || '').join(' ')}`.toLowerCase().includes(q) || (digits(q).length >= 4 && digits(b.customerPhone ?? b.checkout?.customerPhone).includes(digits(q))))
 
   const center: React.CSSProperties = { minHeight: '100vh', background: 'var(--pf-bg)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '20px' }
   const Brand = (
@@ -167,8 +170,10 @@ function Shell() {
             {shownList.map((b, i) => {
               const inCount = b.checkedInGuests?.length ?? 0
               const t = when(b)
+              const party = parties[b.id!]
               return (
-                <div key={b.id} role="button" tabIndex={0} onClick={() => { setPick(b.id!); setScanOpen(true) }} onKeyDown={e => { if (e.key === 'Enter') { setPick(b.id!); setScanOpen(true) } }} style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '11px 0', cursor: 'pointer', borderTop: i === 0 ? 'none' : '1px solid var(--pf-border)' }}>
+                <div key={b.id} style={{ borderTop: i === 0 ? 'none' : '1px solid var(--pf-border)' }}>
+                <div role="button" tabIndex={0} onClick={() => { setPick(b.id!); setScanOpen(true) }} onKeyDown={e => { if (e.key === 'Enter') { setPick(b.id!); setScanOpen(true) } }} style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '11px 0', cursor: 'pointer' }}>
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div style={{ fontFamily: 'var(--font-serif)', color: 'var(--pf-text)', fontSize: '14px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{b.customerName || '—'}</div>
                     <div style={{ fontFamily: 'var(--font-sans)', color: 'var(--pf-faint)', fontSize: '11.5px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
@@ -178,6 +183,8 @@ function Shell() {
                   {b.paymentStatus === 'paid' && <Chip tone="green">{s.paid}</Chip>}
                   {b.paymentStatus === 'unpaid' && <Chip tone="neutral">{s.unpaid}</Chip>}
                   <Chip tone={inCount > 0 ? 'gold' : 'neutral'}>{inCount}/{b.guestCount} {s.arrived}</Chip>
+                </div>
+                {party && party.people.length > 1 && <div style={{ padding: '0 0 10px 12px' }}><PartyList party={party} fr={locale === 'fr'} compact /></div>}
                 </div>
               )
             })}

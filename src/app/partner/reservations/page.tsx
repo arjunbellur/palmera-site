@@ -13,13 +13,16 @@ import type { Booking } from '@/lib/schema'
 import { toDate } from '@/lib/money'
 import { bookingPaymentLabel } from '@/lib/payments'
 import { refundSummary, refundKindLabel, refundTone } from '@/lib/refunds'
-import { ScreenHeader, EmptyState, Chip, Money, eyebrow, GhostButton, Skeleton, PrimaryButton } from '@/components/partner/ui'
+import { ScreenHeader, EmptyState, Chip, Money, eyebrow, GhostButton, Skeleton, PrimaryButton, Segmented } from '@/components/partner/ui'
 import { addDoc, collection, serverTimestamp } from 'firebase/firestore'
 import { db } from '@/lib/firebase'
 import { LifeBuoy, Phone, Mail, MessageCircle, Wallet, List, CalendarDays, ScanLine } from 'lucide-react'
 import dynamic from 'next/dynamic'
 const TicketScanner = dynamic(() => import('@/components/partner/TicketScanner'), { ssr: false })
 import { getPolicies } from '@/lib/config'
+import { bookingSource, sourceLabel, sourceLine, type BookingSource } from '@/lib/booking-source'
+import { guestLabel, partyCells } from '@/lib/party'
+import { PartyList, fetchParties, useParties } from '@/components/partner/PartyList'
 import ReservationCard from '@/components/partner/ReservationCard'
 import { formatAmount, formatDate } from '@/lib/money'
 import { Clock } from 'lucide-react'
@@ -35,6 +38,7 @@ export default function ReservationsScreen() {
   const L = (k: string) => t(locale, k)
   // Jordan: the page must OPEN on what's coming next, past excluded.
   const [filter, setFilter] = useState<Filter>('upcoming')
+  const [source, setSource] = useState<'' | BookingSource>('')
   const [search, setSearch] = useState('')
   const [dateFilter, setDateFilter] = useState('')
   const [datePreset, setDatePreset] = useState<'' | 'today' | 'tomorrow' | 'week'>('')
@@ -51,6 +55,10 @@ export default function ReservationsScreen() {
   const [help, setHelp] = useState<{ open: boolean; text: string; sent: boolean; busy: boolean }>({ open: false, text: '', sent: false, busy: false })
   const [detail, setDetailRaw] = useState<Booking | null>(null)
   useEscape(() => setDetail(null), !!detail)
+  // The live copy, so a scan at the door shows while the drawer is open.
+  const open = detail ? bookings.find((x) => x.id === detail.id) ?? detail : null
+  const parties = useParties(company?.id, open ? [open] : [])
+  const [exporting, setExporting] = useState(false)
   // Opening a different booking (or closing) resets the help composer —
   // otherwise booking B would show booking A's "✓ sent".
   const setDetail = (b: Booking | null) => { setDetailRaw(b); setHelp({ open: false, text: '', sent: false, busy: false }); setSug({ open: false, at: '', note: '', busy: false, err: '' }) }
@@ -196,6 +204,7 @@ export default function ReservationsScreen() {
     if (filter === 'done' && !isDone(b)) return false
     if (filter === 'cancelled' && !['cancelled', 'declined'].includes(b.status)) return false
     if (filter === 'noshow' && b.status !== 'no_show') return false
+    if (source && bookingSource(b) !== source) return false
     if (q && !`${b.title} ${b.customerName} ${b.id}`.toLowerCase().includes(q)) return false
     const d = toDate(b.scheduledFor)
     if (datePreset) {
@@ -233,6 +242,7 @@ export default function ReservationsScreen() {
     if (filter === 'done' && !isDone(b)) return false
     if (filter === 'cancelled' && !['cancelled', 'declined'].includes(b.status)) return false
     if (filter === 'noshow' && b.status !== 'no_show') return false
+    if (source && bookingSource(b) !== source) return false
     if (q && !`${b.title} ${b.customerName} ${b.id}`.toLowerCase().includes(q)) return false
     return true
   }
@@ -251,14 +261,20 @@ export default function ReservationsScreen() {
 
   // The list on screen (same search, date and status) as a spreadsheet:
   // the guest list for one night, with each party's table or ticket.
-  const exportCsv = () => {
+  // One row per person; the total sits on the first row of each booking.
+  const exportCsv = async () => {
+    setExporting(true)
+    const fr = locale === 'fr'
+    const who = company?.id ? await fetchParties(company.id, shown.map((b) => b.id!).filter(Boolean)).catch((e) => { console.error('export people failed:', e); return {} }) as Awaited<ReturnType<typeof fetchParties>> : {}
+    setExporting(false)
     const cell = (v: unknown) => { const t = String(v ?? ''); return /[",\n;]/.test(t) || /^[=+\-@]/.test(t) ? `"${(/^[=+\-@]/.test(t) ? "'" : '') + t.replace(/"/g, '""')}"` : t }
-    const rows = [...shown].sort((a, b) => ts(a) - ts(b)).map((b) => {
+    const rows = [...shown].sort((a, b) => ts(a) - ts(b)).flatMap((b) => {
       const d = toDate(b.scheduledFor)
-      return [d ? d.toISOString().slice(0, 10) : '', d ? d.toISOString().slice(11, 16) : '', b.title, b.customerName, b.customerPhone || b.checkout?.customerPhone || '', b.guestCount,
-        (b.selections || []).map((x) => `${x.quantity > 1 ? `${x.quantity} x ` : ''}${x.name}`).join(' + '), b.status, b.paymentStatus || '', b.bookingTotal ?? '', b.currency || 'XOF', b.specialRequests || '', b.id || ''].map(cell).join(',')
+      const people = b.id && who[b.id]?.people.length ? who[b.id].people : [null]
+      return people.map((p, i) => [d ? d.toISOString().slice(0, 10) : '', d ? d.toISOString().slice(11, 16) : '', b.title, p ? guestLabel(p, fr) : b.customerName, p ? p.phone ?? '' : b.customerPhone || b.checkout?.customerPhone || '', b.guestCount,
+        (b.selections || []).map((x) => `${x.quantity > 1 ? `${x.quantity} x ` : ''}${x.name}`).join(' + '), b.status, b.paymentStatus || '', i ? '' : b.bookingTotal ?? '', b.currency || 'XOF', b.specialRequests || '', b.id || '', sourceLabel(bookingSource(b), fr), b.customerName, ...(p ? partyCells(p, fr) : ['', '', '', ''])].map(cell).join(','))
     })
-    const blob = new Blob(['\ufeff' + ['date,time,listing,guest,phone,guests,options,status,payment,total,currency,note,booking'].concat(rows).join('\n')], { type: 'text/csv;charset=utf-8' })
+    const blob = new Blob(['\ufeff' + ['date,time,listing,guest,phone,guests,options,status,payment,total,currency,note,booking,source,booked_by,ticket,person_paid,paid_by,scanned'].concat(rows).join('\n')], { type: 'text/csv;charset=utf-8' })
     const a = document.createElement('a')
     a.href = URL.createObjectURL(blob)
     a.download = `palmera-bookings-${dateFilter || datePreset || filter}.csv`
@@ -288,9 +304,9 @@ export default function ReservationsScreen() {
         {view === 'list' && <input type="date" value={dateFilter} onChange={e => { setDateFilter(e.target.value); setDatePreset('') }}
           style={{ background: 'var(--pf-card)', border: '1px solid var(--pf-border)', borderRadius: '10px', padding: '8px 12px', color: dateFilter ? 'var(--pf-text)' : 'var(--pf-faint)', fontFamily: 'var(--font-sans)', fontSize: '12.5px', colorScheme: 'dark' }} />}
         {view === 'list' && shown.length > 0 && (
-          <button onClick={exportCsv} title={L('export_hint')}
+          <button onClick={exportCsv} disabled={exporting} title={L('export_hint')}
             style={{ background: 'transparent', border: '1px solid var(--pf-border)', borderRadius: '10px', padding: '8px 13px', color: 'var(--pf-muted)', fontFamily: 'var(--font-sans)', fontSize: '11.5px', cursor: 'pointer' }}>
-            ↓ {L('export_btn')}
+            {exporting ? '…' : '↓'} {L('export_btn')}
           </button>
         )}
         {(search || dateFilter || datePreset) && (
@@ -322,6 +338,8 @@ export default function ReservationsScreen() {
             </button>
           )
         })}
+        <Segmented label={locale === 'fr' ? 'Réservé via' : 'Booked on'} value={source || 'all'} onChange={(v) => setSource(v === 'all' ? '' : v)}
+          options={[{ id: 'all' as const, label: locale === 'fr' ? 'App et site' : 'App and website' }, { id: 'app' as const, label: 'App' }, { id: 'web' as const, label: sourceLabel('web', locale === 'fr') }]} />
       </div>
 
       {error && (
@@ -503,6 +521,7 @@ export default function ReservationsScreen() {
               </div>
               <div style={{ fontFamily: 'var(--font-display)', color: 'var(--pf-head)', fontSize: '1.25rem', letterSpacing: '0.03em', marginBottom: '12px' }}>{b.title}</div>
               {row(L('status_lbl'), <Chip tone={b.status === 'confirmed' ? 'green' : b.status === 'pending' ? 'gold' : 'neutral'}>{L({ pending: 'f_pending', confirmed: 'f_confirmed', completed: 'f_done', declined: 'st_declined', cancelled: 'st_cancelled', no_show: 'st_noshow' }[b.status] || b.status)}</Chip>)}
+              {row(locale === 'fr' ? 'Origine' : 'Source', sourceLine(b, locale === 'fr'))}
               {row(L('dt_booking_id'), <span style={{ fontFamily: 'var(--font-sans)', fontSize: '11.5px' }}>{b.id}</span>)}
               {row(locale === 'fr' ? 'Client' : 'Guest', b.customerName || L('dt_none'))}
               {(b.customerPhone || b.checkout?.customerPhone) && row(L('dt_phone'), <a href={`tel:${b.customerPhone || b.checkout?.customerPhone}`} style={{ color: 'var(--pf-gold)' }}>{b.customerPhone || b.checkout?.customerPhone}</a>)}
@@ -575,6 +594,12 @@ export default function ReservationsScreen() {
                 <span style={eyebrow}>{L('you_earn')}</span>
                 <Money amount={formatAmount(b.payoutAmount)} size={24} currency={b.currency || 'XOF'} />
               </div>}
+              {b.id && parties[b.id] && (
+                <div className="pf-glass" style={{ borderRadius: '14px', padding: '14px 16px', marginTop: '16px' }}>
+                  <div style={{ ...eyebrow, marginBottom: '6px' }}>{locale === 'fr' ? 'Invités' : 'Guests'} · {Math.max(b.guestCount || 1, parties[b.id].people.length)}</div>
+                  <PartyList party={parties[b.id]} fr={locale === 'fr'} />
+                </div>
+              )}
               {/* Who is this guest to us? (Jordan) — history with THIS
                   company, plus how far the group's split payment has got. */}
               {(() => {

@@ -39,6 +39,7 @@ import CompanyLocations from '@/components/admin/CompanyLocations'
 import CompanyPhotos from '@/components/admin/CompanyPhotos'
 import CompanyTeam from '@/components/admin/CompanyTeam'
 import StaffContacts from '@/components/partner/StaffContacts'
+import BusinessNumbers from '@/components/partner/BusinessNumbers'
 import ActivityLog from '@/components/partner/ActivityLog'
 import NewCustomers from '@/components/partner/NewCustomers'
 import CompanyReservations from '@/components/admin/CompanyReservations'
@@ -444,7 +445,7 @@ export default function AdminCompanyDetailPage({ params }: { params: Promise<{ c
       )}
 
       {tab === 'team' && company.providerId && (
-        <><CompanyTeam companyId={companyId} providerId={company.providerId} ownerName={provider?.fullName} ownerEmail={provider?.email} /><StaffContacts key={companyId} companyId={companyId} />
+        <><CompanyTeam companyId={companyId} providerId={company.providerId} ownerName={provider?.fullName} ownerEmail={provider?.email} /><BusinessNumbers key={`n${companyId}`} companyId={companyId} /><StaffContacts key={companyId} companyId={companyId} />
           <SectionHeading>AI access</SectionHeading>
           <BusinessAi companyId={companyId} locale="en" admin /></>
       )}

@@ -13,6 +13,7 @@ import type { Booking } from '@/lib/schema'
 import { MediaError, importPhoto } from '@/lib/media-import'
 import { PartnerError, deleteCompany, loginStatus, updatePerson } from '@/lib/admin-partners'
 import { logAudit, type AiKeyCtx } from './keys'
+import { numberTools } from './number-tools'
 import { ToolError, type ToolDef } from './tools'
 import { CurationError, getFeatured, getNotes, newOnPalmera, placeSpot, saveFeaturedPicks, saveNewPicks } from '@/lib/curation'
 import { NOTE_MAX, SUGGEST_DAYS, activeOn, dakarDay } from '@/lib/placements'
@@ -448,4 +449,4 @@ const spotTools: ToolDef[] = [
   },
 ]
 
-export const ADMIN_TOOLS: ToolDef[] = [...websiteTools, ...settingsTools, ...spotTools, ...AGREEMENT_TOOLS, deleteTool]
+export const ADMIN_TOOLS: ToolDef[] = [...websiteTools, ...settingsTools, ...spotTools, ...AGREEMENT_TOOLS, ...numberTools, deleteTool]
