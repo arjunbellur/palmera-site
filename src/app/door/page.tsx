@@ -105,7 +105,7 @@ function Shell() {
   const guestList = bookings.filter(b => ['confirmed', 'completed'].includes(b.status) && isToday(b))
     .sort((a, b) => (when(a)?.getTime() ?? 0) - (when(b)?.getTime() ?? 0))
   // Everyone in each group. Nothing below depends on it: without it the list is the bookings alone.
-  const parties = useParties(state === 'in' ? member?.companyId : undefined, guestList)
+  const parties = useParties(state === 'in' ? member?.companyId : undefined, guestList, orders)
   // The backup when a guest cannot open their ticket (Dec 21 #50): find them by name, number or code.
   const digits = (v: unknown) => String(v ?? '').replace(/\D/g, '')
   const q = find.trim().toLowerCase()

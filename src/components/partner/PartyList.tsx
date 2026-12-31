@@ -2,7 +2,7 @@
 // The people in a reservation: name, ticket, paid, scanned (item 93).
 import { useEffect, useRef, useState } from 'react'
 import { adminApi } from '@/lib/admin-client'
-import type { Booking } from '@/lib/schema'
+import type { Booking, EventOrder } from '@/lib/schema'
 import { guestLabel, paidLabel, scanLabel, type Party, type PartyPerson } from '@/lib/party'
 import { Chip } from './ui'
 
@@ -16,10 +16,10 @@ export async function fetchParties(companyId: string, ids: string[]): Promise<Pa
 
 /** The party of each booking shown, kept fresh as they change. A failed read
  *  leaves the page exactly as it is without this. */
-export function useParties(companyId: string | undefined, bookings: Booking[]): Parties {
+export function useParties(companyId: string | undefined, bookings: Booking[], orders: EventOrder[] = []): Parties {
   const [parties, setParties] = useState<Parties>({})
   const known = useRef(new Map<string, string>())
-  const stamp = (b: Booking) => JSON.stringify([b.status, b.guestCount, b.paidCount, b.paymentStatus, b.payment?.status, b.payment?.refundState, b.checkedInGuests, (b as { checkedInUids?: unknown }).checkedInUids, b.ticketHolders])
+  const stamp = (b: Booking) => JSON.stringify([b.status, b.guestCount, b.paidCount, b.paymentStatus, b.payment?.status, b.payment?.refundState, b.checkedInGuests, (b as { checkedInUids?: unknown }).checkedInUids, b.ticketHolders, orders.filter((o) => o.bookingId === b.id).map((o) => [o.id, o.paymentStatus, o.status])])
   const wanted = bookings.filter((b) => b.id).map((b) => [b.id!, stamp(b)] as const)
   const sig = JSON.stringify(wanted)
   useEffect(() => { known.current = new Map(); setParties({}) }, [companyId])
