@@ -69,6 +69,14 @@ day) is the backstop keyed on missing `notified.*` stamps, and sends the
 time-based mails (12h partner reminder, member day-before reminder).
 
 ## Rules sync log
+- 2026-12-31 ⚠ **Reservations, numbers, refunds, money and pushes (Arjun, Jordan's 90, 93, 99, 105, 106, 107, 110, 113).** No rules or index change.
+  - **PROPOSED `bookings.ticketHolders[]`**, written by the app's server, read by the dashboard already: `{ ticketId, seat, optionId, optionName, uid|null, name|null, phone|null, paidByUid, paidByName, qrVersion, scannedAt|null, assignedAt }`. `seat` is the id its QR carries today.
+  - **`bookings.source`**: `'web'` on website bookings; missing means the app. The WhatsApp alert and the dashboard now say which.
+  - **`companies/{id}/private/staff_contacts.list[]`**: `role: 'all'` rows may carry `label` and `alerts { bookings, cancellations, payouts }`. Server only. `companies.whatsapp` (copied to each listing) stays the one Message button number.
+  - **NEW `refund_retries/{bookingId}__{payer}`**: `bookingId, payer, provider, reference, amountXof, refundId, attempt, status (queued | sending | done | failed), failureCode, notSentByHand, by, at`. Nothing is written until **`admin_settings/refunds.retryLive`** is true. The same document should carry `wallets [{ currency, balance, provider? }]` and `walletAt`.
+  - **NEW, optional `bookings.payment.cardMoneyAt`**: `'bank' | 'wallet'`, where a card booking's money is.
+  - **NEW `push_targeted/{id}`**: `audience: 'interest', interest { categories, sources, city }, recipientUids[], audienceSize`, the usual texts, `experienceId, sendAt, status, sentAt, sentCount`. Nothing is written until **`admin_settings/push.interestsLive`** is true.
+  - `reviews/{id}` can be deleted by our server (Palmera only); the text is kept in `admin_actions`.
 - 2026-12-31 ⚠ **Listings: where they show, past events, New on Palmera (Arjun, Jordan's 88, 103, 109, 111).** No rules or index change.
   - **NEW `experiences.shownOn`**: `'app' | 'website' | 'both'` or missing (= as today), saved together with `webCheckout`. **The apps must hide `'website'`** from home, search, map, category lists, the business page and every automatic push.
   - **Past one-time events come off by themselves**: at 12:00 noon Dakar on the day they end, or at their end if that is later. We set `status: 'unpublished'`, `active: false` and **NEW `experiences.takenDownAt`**. **NEW `experiences.takedownSkippedAt`** = the takedown time a person overrode by publishing again. Please hide on the phone by the same rule, unless `takedownSkippedAt` equals that time. Tickets, QR codes, Calendar and booking details must open without the listing. Please send no "new listing" push when one is published again.
